@@ -1,0 +1,102 @@
+# MALAZ database architecture
+
+## Status of this document
+
+This is a design proposal only. It does not create a Prisma schema, migration, database, connection, or table. Observed dataset facts are distinguished from proposed application rules.
+
+## Recommended architecture
+
+Use one PostgreSQL database behind the existing Express modular monolith. Prisma should provide application-level database access and migrations after approval; Zod should validate HTTP and import boundaries. PostgreSQL constraints remain the final integrity layer.
+
+```text
+Citizen portal / NGO dashboard
+              |
+         Express API
+              |
+    application use cases
+       /              \
+ Zod contracts     domain rules
+       \              /
+        Prisma repositories
+              |
+          PostgreSQL
+```
+
+This project does not yet need independently deployed database services, event buses, read replicas, or a separate data warehouse. A modular monolith keeps transactions and debugging understandable while preserving module boundaries.
+
+## Module ownership
+
+| Module   | Owns                                                              | Important boundary                                                                                 |
+| -------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Centers  | `centers`, `center_status_history`                                | Only an authenticated center-status use case changes operational state.                            |
+| Requests | `assistance_requests`, request status/assignment/priority history | Public submission cannot set workflow, audit, priority, AI output, timestamps, or tracking digest. |
+| Staff    | `staff_users`                                                     | Password hashes and session/authentication concerns never enter citizen responses.                 |
+| AI       | `ai_assessments`                                                  | Assessments are immutable; NGO priority decisions live in a separate append-only table.            |
+| Guide    | Canonical `data/source/guide.json`                                | No competition-version guide table; review state remains in online and offline content.            |
+| Import   | `dataset_import_runs`                                             | Source files are read-only and imports are hash-addressed and auditable.                           |
+
+## Validation layers
+
+1. **Source integrity:** calculate and compare SHA-256 hashes before and after import.
+2. **Zod import schemas:** validate top-level shape, every record, observed categorical values, timestamps, coordinates, and cross-file references before database writes.
+3. **Application rules:** enforce valid status transitions, authorization, active-center assignment, and human-override behavior.
+4. **Database constraints:** enforce keys, nullability, uniqueness, foreign keys, ranges, and selected categorical vocabularies.
+5. **Response mapping:** expose only purpose-specific fields. Database rows must never be serialized directly to citizens.
+
+Zod improves error messages but is not a substitute for database constraints; concurrent requests can pass application validation simultaneously.
+
+## Identifier strategy
+
+Use internal UUID primary keys for application entities and retain supplied identifiers in nullable, unique `source_id` columns.
+
+- Internal IDs are stable and do not inherit the limited widths of `ctr_001` and `req_0001`.
+- `source_id` makes imports traceable and idempotent.
+- Imported records require `source_id`; records created later by the application may leave it null.
+- Foreign keys use internal UUIDs. Import code resolves source references before insertion.
+
+This is approved. Center names are display values only and must never identify or join records.
+
+## Transaction boundaries
+
+- Creating a citizen request, generating its tracking digest, and inserting the initial status-history row must be one transaction.
+- Changing request status and inserting history must be one transaction.
+- Changing center status and inserting history must be one transaction.
+- Reassigning a request and inserting assignment history must be one authorized transaction.
+- Recording a priority override inserts an immutable override row; it never updates the original AI assessment.
+- Recording an AI assessment and updating the request’s current recommendation snapshot must be one transaction.
+- Each dataset import should validate completely before writes and perform its database changes in a transaction. Centers must be imported before requests.
+
+## Time handling
+
+Use PostgreSQL `timestamptz` and UTC at persistence/API boundaries. The dashboard may present Africa/Cairo local time. Never store a local wall-clock time without its offset.
+
+## Deletion and audit posture
+
+Normal API operations should not hard-delete centers, requests, staff, or history. Lifecycle fields model operational state. A separately authorized retention job may purge a request and its dependent history/assessments after the approved retention period.
+
+## Extensions and deployment assumptions
+
+- UUIDs can be generated by the application or PostgreSQL. If database-generated, use `gen_random_uuid()` and ensure the supported PostgreSQL version provides it.
+- PostGIS is not required for the current design because nearest-center calculation occurs on the client and only 495 public locations exist.
+- `citext` is not required. Store a normalized lowercase staff username with a normal unique constraint.
+- Connection credentials must come from environment/secret management, never source control.
+
+## Security boundaries
+
+- Citizen GPS coordinates are not database fields and must be rejected by request-input schemas.
+- Public tracking lookup uses an HMAC digest, not a queryable raw code.
+- HMAC secrets live in managed environment/secret storage and are versioned independently from tracking-code formats.
+- Request text is sensitive operational data and must be redacted from routine logs.
+- Staff password hashes are write-only from the perspective of response DTOs.
+- AI provider payloads must not duplicate request text unless an approved provider/audit policy explicitly requires it.
+- Database roles should follow least privilege in deployment; the application role should not own the database.
+
+## Explicitly deferred
+
+- Prisma schema and migrations
+- PostgreSQL provisioning or connection
+- Session storage design
+- Multi-NGO tenancy
+- Center creation UI
+- Geospatial/PostGIS queries
+- Analytics warehouse or event streaming
