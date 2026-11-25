@@ -1,0 +1,30 @@
+{
+  "name": "malaz",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MALAZ humanitarian assistance platform",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev:client": "npm run dev --workspace client",
+    "dev:server": "npm run dev --workspace server",
+    "build": "npm run build --workspace client",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.15.0",
+    "globals": "17.14.0",
+    "jsdom": "27.2.0",
+    "prettier": "3.10.1"
+  }
+}

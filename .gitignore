@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Build and test output
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+
+# Logs
+*.log
+logs/
+npm-debug.log*
+
+# Temporary and local files
+tmp/
+temp/
+*.tmp
+*.swp
+.DS_Store
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
