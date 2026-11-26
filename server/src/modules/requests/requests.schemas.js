@@ -1,0 +1,59 @@
+import { z } from 'zod';
+
+export const requestIdParamsSchema = z.object({ id: z.uuid() }).strict();
+
+export const requestListQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    status: z
+      .enum(['new', 'in_review', 'delivered', 'rejected', 'cancelled'])
+      .optional(),
+    needType: z
+      .enum(['food', 'medical', 'water', 'shelter', 'other'])
+      .optional(),
+    centerId: z.uuid().optional(),
+    createdFrom: z.iso.datetime({ offset: true }).optional(),
+    createdTo: z.iso.datetime({ offset: true }).optional(),
+    prioritySort: z.enum(['asc', 'desc']).optional(),
+  })
+  .strict()
+  .superRefine((query, context) => {
+    if (
+      query.createdFrom &&
+      query.createdTo &&
+      Date.parse(query.createdFrom) > Date.parse(query.createdTo)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['createdFrom'],
+        message: 'createdFrom must not exceed createdTo',
+      });
+    }
+  });
+
+const reasonSchema = z.string().trim().min(1).max(1000);
+
+export const statusChangeBodySchema = z
+  .object({
+    status: z.enum(['in_review', 'delivered']),
+    reason: reasonSchema.optional(),
+  })
+  .strict();
+
+export const terminalStatusBodySchema = z
+  .object({ reason: reasonSchema })
+  .strict();
+
+export const reopenBodySchema = z.object({ reason: reasonSchema }).strict();
+
+export const reassignmentBodySchema = z
+  .object({ centerId: z.uuid(), reason: reasonSchema })
+  .strict();
+
+export const priorityOverrideBodySchema = z
+  .object({
+    score: z.number().int().min(-2147483648).max(2147483647),
+    reason: reasonSchema,
+  })
+  .strict();

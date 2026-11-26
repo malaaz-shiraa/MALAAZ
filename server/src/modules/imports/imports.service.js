@@ -9,6 +9,7 @@ import {
   expectedDatasetCounts,
 } from './imports.schemas.js';
 import { addImportIssue, createValidationReport } from './imports.report.js';
+import { normalizeTrackingCode } from '../../security/tracking-code.js';
 
 const DATASET_NAMES = ['centers', 'requests', 'guide'];
 const DEFAULT_SOURCE_DIRECTORY = path.resolve(
@@ -253,10 +254,6 @@ export async function validateSourceDatasets({
   };
 }
 
-export function normalizeTrackingCode(value) {
-  return value.trim().toUpperCase().replace(/[\s-]/g, '');
-}
-
 export function decideInitialImport(state, identities) {
   const names = DATASET_NAMES;
   const runsByName = new Map();
@@ -481,4 +478,4 @@ export async function applyInitialImport({
   return { action, counts };
 }
 
-export { DATASET_NAMES, DEFAULT_SOURCE_DIRECTORY };
+export { DATASET_NAMES, DEFAULT_SOURCE_DIRECTORY, normalizeTrackingCode };

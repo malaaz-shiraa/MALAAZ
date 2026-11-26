@@ -1,0 +1,191 @@
+import { Prisma } from '../../generated/prisma/index.js';
+
+const requestSelect = {
+  id: true,
+  centerId: true,
+  requestText: true,
+  sourceGovernorate: true,
+  status: true,
+  aiNeedType: true,
+  aiPeopleCount: true,
+  aiPriorityScore: true,
+  aiPriorityReason: true,
+  createdAt: true,
+  updatedAt: true,
+  center: {
+    select: {
+      id: true,
+      name: true,
+      city: true,
+      governorate: true,
+      operationalStatus: true,
+    },
+  },
+  priorityOverrides: {
+    select: { newScore: true },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: 1,
+  },
+};
+
+function buildWhere(filters) {
+  const where = {};
+  if (filters.status) where.status = filters.status;
+  if (filters.needType) where.aiNeedType = filters.needType;
+  if (filters.centerId) where.centerId = filters.centerId;
+  if (filters.createdFrom || filters.createdTo) {
+    where.createdAt = {};
+    if (filters.createdFrom)
+      where.createdAt.gte = new Date(filters.createdFrom);
+    if (filters.createdTo) where.createdAt.lte = new Date(filters.createdTo);
+  }
+  return where;
+}
+
+function priorityConditions(filters) {
+  const conditions = [];
+  if (filters.status)
+    conditions.push(Prisma.sql`ar.status = ${filters.status}::request_status`);
+  if (filters.needType)
+    conditions.push(
+      Prisma.sql`ar.ai_need_type = ${filters.needType}::need_type`,
+    );
+  if (filters.centerId)
+    conditions.push(Prisma.sql`ar.center_id = ${filters.centerId}::uuid`);
+  if (filters.createdFrom)
+    conditions.push(
+      Prisma.sql`ar.created_at >= ${new Date(filters.createdFrom)}`,
+    );
+  if (filters.createdTo)
+    conditions.push(
+      Prisma.sql`ar.created_at <= ${new Date(filters.createdTo)}`,
+    );
+  return conditions.length
+    ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+    : Prisma.empty;
+}
+
+function methods(client) {
+  return {
+    async list(filters) {
+      const where = buildWhere(filters);
+      const skip = (filters.page - 1) * filters.pageSize;
+      const total = await client.assistanceRequest.count({ where });
+      let rows;
+
+      if (filters.prioritySort) {
+        const whereSql = priorityConditions(filters);
+        const direction =
+          filters.prioritySort === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+        const orderedIds = await client.$queryRaw(Prisma.sql`
+          SELECT ar.id
+          FROM assistance_requests ar
+          LEFT JOIN LATERAL (
+            SELECT new_score
+            FROM request_priority_overrides
+            WHERE request_id = ar.id
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+          ) latest_override ON true
+          ${whereSql}
+          ORDER BY COALESCE(latest_override.new_score, ar.ai_priority_score) ${direction} NULLS LAST,
+                   ar.created_at DESC,
+                   ar.id ASC
+          LIMIT ${filters.pageSize} OFFSET ${skip}
+        `);
+        const ids = orderedIds.map(({ id }) => id);
+        const unordered = ids.length
+          ? await client.assistanceRequest.findMany({
+              where: { id: { in: ids } },
+              select: requestSelect,
+            })
+          : [];
+        const byId = new Map(unordered.map((row) => [row.id, row]));
+        rows = ids.map((id) => byId.get(id));
+      } else {
+        rows = await client.assistanceRequest.findMany({
+          where,
+          select: requestSelect,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          skip,
+          take: filters.pageSize,
+        });
+      }
+      return { rows, total };
+    },
+
+    findById(id) {
+      return client.assistanceRequest.findUnique({
+        where: { id },
+        select: requestSelect,
+      });
+    },
+
+    findMutationState(id) {
+      return client.assistanceRequest.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          status: true,
+          centerId: true,
+          aiPriorityScore: true,
+          priorityOverrides: {
+            select: { newScore: true },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 1,
+          },
+        },
+      });
+    },
+
+    findActiveStaff(id) {
+      return client.staffUser.findFirst({
+        where: { id, isActive: true },
+        select: { id: true },
+      });
+    },
+
+    findEligibleCenter(id) {
+      return client.center.findFirst({
+        where: { id, centerType: 'aid_center', operationalStatus: 'active' },
+        select: { id: true },
+      });
+    },
+
+    updateStatusIfCurrent(id, currentStatus, nextStatus) {
+      return client.assistanceRequest.updateMany({
+        where: { id, status: currentStatus },
+        data: { status: nextStatus },
+      });
+    },
+
+    createStatusHistory(data) {
+      return client.requestStatusHistory.create({ data });
+    },
+
+    updateCenterIfCurrent(id, previousCenterId, newCenterId) {
+      return client.assistanceRequest.updateMany({
+        where: { id, centerId: previousCenterId },
+        data: { centerId: newCenterId },
+      });
+    },
+
+    createAssignmentHistory(data) {
+      return client.requestAssignmentHistory.create({ data });
+    },
+
+    createPriorityOverride(data) {
+      return client.requestPriorityOverride.create({ data });
+    },
+  };
+}
+
+export function createRequestsRepository(prismaClient) {
+  const repository = methods(prismaClient);
+  repository.transaction = (operation) =>
+    prismaClient.$transaction(
+      (transaction) => operation(methods(transaction)),
+      { isolationLevel: 'Serializable' },
+    );
+  return repository;
+}

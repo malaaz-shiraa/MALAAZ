@@ -1,0 +1,64 @@
+export function createRequestsController(service) {
+  const actor = (request) => request.auth;
+  return {
+    async list(request, response) {
+      const result = await service.list(request.validated.query);
+      response.json({ success: true, ...result });
+    },
+    async get(request, response) {
+      const data = await service.get(request.validated.params.id);
+      response.json({ success: true, data });
+    },
+    async changeStatus(request, response) {
+      const data = await service.changeStatus({
+        id: request.validated.params.id,
+        nextStatus: request.validated.body.status,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
+    async reject(request, response) {
+      const data = await service.reject({
+        id: request.validated.params.id,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
+    async cancel(request, response) {
+      const data = await service.cancel({
+        id: request.validated.params.id,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
+    async reopen(request, response) {
+      const data = await service.reopen({
+        id: request.validated.params.id,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
+    async reassign(request, response) {
+      const data = await service.reassign({
+        id: request.validated.params.id,
+        centerId: request.validated.body.centerId,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
+    async overridePriority(request, response) {
+      const data = await service.overridePriority({
+        id: request.validated.params.id,
+        score: request.validated.body.score,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.status(201).json({ success: true, data });
+    },
+  };
+}
