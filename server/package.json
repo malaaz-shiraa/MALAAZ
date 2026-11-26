@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "data:apply-initial": "node scripts/import-datasets.js apply-initial",
+    "data:validate": "node scripts/import-datasets.js validate",
     "db:check": "node scripts/check-database.js",
     "db:verify-constraints": "node scripts/verify-database-constraints.js",
     "dev": "node --watch src/server.js",
