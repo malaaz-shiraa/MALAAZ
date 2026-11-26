@@ -91,6 +91,18 @@ Normal API operations should not hard-delete centers, requests, staff, or histor
 - AI provider payloads must not duplicate request text unless an approved provider/audit policy explicitly requires it.
 - Database roles should follow least privilege in deployment; the application role should not own the database.
 
+### Prisma toolchain residual risk
+
+Prisma `7.10.1` currently brings `effect@3.20.0` through the development-time
+`prisma -> @prisma/config` chain. That Effect version is covered by
+`GHSA-7589-6fvf-x4pw` / `CVE-2026-121707`, a regular-expression denial-of-service
+issue in multi-string `Schema.TemplateLiteral` decoding. MALAZ does not use that
+API, and Prisma configuration is static, developer-controlled input rather than
+an application request surface. No dependency override or Prisma downgrade is
+approved. Keep Prisma CLI tooling outside the public runtime path, never execute
+it with citizen-controlled configuration, and upgrade the aligned Prisma 7
+packages when an official patched release is available.
+
 ## Explicitly deferred
 
 - Prisma schema and migrations

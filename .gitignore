@@ -10,6 +10,7 @@ node_modules/
 dist/
 build/
 coverage/
+server/src/generated/prisma/
 playwright-report/
 test-results/
 

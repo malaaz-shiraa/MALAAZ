@@ -1,0 +1,2 @@
+server/prisma/migrations/**/migration.sql whitespace=-blank-at-eof
+server/prisma/proposed-migrations/**/migration.sql whitespace=-blank-at-eof
