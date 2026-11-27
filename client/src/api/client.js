@@ -47,6 +47,26 @@ function queryString(parameters) {
 export const api = {
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
+  async listAllCenters() {
+    const pageSize = 100;
+    const firstPage = await apiRequest(
+      `/centers${queryString({ page: 1, pageSize })}`,
+    );
+    const totalPages = firstPage.meta?.totalPages ?? 1;
+    const remainingPages = await Promise.all(
+      Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+        apiRequest(`/centers${queryString({ page: index + 2, pageSize })}`),
+      ),
+    );
+    const uniqueCenters = new Map();
+    [firstPage, ...remainingPages].forEach((page) => {
+      page.data.forEach((center) => uniqueCenters.set(center.id, center));
+    });
+    return {
+      data: [...uniqueCenters.values()],
+      meta: { total: firstPage.meta?.total ?? uniqueCenters.size },
+    };
+  },
   getCenter: (id) => apiRequest(`/centers/${id}`),
   submitRequest: ({ centerId, text }) =>
     apiRequest('/requests', {

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { notFound } from '../src/lib/api-error.js';
 import { createFixedWindowRateLimiter } from '../src/middleware/rate-limit.js';
+import { createCentersRepository } from '../src/modules/centers/centers.repository.js';
 import { createCentersService } from '../src/modules/centers/centers.service.js';
 import { createRequestsService } from '../src/modules/requests/requests.service.js';
 import { createTrackingService } from '../src/modules/tracking/tracking.service.js';
@@ -159,6 +160,31 @@ describe('API routing and validation', () => {
 });
 
 describe('service DTO and workflow behavior', () => {
+  it('uses a stable unique ordering for paginated center discovery', async () => {
+    const prismaClient = {
+      center: {
+        count: vi.fn().mockResolvedValue(495),
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+    };
+    const repository = createCentersRepository(prismaClient);
+
+    await repository.list({ page: 2, pageSize: 100 });
+
+    expect(prismaClient.center.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skip: 100,
+        take: 100,
+        orderBy: [
+          { governorate: 'asc' },
+          { city: 'asc' },
+          { name: 'asc' },
+          { id: 'asc' },
+        ],
+      }),
+    );
+  });
+
   it('maps centers without returning persistence-only fields', async () => {
     const service = createCentersService({
       list: vi.fn().mockResolvedValue({

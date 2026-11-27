@@ -44,7 +44,12 @@ export function createCentersRepository(prismaClient) {
         prismaClient.center.findMany({
           where,
           select: centerSelect,
-          orderBy: [{ governorate: 'asc' }, { city: 'asc' }, { name: 'asc' }],
+          orderBy: [
+            { governorate: 'asc' },
+            { city: 'asc' },
+            { name: 'asc' },
+            { id: 'asc' },
+          ],
           skip,
           take: filters.pageSize,
         }),

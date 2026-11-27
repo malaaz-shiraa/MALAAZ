@@ -792,6 +792,265 @@ textarea {
   gap: 18px;
   margin-top: 35px;
 }
+.centers-discovery-section {
+  padding-top: 42px;
+}
+.map-filters {
+  margin-bottom: 18px;
+}
+.discovery-toolbar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+.discovery-toolbar > strong {
+  color: var(--muted);
+}
+.view-switch {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.view-switch button {
+  min-width: 82px;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-weight: 800;
+}
+.view-switch button.active {
+  color: white;
+  background: var(--teal);
+}
+.locate-action {
+  min-height: 42px;
+}
+.location-feedback {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: #0d7352;
+  background: #e6f5ed;
+}
+.location-feedback.error {
+  color: #8d3030;
+  background: #fff0ef;
+}
+.map-loading-skeleton {
+  min-height: 560px;
+  display: grid;
+  place-items: center;
+  border-radius: 22px;
+  background: linear-gradient(100deg, #edf2ef 20%, #f7f9f7 45%, #edf2ef 70%);
+  background-size: 200% 100%;
+  animation: map-shimmer 1.6s infinite;
+}
+@keyframes map-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+.map-discovery-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 310px;
+  min-height: 620px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: white;
+  box-shadow: var(--shadow);
+}
+.map-frame,
+.centers-map {
+  min-height: 620px;
+  width: 100%;
+}
+.map-frame {
+  direction: ltr;
+  position: relative;
+  z-index: 1;
+}
+.leaflet-container {
+  font-family: Tahoma, Arial, sans-serif;
+  background: #e7efe9;
+}
+.leaflet-control-attribution {
+  font-size: 10px;
+}
+.map-detail-panel {
+  position: relative;
+  z-index: 2;
+  padding: 20px;
+  border-right: 1px solid var(--line);
+  background: #fbfcfa;
+  overflow-y: auto;
+  direction: rtl;
+}
+.map-detail-panel > label > span {
+  display: block;
+  margin-bottom: 7px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.map-detail-panel .center-card {
+  margin-top: 18px;
+  padding: 18px;
+  box-shadow: none;
+}
+.map-panel-placeholder {
+  padding: 58px 10px;
+  text-align: center;
+  color: var(--muted);
+}
+.map-panel-placeholder > span {
+  display: grid;
+  place-items: center;
+  width: 55px;
+  height: 55px;
+  margin: auto;
+  border-radius: 50%;
+  color: var(--teal);
+  background: var(--mint);
+  font-size: 26px;
+}
+.map-panel-placeholder h2 {
+  margin: 15px 0 5px;
+  color: var(--ink);
+  font-size: 18px;
+}
+.map-panel-placeholder p {
+  margin: 0;
+  font-size: 13px;
+}
+.distance-badge {
+  padding: 9px 12px;
+  border-radius: 9px;
+  color: #0d7352;
+  background: #dff4e9;
+  font-size: 13px;
+  font-weight: 800;
+}
+.map-legend {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.map-legend strong,
+.map-legend small {
+  grid-column: 1 / -1;
+}
+.map-legend small {
+  color: var(--muted);
+}
+.legend-symbol {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #0f766e;
+}
+.legend-symbol.hospital {
+  background: #c8554d;
+}
+.legend-symbol.clinic {
+  background: #6d65a8;
+}
+.legend-symbol.water_point {
+  background: #247ab5;
+}
+.malaz-marker-wrapper {
+  border: 0;
+  background: transparent;
+}
+.malaz-cluster-wrapper {
+  border: 0;
+  background: transparent;
+}
+.malaz-cluster {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 4px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  color: white;
+  background: #174e48;
+  box-shadow: 0 4px 18px rgba(19, 61, 56, 0.38);
+  font-size: 13px;
+  font-weight: 900;
+}
+.malaz-marker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 7px;
+  color: white;
+  background: #0f766e;
+  box-shadow: 0 4px 12px rgba(19, 61, 56, 0.35);
+  transform: rotate(-45deg);
+  font-weight: 900;
+}
+.malaz-marker b {
+  transform: rotate(45deg);
+}
+.malaz-marker.hospital {
+  background: #c8554d;
+}
+.malaz-marker.clinic {
+  background: #6d65a8;
+}
+.malaz-marker.water_point {
+  background: #247ab5;
+}
+.malaz-marker.inactive {
+  background: #7d8885;
+  filter: grayscale(1);
+}
+.malaz-marker-wrapper .malaz-marker {
+  line-height: 1;
+}
+.user-location-marker {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border: 4px solid white;
+  border-radius: 50%;
+  background: #1687d9;
+  box-shadow: 0 0 0 8px rgba(22, 135, 217, 0.22);
+}
+.map-popup {
+  min-width: 180px;
+  display: grid;
+  gap: 4px;
+  text-align: right;
+  color: var(--ink);
+}
+.map-popup strong {
+  font-size: 14px;
+}
+.map-popup span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.map-popup .popup-status.active {
+  color: #0d7352;
+  font-weight: 800;
+}
 .empty-state {
   padding: 55px;
   text-align: center;
@@ -1036,6 +1295,17 @@ textarea {
   .guide-grid {
     grid-template-columns: 1fr;
   }
+  .map-discovery-layout {
+    grid-template-columns: 1fr;
+  }
+  .map-detail-panel {
+    border-top: 1px solid var(--line);
+    border-right: 0;
+  }
+  .map-frame,
+  .centers-map {
+    min-height: 520px;
+  }
 }
 @media (max-width: 600px) {
   .container {
@@ -1105,5 +1375,32 @@ textarea {
   }
   .floating-card {
     display: none;
+  }
+  .centers-discovery-section {
+    padding-top: 24px;
+  }
+  .discovery-toolbar {
+    grid-template-columns: 1fr auto;
+  }
+  .discovery-toolbar > strong {
+    text-align: left;
+  }
+  .locate-action {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .view-switch {
+    width: max-content;
+  }
+  .map-discovery-layout {
+    min-height: 0;
+    border-radius: 17px;
+  }
+  .map-frame,
+  .centers-map {
+    min-height: 440px;
+  }
+  .map-detail-panel {
+    max-height: none;
   }
 }

@@ -1,12 +1,6 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -177,27 +171,105 @@ describe('Citizen portal', () => {
     expect(screen.getByText(center.name)).toBeInTheDocument();
   });
 
-  it('applies center filters through the API client', async () => {
+  it('keeps map and list filters synchronized from cached API data', async () => {
+    const clinic = {
+      ...center,
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'عيادة ملاذ',
+      type: 'clinic',
+    };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({
+        success: true,
+        data: [center, clinic],
+        meta: { total: 2, page: 1, totalPages: 1 },
+      }),
+    );
+    renderApp('/centers');
+    expect(await screen.findByText('2 مكانًا')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('نوع المكان'), {
+      target: { value: 'aid_center' },
+    });
+    expect(await screen.findByText('1 مكانًا')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'القائمة' }));
+    expect(screen.getByText(center.name)).toBeInTheDocument();
+    expect(screen.queryByText(clinic.name)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('نوع المكان'), {
+      target: { value: '' },
+    });
+    fireEvent.change(screen.getByLabelText('بحث'), {
+      target: { value: 'عيادة' },
+    });
+    expect(await screen.findByText('1 مكانًا')).toBeInTheDocument();
+    expect(screen.getByText(clinic.name)).toBeInTheDocument();
+    expect(screen.queryByText(center.name)).not.toBeInTheDocument();
+  });
+
+  it('finds the nearest active aid center locally without sending GPS', async () => {
+    const farCenter = {
+      ...center,
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'مركز بعيد',
+      location: { ...center.location, latitude: 30.4, longitude: 31.5 },
+    };
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({
+        success: true,
+        data: [farCenter, center],
+        meta: { total: 2, page: 1, totalPages: 1 },
+      }),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: vi.fn((success) =>
+          success({ coords: { latitude: 30.041, longitude: 31.201 } }),
+        ),
+      },
+    });
+    renderApp('/centers');
+    await screen.findByText('2 مكانًا');
+
+    fireEvent.click(screen.getByRole('button', { name: /أقرب مركز مساعدة/ }));
+
+    expect(
+      await screen.findByText(/أقرب مركز مساعدة نشط يبعد/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('اختيار يدوي')).toHaveValue(center.id);
+    expect(
+      fetchMock.mock.calls.every(
+        ([url]) =>
+          !String(url).includes('latitude') &&
+          !String(url).includes('longitude'),
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps manual center selection available when geolocation is denied', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
       response({
         success: true,
         data: [center],
         meta: { total: 1, page: 1, totalPages: 1 },
       }),
     );
-    renderApp('/centers');
-    await screen.findByText(center.name);
-
-    fireEvent.change(screen.getByLabelText('نوع المكان'), {
-      target: { value: 'aid_center' },
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: vi.fn((_success, error) => error()),
+      },
     });
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(([url]) =>
-          String(url).includes('type=aid_center'),
-        ),
-      ).toBe(true),
-    );
+    renderApp('/centers');
+    await screen.findByText('1 مكانًا');
+
+    fireEvent.click(screen.getByRole('button', { name: /أقرب مركز مساعدة/ }));
+
+    expect(
+      await screen.findByText(/تعذر الوصول إلى موقعك/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('اختيار يدوي')).toBeInTheDocument();
   });
 
   it('renders guide source attribution and pending-review warning', async () => {
