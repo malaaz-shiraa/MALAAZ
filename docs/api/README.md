@@ -43,6 +43,52 @@ Response items contain `id`, `name`, `type`, `location`, `phone`, `managedBy`,
 
 Returns the same center DTO. Invalid UUIDs return 400; missing centers return 404.
 
+## Public request submission
+
+### `POST /requests`
+
+Rate limit: 5 attempts per minute per source IP in the single-process demo.
+The strict request body contains exactly:
+
+```json
+{
+  "center_id": "active-aid-center-uuid",
+  "text": "نحتاج إلى مياه شرب لخمسة أشخاص"
+}
+```
+
+Names, phone numbers, GPS coordinates, citizen-selected classifications, and
+client-supplied workflow or priority values are rejected. The browser may use
+GPS locally to choose a center, but sends only the center UUID and Arabic request
+text. Text is required and limited to 5,000 characters.
+
+The server revalidates that the center is an active aid center. It runs separate
+deterministic mock classification and priority providers, then creates the
+request, initial `new` status history, and two immutable AI assessment rows in
+one serializable transaction. Mock provenance is explicit; recommendations do
+not represent an NGO decision.
+
+Successful response (`201`):
+
+```json
+{
+  "success": true,
+  "data": {
+    "tracking_code": "MZ-7K9D-4Q2H-X8PM",
+    "status": "new",
+    "created_at": "2026-11-27T00:00:00.000Z"
+  }
+}
+```
+
+The raw code is returned once and is never stored. New codes use format version
+2 (12 Crockford Base32 characters); imported `MZ-####` codes remain version 1.
+Both currently use retained HMAC key version 1.
+
+Possible public errors include `VALIDATION_ERROR` (400),
+`CENTER_NOT_ELIGIBLE` (409), `RATE_LIMITED` (429), and
+`TRACKING_UNAVAILABLE` or `TRACKING_CODE_GENERATION_FAILED` (503).
+
 ## NGO request API
 
 All `/requests` endpoints require a trusted staff context. No login/session
@@ -133,7 +179,8 @@ permission policy is approved.
 ```
 
 Input is normalized without logging and rate-limited per process/IP. The current
-contract supports imported legacy format version 1 with HMAC key version 1.
+contract supports imported legacy format version 1 and new Crockford Base32
+format version 2 with HMAC key version 1.
 Successful responses contain only status, update time, and safe center display
 information. They never contain request text, priority/AI data, staff identity,
 history, a tracking digest, or HMAC metadata.
@@ -142,6 +189,26 @@ The current in-memory limiter is suitable for the single-process competition
 demo. A shared limiter is required before multi-instance deployment. A retained
 key configuration contract and key-removal/expiry policy remain unapproved; the
 service therefore does not invent additional key environment variables.
+
+Tracking lookup is limited to 10 attempts per minute per source IP in the
+single-process demo.
+
+## Public emergency guide
+
+### `GET /guide`
+
+Returns all 24 validated canonical articles in original source-array order.
+Optional exact filters are `category` and `reviewStatus`. Each DTO contains:
+
+- `id`, `category`, `icon`, `title`, and `summary`;
+- ordered `steps` and `warnings` arrays;
+- `source`, `sourceUrl`, `reviewStatus`, and `updatedAt`.
+
+### `GET /guide/:id`
+
+Returns one article or 404. Content remains file-backed; no guide database table
+is used. Clients must display a persistent expert-review warning whenever
+`reviewStatus` is `pending_expert_review`, and must preserve source attribution.
 
 ## Status codes
 

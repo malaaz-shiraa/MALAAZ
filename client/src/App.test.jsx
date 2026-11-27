@@ -1,15 +1,233 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App.jsx';
 
-describe('App', () => {
-  it('identifies the MALAZ application', () => {
-    render(<App />);
+const center = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'مركز ملاذ - الدقي',
+  type: 'aid_center',
+  location: {
+    latitude: 30.04,
+    longitude: 31.2,
+    governorate: 'الجيزة',
+    city: 'الدقي',
+  },
+  phone: null,
+  managedBy: 'ملاذ',
+  operationalStatus: 'active',
+  statusNote: null,
+  statusUpdatedAt: '2026-11-27T00:00:00.000Z',
+};
+
+function response(body, status = 200) {
+  return Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+  });
+}
+
+function renderApp(path = '/') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('Citizen portal', () => {
+  it('renders the Arabic home page and primary journeys', () => {
+    renderApp();
 
     expect(
-      screen.getByRole('heading', { name: 'ملاذ للمساعدات الإنسانية' }),
+      screen.getByRole('heading', { name: /المساعدة تبدأ/ }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'أرسل طلب مساعدة' }),
+    ).toHaveAttribute('href', '/request');
+    expect(screen.getByRole('link', { name: 'تابع طلبك' })).toHaveAttribute(
+      'href',
+      '/track',
+    );
+  });
+
+  it('submits only center_id and text and shows a real tracking code', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url, options = {}) => {
+        if (String(url).includes('/centers'))
+          return response({
+            success: true,
+            data: [center],
+            meta: { total: 1 },
+          });
+        if (String(url).endsWith('/requests') && options.method === 'POST')
+          return response(
+            {
+              success: true,
+              data: {
+                tracking_code: 'MZ-0123-4567-89AB',
+                status: 'new',
+                created_at: '2026-11-27T00:00:00.000Z',
+              },
+            },
+            201,
+          );
+        throw new Error(`Unexpected request: ${url}`);
+      });
+    renderApp('/request');
+
+    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    fireEvent.change(screen.getByLabelText('وصف الاحتياج'), {
+      target: { value: 'نحتاج مياه شرب لخمسة أشخاص' },
+    });
+    fireEvent.change(screen.getByLabelText('مركز المساعدة'), {
+      target: { value: center.id },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
+
+    expect(await screen.findByText('MZ-0123-4567-89AB')).toBeInTheDocument();
+    const submission = fetchMock.mock.calls.find(([url]) =>
+      String(url).endsWith('/requests'),
+    );
+    expect(JSON.parse(submission[1].body)).toEqual({
+      center_id: center.id,
+      text: 'نحتاج مياه شرب لخمسة أشخاص',
+    });
+  });
+
+  it('uses GPS locally to select a center without transmitting coordinates', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        response({ success: true, data: [center], meta: { total: 1 } }),
+      );
+    const getCurrentPosition = vi.fn((onSuccess) =>
+      onSuccess({ coords: { latitude: 30.041, longitude: 31.201 } }),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: { getCurrentPosition },
+    });
+    renderApp('/request');
+
+    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    fireEvent.click(screen.getByRole('button', { name: /حدد أقرب مركز/ }));
+
+    expect(screen.getByLabelText('مركز المساعدة')).toHaveValue(center.id);
+    expect(
+      screen.getByText('تم اختيار أقرب مركز نشط على جهازك.'),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.every(
+        ([url]) =>
+          !String(url).includes('latitude') &&
+          !String(url).includes('longitude'),
+      ),
+    ).toBe(true);
+  });
+
+  it('tracks a request and renders only safe public status information', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({
+        success: true,
+        data: {
+          status: 'in_review',
+          updatedAt: '2026-11-27T00:00:00.000Z',
+          center: {
+            id: center.id,
+            name: center.name,
+            city: 'الدقي',
+            governorate: 'الجيزة',
+            operationalStatus: 'active',
+          },
+        },
+      }),
+    );
+    renderApp('/track');
+
+    fireEvent.change(screen.getByLabelText('كود المتابعة'), {
+      target: { value: 'MZ-0123-4567-89AB' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'متابعة' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'قيد المراجعة' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(center.name)).toBeInTheDocument();
+  });
+
+  it('applies center filters through the API client', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({
+        success: true,
+        data: [center],
+        meta: { total: 1, page: 1, totalPages: 1 },
+      }),
+    );
+    renderApp('/centers');
+    await screen.findByText(center.name);
+
+    fireEvent.change(screen.getByLabelText('نوع المكان'), {
+      target: { value: 'aid_center' },
+    });
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).includes('type=aid_center'),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it('renders guide source attribution and pending-review warning', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({
+        success: true,
+        data: [
+          {
+            id: 'gd_safety_01',
+            category: 'safety',
+            icon: 'shield',
+            title: 'السلامة أثناء الطوارئ',
+            summary: 'إرشادات مختصرة',
+            steps: ['ابق هادئًا'],
+            warnings: ['ابتعد عن الخطر'],
+            source: 'مصدر موثوق',
+            sourceUrl: 'https://example.com',
+            reviewStatus: 'pending_expert_review',
+            updatedAt: '2026-11-27T00:00:00Z',
+          },
+        ],
+        meta: { total: 1 },
+      }),
+    );
+    renderApp('/guide');
+
+    expect(
+      await screen.findByText('السلامة أثناء الطوارئ'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('قيد مراجعة خبير')).toBeInTheDocument();
+    expect(screen.getByText('المصدر: مصدر موثوق')).toBeInTheDocument();
   });
 });

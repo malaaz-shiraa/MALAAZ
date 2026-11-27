@@ -1,6 +1,13 @@
 export function createRequestsController(service) {
   const actor = (request) => request.auth;
   return {
+    async submitPublic(request, response) {
+      const data = await service.submitPublic({
+        centerId: request.validated.body.center_id,
+        text: request.validated.body.text,
+      });
+      response.status(201).json({ success: true, data });
+    },
     async list(request, response) {
       const result = await service.list(request.validated.query);
       response.json({ success: true, ...result });

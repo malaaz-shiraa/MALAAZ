@@ -177,6 +177,17 @@ function methods(client) {
     createPriorityOverride(data) {
       return client.requestPriorityOverride.create({ data });
     },
+
+    createPublicRequest(data) {
+      return client.assistanceRequest.create({
+        data,
+        select: { id: true, status: true, createdAt: true },
+      });
+    },
+
+    createAiAssessments(data) {
+      return client.aiAssessment.createMany({ data });
+    },
   };
 }
 

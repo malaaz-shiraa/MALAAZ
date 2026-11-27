@@ -1,4 +1,10 @@
+import { createHmac } from 'node:crypto';
+
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
+import { normalizeTrackingCode } from '../../security/tracking-code.js';
+import { generateTrackingCode } from '../../security/tracking-code-generator.js';
+import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
+import { createDefaultAiService } from '../ai/index.js';
 import { toRequestDetailDto, toRequestListDto } from './requests.dto.js';
 
 const transitions = {
@@ -30,7 +36,13 @@ function requireRequest(request) {
 
 export function createRequestsService(
   repository,
-  { authorize = unresolvedStaffPolicy, canReassign = () => false } = {},
+  {
+    authorize = unresolvedStaffPolicy,
+    canReassign = () => false,
+    aiService = createDefaultAiService(),
+    trackingKeyProvider = getTrackingHmacKeyV1,
+    trackingCodeGenerator = generateTrackingCode,
+  } = {},
 ) {
   async function changeStatus({ id, nextStatus, reason, actor }) {
     await authorize({ operation: `request.status.${nextStatus}`, actor });
@@ -75,6 +87,99 @@ export function createRequestsService(
   }
 
   return {
+    async submitPublic({ centerId, text }) {
+      const assessment = aiService.assessRequest(text);
+      const { key, keyVersion } = trackingKeyProvider();
+
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const trackingCode = trackingCodeGenerator();
+        const trackingCodeDigest = createHmac('sha256', key)
+          .update(normalizeTrackingCode(trackingCode), 'utf8')
+          .digest();
+        try {
+          const created = await repository.transaction(async (transaction) => {
+            const center = await transaction.findEligibleCenter(centerId);
+            if (!center) {
+              throw conflict(
+                'CENTER_NOT_ELIGIBLE',
+                'Center must be an active aid center',
+              );
+            }
+            const request = await transaction.createPublicRequest({
+              centerId,
+              trackingCodeDigest,
+              trackingCodeVersion: 2,
+              trackingHmacKeyVersion: keyVersion,
+              requestText: text,
+              sourceGovernorate: null,
+              status: 'new',
+              aiNeedType: assessment.classification.needType,
+              aiPeopleCount: assessment.classification.peopleCount,
+              aiPriorityScore: assessment.priority.priorityScore,
+              aiPriorityReason: assessment.priority.priorityReason,
+            });
+            await transaction.createStatusHistory({
+              requestId: request.id,
+              fromStatus: null,
+              toStatus: 'new',
+              changedByStaffId: null,
+              actorType: 'system',
+              reason: null,
+            });
+            await transaction.createAiAssessments([
+              {
+                requestId: request.id,
+                assessmentKind: 'classification',
+                provider: assessment.classification.provider,
+                providerVersion: assessment.classification.providerVersion,
+                providerMode: assessment.classification.providerMode,
+                needType: assessment.classification.needType,
+                peopleCount: assessment.classification.peopleCount,
+                priorityScore: null,
+                priorityReason: null,
+                inputFingerprint: null,
+              },
+              {
+                requestId: request.id,
+                assessmentKind: 'priority',
+                provider: assessment.priority.provider,
+                providerVersion: assessment.priority.providerVersion,
+                providerMode: assessment.priority.providerMode,
+                needType: null,
+                peopleCount: null,
+                priorityScore: assessment.priority.priorityScore,
+                priorityReason: assessment.priority.priorityReason,
+                inputFingerprint: null,
+              },
+            ]);
+            return request;
+          });
+          return {
+            tracking_code: trackingCode,
+            status: created.status,
+            created_at: created.createdAt.toISOString(),
+          };
+        } catch (error) {
+          const target = error.meta?.target;
+          const normalizedTarget = (
+            Array.isArray(target) ? target.join(',') : String(target)
+          )
+            .replace(/[_-]/g, '')
+            .toLowerCase();
+          const collision =
+            error.code === 'P2002' &&
+            normalizedTarget.includes('trackingcodedigest');
+          if (!collision) throw error;
+        }
+      }
+
+      throw new ApiError(
+        503,
+        'TRACKING_CODE_GENERATION_FAILED',
+        'Unable to issue a tracking code safely',
+      );
+    },
+
     async list(filters) {
       const { rows, total } = await repository.list(filters);
       return {

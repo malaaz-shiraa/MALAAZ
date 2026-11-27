@@ -2,6 +2,13 @@ import { z } from 'zod';
 
 export const requestIdParamsSchema = z.object({ id: z.uuid() }).strict();
 
+export const publicRequestBodySchema = z
+  .object({
+    center_id: z.uuid(),
+    text: z.string().trim().min(1).max(5000),
+  })
+  .strict();
+
 export const requestListQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).default(1),

@@ -6,7 +6,12 @@ import { BrowserRouter } from 'react-router';
 import App from './App.jsx';
 import './styles.css';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: { retry: 1, staleTime: 30_000 },
+    mutations: { retry: false },
+  },
+});
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

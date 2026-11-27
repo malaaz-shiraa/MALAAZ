@@ -2,39 +2,50 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { ApiError, notFound } from '../../lib/api-error.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
+import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 
-export function legacyTrackingKeyProvider() {
-  const key = process.env.MALAZ_IMPORT_TRACKING_HMAC_KEY;
-  if (Buffer.byteLength(key ?? '', 'utf8') < 32) {
-    throw new ApiError(
-      503,
-      'TRACKING_UNAVAILABLE',
-      'Tracking lookup is temporarily unavailable',
-    );
-  }
-  return [{ keyVersion: 1, formatVersion: 1, key }];
+export function supportedTrackingKeyProvider() {
+  const key = getTrackingHmacKeyV1();
+  return [
+    { ...key, formatVersion: 1 },
+    { ...key, formatVersion: 2 },
+  ];
 }
 
 export function createTrackingService(
   repository,
-  { keyProvider = legacyTrackingKeyProvider } = {},
+  { keyProvider = supportedTrackingKeyProvider } = {},
 ) {
   return {
     async lookup(rawCode) {
       const normalized = normalizeTrackingCode(rawCode);
-      if (!/^MZ\d{4}$/.test(normalized)) {
+      const formatVersion = /^MZ\d{4}$/.test(normalized)
+        ? 1
+        : /^MZ[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$/.test(normalized)
+          ? 2
+          : null;
+      if (!formatVersion) {
         throw new ApiError(
           400,
           'INVALID_TRACKING_CODE',
           'Tracking code format is invalid',
         );
       }
-      const candidates = keyProvider().map((entry) => ({
-        ...entry,
-        digest: createHmac('sha256', entry.key)
-          .update(normalized, 'utf8')
-          .digest(),
-      }));
+      const candidates = keyProvider()
+        .filter((entry) => entry.formatVersion === formatVersion)
+        .map((entry) => ({
+          ...entry,
+          digest: createHmac('sha256', entry.key)
+            .update(normalized, 'utf8')
+            .digest(),
+        }));
+      if (candidates.length === 0) {
+        throw new ApiError(
+          503,
+          'TRACKING_UNAVAILABLE',
+          'Tracking lookup is temporarily unavailable',
+        );
+      }
       const request = await repository.findCandidate(candidates);
       if (!request) throw notFound('Tracking code was not found');
       const candidate = candidates.find(

@@ -4,9 +4,11 @@ import {
   requirePrivilegedStaff,
   requireStaff,
 } from '../../middleware/authorization.js';
+import { createFixedWindowRateLimiter } from '../../middleware/rate-limit.js';
 import { validate } from '../../middleware/validate.js';
 import {
   priorityOverrideBodySchema,
+  publicRequestBodySchema,
   reassignmentBodySchema,
   reopenBodySchema,
   requestIdParamsSchema,
@@ -15,8 +17,17 @@ import {
   terminalStatusBodySchema,
 } from './requests.schemas.js';
 
-export function createRequestsRouter(controller) {
+export function createRequestsRouter(
+  controller,
+  { submissionRateLimiter = createFixedWindowRateLimiter({ limit: 5 }) } = {},
+) {
   const router = Router();
+  router.post(
+    '/',
+    submissionRateLimiter,
+    validate({ body: publicRequestBodySchema }),
+    controller.submitPublic,
+  );
   router.use(requireStaff);
   router.get('/', validate({ query: requestListQuerySchema }), controller.list);
   router.get(
