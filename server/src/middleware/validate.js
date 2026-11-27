@@ -7,12 +7,13 @@ function safeIssues(error) {
   }));
 }
 
-export function validate({ params, query, body }) {
+export function validate({ params, query, body, headers }) {
   return (request, _response, next) => {
     const results = {
       params: params?.safeParse(request.params),
       query: query?.safeParse(request.query),
       body: body?.safeParse(request.body),
+      headers: headers?.safeParse(request.headers),
     };
 
     for (const [location, result] of Object.entries(results)) {

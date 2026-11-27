@@ -185,6 +185,26 @@ Use check constraints so classification rows contain classification fields and p
 
 The request’s `ai_*` columns are a query-efficient current snapshot. They must be updated from a newly inserted assessment in the same transaction. Immutable assessments remain the provenance record.
 
+## `idempotency_records`
+
+Purpose: bind one public submission key and canonical payload to exactly one
+request while keeping both the raw key and raw tracking code out of storage.
+
+| Column                            | PostgreSQL type | Null? | Default/constraint                                      |
+| --------------------------------- | --------------- | ----: | ------------------------------------------------------- |
+| `id`                              | `uuid`          |    No | PK; `gen_random_uuid()`                                 |
+| `key_digest`                      | `bytea`         |    No | Unique; exactly 32 bytes                                |
+| `key_version`                     | `smallint`      |    No | Positive version of idempotency HMAC key                |
+| `payload_fingerprint`             | `bytea`         |    No | Exactly 32 bytes; canonical center/text binding         |
+| `tracking_derivation_key_version` | `smallint`      |    No | Positive version of separate tracking derivation key    |
+| `request_id`                      | `uuid`          |    No | Unique FK to `assistance_requests(id)`; delete restrict |
+| `created_at`                      | `timestamptz`   |    No | Database current time                                   |
+| `expires_at`                      | `timestamptz`   |    No | `expires_at > created_at`; 30-day replay boundary       |
+
+Indexes cover `expires_at` for retry expiry and `created_at` for the explicit
+90-day retention cleanup. The application owns replay and cleanup timing; the
+database checks structural validity and one-to-one ownership.
+
 ## `dataset_import_runs`
 
 Purpose: record source hashes and outcomes, make reruns observable, and prevent accidental repeated imports. This additional entity exists solely for import safety and provenance.

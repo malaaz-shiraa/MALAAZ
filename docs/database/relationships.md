@@ -12,6 +12,7 @@ erDiagram
     ASSISTANCE_REQUESTS ||--o{ REQUEST_ASSIGNMENT_HISTORY : "has reassignments"
     ASSISTANCE_REQUESTS ||--o{ REQUEST_PRIORITY_OVERRIDES : "has priority decisions"
     ASSISTANCE_REQUESTS ||--o{ AI_ASSESSMENTS : "receives recommendations"
+    ASSISTANCE_REQUESTS ||--o| IDEMPOTENCY_RECORDS : "has submission identity"
     STAFF_USERS o|--o{ REQUEST_STATUS_HISTORY : "changes status"
     STAFF_USERS o|--o{ CENTER_STATUS_HISTORY : "changes center status"
     STAFF_USERS ||--o{ REQUEST_ASSIGNMENT_HISTORY : "authorizes"
@@ -99,6 +100,17 @@ erDiagram
         text sha256
         text status
     }
+
+    IDEMPOTENCY_RECORDS {
+        uuid id PK
+        bytea key_digest UK
+        smallint key_version
+        bytea payload_fingerprint
+        smallint tracking_derivation_key_version
+        uuid request_id FK,UK
+        timestamptz created_at
+        timestamptz expires_at
+    }
 ```
 
 The guide is intentionally absent: `guide.json` remains canonical for the competition version and is not imported into a guide table.
@@ -111,6 +123,7 @@ The guide is intentionally absent: `guide.json` remains canonical for the compet
 | Center             | Center status history                        | One-to-many                      | `RESTRICT` during normal operations.                                        |
 | Center             | Request assignment history                   | One-to-many in both center roles | `RESTRICT`; never erase reassignment evidence.                              |
 | Assistance request | Status, assignment, priority, and AI records | One-to-many                      | An approved retention purge may cascade in one controlled transaction.      |
+| Assistance request | Idempotency record                           | One-to-zero-or-one               | `RESTRICT`; cleanup deletes the child only and never deletes the request.   |
 | Staff user         | Status-history actor                         | One-to-many, optional on child   | `SET NULL` only if staff deletion is legally required; normally deactivate. |
 | Staff user         | Assignment/priority actor                    | One-to-many, required on child   | `RESTRICT`; these NGO-authorized decisions require an attributable actor.   |
 

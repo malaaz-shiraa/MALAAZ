@@ -2,11 +2,15 @@ export function createRequestsController(service) {
   const actor = (request) => request.auth;
   return {
     async submitPublic(request, response) {
-      const data = await service.submitPublic({
+      const result = await service.submitPublic({
         centerId: request.validated.body.center_id,
         text: request.validated.body.text,
+        idempotencyKey: request.validated.headers['idempotency-key'],
       });
-      response.status(201).json({ success: true, data });
+      response.set('Idempotency-Replayed', String(result.replayed));
+      response
+        .status(result.replayed ? 200 : 201)
+        .json({ success: true, data: result.data });
     },
     async list(request, response) {
       const result = await service.list(request.validated.query);

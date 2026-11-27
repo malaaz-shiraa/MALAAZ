@@ -68,9 +68,10 @@ export const api = {
     };
   },
   getCenter: (id) => apiRequest(`/centers/${id}`),
-  submitRequest: ({ centerId, text }) =>
+  submitRequest: ({ centerId, text, idempotencyKey }) =>
     apiRequest('/requests', {
       method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({ center_id: centerId, text }),
     }),
   trackRequest: (trackingCode) =>

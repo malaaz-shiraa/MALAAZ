@@ -8,6 +8,7 @@ import { createFixedWindowRateLimiter } from '../../middleware/rate-limit.js';
 import { validate } from '../../middleware/validate.js';
 import {
   priorityOverrideBodySchema,
+  idempotencyHeadersSchema,
   publicRequestBodySchema,
   reassignmentBodySchema,
   reopenBodySchema,
@@ -25,7 +26,10 @@ export function createRequestsRouter(
   router.post(
     '/',
     submissionRateLimiter,
-    validate({ body: publicRequestBodySchema }),
+    validate({
+      body: publicRequestBodySchema,
+      headers: idempotencyHeadersSchema,
+    }),
     controller.submitPublic,
   );
   router.use(requireStaff);

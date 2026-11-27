@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted for database implementation planning in Milestone 2.1. This record is documentation only; no database implementation exists yet.
+Accepted and reflected in the managed PostgreSQL/Prisma implementation. Entries
+that describe unresolved policy remain proposals until separately approved.
 
 ## Decisions
 
@@ -55,6 +56,17 @@ Unknown `people_count` is SQL null, never zero. Present values are positive inte
 ### ADR-009: Request governorate
 
 Current governorate is derived from the current assigned center. Imported request governorate is preserved separately as nullable `source_governorate` for provenance and does not change on reassignment. New requests do not duplicate derived governorate.
+
+### ADR-010: Idempotent citizen submission
+
+Use a dedicated one-to-one `idempotency_records` table. A UUID v4 client key is
+HMAC-digested with a versioned idempotency secret and bound to a canonical
+payload fingerprint. The tracking code is deterministically derived from that
+key with a separate versioned HMAC secret, so a lost response can be replayed
+without storing the raw key or code. The request, initial audit history, AI
+assessments, tracking digest, and idempotency record commit in one serializable
+transaction. Exact replay lasts 30 days, records are retained 90 days, and the
+future offline queue expires after 7 days.
 
 ## Consequences
 

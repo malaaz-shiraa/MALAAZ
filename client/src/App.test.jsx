@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -108,6 +114,61 @@ describe('Citizen portal', () => {
       center_id: center.id,
       text: 'نحتاج مياه شرب لخمسة أشخاص',
     });
+    expect(submission[1].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('reuses the same idempotency key when the same submission is retried', async () => {
+    let submissionCount = 0;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url, options = {}) => {
+        if (String(url).includes('/centers')) {
+          return response({
+            success: true,
+            data: [center],
+            meta: { total: 1 },
+          });
+        }
+        if (String(url).endsWith('/requests') && options.method === 'POST') {
+          submissionCount += 1;
+          if (submissionCount === 1) return Promise.reject(new Error('lost'));
+          return response(
+            {
+              success: true,
+              data: {
+                tracking_code: 'MZ-0123-4567-89AB',
+                status: 'new',
+                created_at: '2026-11-27T00:00:00.000Z',
+              },
+            },
+            200,
+          );
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      });
+    renderApp('/request');
+
+    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    fireEvent.change(screen.getByLabelText('وصف الاحتياج'), {
+      target: { value: 'نحتاج مياه شرب' },
+    });
+    fireEvent.change(screen.getByLabelText('مركز المساعدة'), {
+      target: { value: center.id },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
+    await waitFor(() => expect(submissionCount).toBe(1));
+    await screen.findByText('lost');
+
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
+    expect(await screen.findByText('MZ-0123-4567-89AB')).toBeInTheDocument();
+
+    const submissions = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/requests'),
+    );
+    expect(submissions).toHaveLength(2);
+    expect(submissions[0][1].headers['Idempotency-Key']).toBe(
+      submissions[1][1].headers['Idempotency-Key'],
+    );
   });
 
   it('uses GPS locally to select a center without transmitting coordinates', async () => {

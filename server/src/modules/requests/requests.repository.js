@@ -152,6 +152,28 @@ function methods(client) {
       });
     },
 
+    findIdempotencyRecord(keyDigest) {
+      return client.idempotencyRecord.findUnique({
+        where: { keyDigest },
+        select: {
+          keyVersion: true,
+          payloadFingerprint: true,
+          trackingDerivationKeyVersion: true,
+          expiresAt: true,
+          request: {
+            select: { id: true, status: true, createdAt: true },
+          },
+        },
+      });
+    },
+
+    findRequestByTrackingDigest(trackingCodeDigest) {
+      return client.assistanceRequest.findUnique({
+        where: { trackingCodeDigest },
+        select: { id: true },
+      });
+    },
+
     updateStatusIfCurrent(id, currentStatus, nextStatus) {
       return client.assistanceRequest.updateMany({
         where: { id, status: currentStatus },
@@ -187,6 +209,16 @@ function methods(client) {
 
     createAiAssessments(data) {
       return client.aiAssessment.createMany({ data });
+    },
+
+    createIdempotencyRecord(data) {
+      return client.idempotencyRecord.create({ data });
+    },
+
+    deleteIdempotencyRecordsBefore(cutoff) {
+      return client.idempotencyRecord.deleteMany({
+        where: { createdAt: { lt: cutoff } },
+      });
     },
   };
 }

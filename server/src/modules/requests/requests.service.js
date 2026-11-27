@@ -2,9 +2,9 @@ import { createHmac } from 'node:crypto';
 
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
-import { generateTrackingCode } from '../../security/tracking-code-generator.js';
 import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
+import { createDefaultIdempotencyService } from '../idempotency/index.js';
 import { toRequestDetailDto, toRequestListDto } from './requests.dto.js';
 
 const transitions = {
@@ -40,8 +40,8 @@ export function createRequestsService(
     authorize = unresolvedStaffPolicy,
     canReassign = () => false,
     aiService = createDefaultAiService(),
+    idempotencyService = createDefaultIdempotencyService(),
     trackingKeyProvider = getTrackingHmacKeyV1,
-    trackingCodeGenerator = generateTrackingCode,
   } = {},
 ) {
   async function changeStatus({ id, nextStatus, reason, actor }) {
@@ -87,17 +87,33 @@ export function createRequestsService(
   }
 
   return {
-    async submitPublic({ centerId, text }) {
-      const assessment = aiService.assessRequest(text);
+    async submitPublic({ centerId, text, idempotencyKey }) {
+      const prepared = idempotencyService.prepare({
+        rawKey: idempotencyKey,
+        centerId,
+        text,
+      });
       const { key, keyVersion } = trackingKeyProvider();
+      const trackingCodeDigest = createHmac('sha256', key)
+        .update(normalizeTrackingCode(prepared.trackingCode), 'utf8')
+        .digest();
 
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        const trackingCode = trackingCodeGenerator();
-        const trackingCodeDigest = createHmac('sha256', key)
-          .update(normalizeTrackingCode(trackingCode), 'utf8')
-          .digest();
+      for (let attempt = 0; attempt < 4; attempt += 1) {
         try {
-          const created = await repository.transaction(async (transaction) => {
+          const result = await repository.transaction(async (transaction) => {
+            const existing = await transaction.findIdempotencyRecord(
+              prepared.keyDigest,
+            );
+            if (existing) return { replayed: true, record: existing };
+
+            if (
+              await transaction.findRequestByTrackingDigest(trackingCodeDigest)
+            ) {
+              throw conflict(
+                'IDEMPOTENCY_RECORD_UNAVAILABLE',
+                'This submission can no longer be retried',
+              );
+            }
             const center = await transaction.findEligibleCenter(centerId);
             if (!center) {
               throw conflict(
@@ -105,6 +121,7 @@ export function createRequestsService(
                 'Center must be an active aid center',
               );
             }
+            const assessment = await aiService.assessRequest(text);
             const request = await transaction.createPublicRequest({
               centerId,
               trackingCodeDigest,
@@ -152,12 +169,36 @@ export function createRequestsService(
                 inputFingerprint: null,
               },
             ]);
-            return request;
+            await transaction.createIdempotencyRecord({
+              keyDigest: prepared.keyDigest,
+              keyVersion: prepared.keyVersion,
+              payloadFingerprint: prepared.payloadFingerprint,
+              trackingDerivationKeyVersion:
+                prepared.trackingDerivationKeyVersion,
+              requestId: request.id,
+              expiresAt: prepared.expiresAt,
+            });
+            return { replayed: false, request };
           });
+
+          if (result.replayed) {
+            const replay = idempotencyService.replay(result.record, prepared);
+            return {
+              replayed: true,
+              data: {
+                tracking_code: replay.trackingCode,
+                status: replay.request.status,
+                created_at: replay.request.createdAt.toISOString(),
+              },
+            };
+          }
           return {
-            tracking_code: trackingCode,
-            status: created.status,
-            created_at: created.createdAt.toISOString(),
+            replayed: false,
+            data: {
+              tracking_code: prepared.trackingCode,
+              status: result.request.status,
+              created_at: result.request.createdAt.toISOString(),
+            },
           };
         } catch (error) {
           const target = error.meta?.target;
@@ -166,17 +207,17 @@ export function createRequestsService(
           )
             .replace(/[_-]/g, '')
             .toLowerCase();
-          const collision =
-            error.code === 'P2002' &&
-            normalizedTarget.includes('trackingcodedigest');
-          if (!collision) throw error;
+          const concurrentIdempotencyConflict =
+            error.code === 'P2034' ||
+            (error.code === 'P2002' && normalizedTarget.includes('keydigest'));
+          if (!concurrentIdempotencyConflict || attempt === 3) throw error;
         }
       }
 
       throw new ApiError(
         503,
-        'TRACKING_CODE_GENERATION_FAILED',
-        'Unable to issue a tracking code safely',
+        'IDEMPOTENCY_CONCURRENCY_FAILED',
+        'Unable to complete this submission safely',
       );
     },
 

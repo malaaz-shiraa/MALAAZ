@@ -2,7 +2,9 @@
 
 ## Status of this document
 
-This is a design proposal only. It does not create a Prisma schema, migration, database, connection, or table. Observed dataset facts are distinguished from proposed application rules.
+This document records the approved architecture now implemented through managed
+Prisma migrations. Observed dataset facts remain distinguished from application
+rules and future proposals.
 
 ## Recommended architecture
 
@@ -26,14 +28,15 @@ This project does not yet need independently deployed database services, event b
 
 ## Module ownership
 
-| Module   | Owns                                                              | Important boundary                                                                                 |
-| -------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Centers  | `centers`, `center_status_history`                                | Only an authenticated center-status use case changes operational state.                            |
-| Requests | `assistance_requests`, request status/assignment/priority history | Public submission cannot set workflow, audit, priority, AI output, timestamps, or tracking digest. |
-| Staff    | `staff_users`                                                     | Password hashes and session/authentication concerns never enter citizen responses.                 |
-| AI       | `ai_assessments`                                                  | Assessments are immutable; NGO priority decisions live in a separate append-only table.            |
-| Guide    | Canonical `data/source/guide.json`                                | No competition-version guide table; review state remains in online and offline content.            |
-| Import   | `dataset_import_runs`                                             | Source files are read-only and imports are hash-addressed and auditable.                           |
+| Module      | Owns                                                              | Important boundary                                                                                 |
+| ----------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Centers     | `centers`, `center_status_history`                                | Only an authenticated center-status use case changes operational state.                            |
+| Requests    | `assistance_requests`, request status/assignment/priority history | Public submission cannot set workflow, audit, priority, AI output, timestamps, or tracking digest. |
+| Staff       | `staff_users`                                                     | Password hashes and session/authentication concerns never enter citizen responses.                 |
+| AI          | `ai_assessments`                                                  | Assessments are immutable; NGO priority decisions live in a separate append-only table.            |
+| Guide       | Canonical `data/source/guide.json`                                | No competition-version guide table; review state remains in online and offline content.            |
+| Import      | `dataset_import_runs`                                             | Source files are read-only and imports are hash-addressed and auditable.                           |
+| Idempotency | `idempotency_records`                                             | A versioned digest binds one client key and payload to one request; raw keys are never persisted.  |
 
 ## Validation layers
 
@@ -58,7 +61,7 @@ This is approved. Center names are display values only and must never identify o
 
 ## Transaction boundaries
 
-- Creating a citizen request, generating its tracking digest, and inserting the initial status-history row must be one transaction.
+- Creating a citizen request, its tracking digest, immutable AI assessments, initial status-history row, and idempotency record must be one serializable transaction.
 - Changing request status and inserting history must be one transaction.
 - Changing center status and inserting history must be one transaction.
 - Reassigning a request and inserting assignment history must be one authorized transaction.
@@ -73,6 +76,12 @@ Use PostgreSQL `timestamptz` and UTC at persistence/API boundaries. The dashboar
 ## Deletion and audit posture
 
 Normal API operations should not hard-delete centers, requests, staff, or history. Lifecycle fields model operational state. A separately authorized retention job may purge a request and its dependent history/assessments after the approved retention period.
+
+Idempotency records are operational replay metadata. They remain for 90 days,
+then an explicit maintenance command may delete only those records. Deleting an
+idempotency record never deletes its request or audit history. The deterministic
+tracking digest collision guard prevents a late retry from creating a duplicate
+after replay metadata expires.
 
 ## Extensions and deployment assumptions
 

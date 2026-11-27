@@ -8,6 +8,7 @@ import { createFixedWindowRateLimiter } from '../src/middleware/rate-limit.js';
 import { createDefaultAiService } from '../src/modules/ai/index.js';
 import { createGuideRepository } from '../src/modules/guide/guide.repository.js';
 import { createGuideService } from '../src/modules/guide/guide.service.js';
+import { createIdempotencyService } from '../src/modules/idempotency/index.js';
 import { createRequestsService } from '../src/modules/requests/requests.service.js';
 import { createTrackingService } from '../src/modules/tracking/tracking.service.js';
 import { normalizeTrackingCode } from '../src/security/tracking-code.js';
@@ -17,6 +18,9 @@ const centerId = '11111111-1111-4111-8111-111111111111';
 const requestId = '22222222-2222-4222-8222-222222222222';
 const key = 'test-only-key-material-of-at-least-32-bytes';
 const trackingCode = 'MZ-0123-4567-89AB';
+const idempotencyKey = '123e4567-e89b-42d3-a456-426614174000';
+const idempotencySecret = Buffer.alloc(32, 1);
+const derivationSecret = Buffer.alloc(32, 2);
 
 function publicApp(requestsService) {
   return createApp({
@@ -38,6 +42,9 @@ function successfulTransaction() {
     }),
     createStatusHistory: vi.fn().mockResolvedValue({}),
     createAiAssessments: vi.fn().mockResolvedValue({ count: 2 }),
+    findIdempotencyRecord: vi.fn().mockResolvedValue(null),
+    findRequestByTrackingDigest: vi.fn().mockResolvedValue(null),
+    createIdempotencyRecord: vi.fn().mockResolvedValue({}),
   };
 }
 
@@ -66,38 +73,70 @@ function createPublicService(transaction, transactionImplementation) {
       }),
     },
     trackingKeyProvider: () => ({ keyVersion: 1, key }),
-    trackingCodeGenerator: () => trackingCode,
+    idempotencyService: createIdempotencyService({
+      idempotencyKeyProvider: () => ({
+        keyVersion: 1,
+        key: idempotencySecret,
+      }),
+      trackingDerivationKeyProvider: () => ({
+        keyVersion: 1,
+        key: derivationSecret,
+      }),
+      now: () => new Date('2026-11-27T00:00:00Z'),
+    }),
   });
 }
 
 describe('public request submission', () => {
   it('accepts only center_id and Arabic text', async () => {
     const service = {
-      submitPublic: vi.fn().mockResolvedValue({ tracking_code: trackingCode }),
+      submitPublic: vi.fn().mockResolvedValue({
+        replayed: false,
+        data: { tracking_code: trackingCode },
+      }),
     };
     const app = publicApp(service);
-    const response = await request(app).post('/api/v1/requests').send({
-      center_id: centerId,
-      text: 'نحتاج إلى دواء لثلاثة أشخاص',
-    });
+    const response = await request(app)
+      .post('/api/v1/requests')
+      .set('Idempotency-Key', idempotencyKey)
+      .send({
+        center_id: centerId,
+        text: 'نحتاج إلى دواء لثلاثة أشخاص',
+      });
 
     expect(response.status).toBe(201);
     expect(service.submitPublic).toHaveBeenCalledWith({
       centerId,
       text: 'نحتاج إلى دواء لثلاثة أشخاص',
+      idempotencyKey,
     });
+    expect(response.headers['idempotency-replayed']).toBe('false');
+  });
+
+  it('rejects a missing idempotency key before service execution', async () => {
+    const service = { submitPublic: vi.fn() };
+    const response = await request(publicApp(service))
+      .post('/api/v1/requests')
+      .send({ center_id: centerId, text: 'نحتاج مساعدة' });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(service.submitPublic).not.toHaveBeenCalled();
   });
 
   it('rejects citizen classification and GPS fields', async () => {
     const service = { submitPublic: vi.fn() };
     const app = publicApp(service);
-    const response = await request(app).post('/api/v1/requests').send({
-      center_id: centerId,
-      text: 'نحتاج مساعدة',
-      need_type: 'food',
-      latitude: 30.1,
-      longitude: 31.2,
-    });
+    const response = await request(app)
+      .post('/api/v1/requests')
+      .set('Idempotency-Key', idempotencyKey)
+      .send({
+        center_id: centerId,
+        text: 'نحتاج مساعدة',
+        need_type: 'food',
+        latitude: 30.1,
+        longitude: 31.2,
+      });
 
     expect(response.status).toBe(400);
     expect(service.submitPublic).not.toHaveBeenCalled();
@@ -105,7 +144,10 @@ describe('public request submission', () => {
 
   it('rate-limits repeated public submissions', async () => {
     const service = {
-      submitPublic: vi.fn().mockResolvedValue({ tracking_code: trackingCode }),
+      submitPublic: vi.fn().mockResolvedValue({
+        replayed: false,
+        data: { tracking_code: trackingCode },
+      }),
     };
     const app = createApp({
       requestsService: service,
@@ -117,9 +159,17 @@ describe('public request submission', () => {
     const body = { center_id: centerId, text: 'نحتاج مساعدة' };
 
     expect(
-      (await request(app).post('/api/v1/requests').send(body)).status,
+      (
+        await request(app)
+          .post('/api/v1/requests')
+          .set('Idempotency-Key', idempotencyKey)
+          .send(body)
+      ).status,
     ).toBe(201);
-    const limited = await request(app).post('/api/v1/requests').send(body);
+    const limited = await request(app)
+      .post('/api/v1/requests')
+      .set('Idempotency-Key', idempotencyKey)
+      .send(body);
     expect(limited.status).toBe(429);
     expect(limited.body.error.code).toBe('RATE_LIMITED');
   });
@@ -131,9 +181,10 @@ describe('public request submission', () => {
     const result = await service.submitPublic({
       centerId,
       text: 'نحتاج دواء لعدد 3 أشخاص',
+      idempotencyKey,
     });
 
-    expect(result.tracking_code).toBe(trackingCode);
+    expect(result.data.tracking_code).toMatch(/^MZ-/);
     const requestData = transaction.createPublicRequest.mock.calls[0][0];
     expect(requestData).toMatchObject({
       centerId,
@@ -146,10 +197,12 @@ describe('public request submission', () => {
     });
     expect(requestData.trackingCodeDigest).toEqual(
       createHmac('sha256', key)
-        .update(normalizeTrackingCode(trackingCode))
+        .update(normalizeTrackingCode(result.data.tracking_code))
         .digest(),
     );
-    expect(JSON.stringify(requestData)).not.toContain(trackingCode);
+    expect(JSON.stringify(requestData)).not.toContain(
+      result.data.tracking_code,
+    );
     expect(transaction.createStatusHistory).toHaveBeenCalledWith(
       expect.objectContaining({
         requestId,
@@ -170,6 +223,13 @@ describe('public request submission', () => {
         }),
       ]),
     );
+    expect(transaction.createIdempotencyRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keyDigest: expect.any(Buffer),
+        payloadFingerprint: expect.any(Buffer),
+        requestId,
+      }),
+    );
   });
 
   it('rejects an inactive or non-aid center without writing', async () => {
@@ -178,7 +238,7 @@ describe('public request submission', () => {
     const service = createPublicService(transaction);
 
     await expect(
-      service.submitPublic({ centerId, text: 'نحتاج مساعدة' }),
+      service.submitPublic({ centerId, text: 'نحتاج مساعدة', idempotencyKey }),
     ).rejects.toMatchObject({ code: 'CENTER_NOT_ELIGIBLE' });
     expect(transaction.createPublicRequest).not.toHaveBeenCalled();
   });
@@ -197,7 +257,7 @@ describe('public request submission', () => {
     });
 
     await expect(
-      service.submitPublic({ centerId, text: 'نحتاج مساعدة' }),
+      service.submitPublic({ centerId, text: 'نحتاج مساعدة', idempotencyKey }),
     ).rejects.toThrow('failed');
     expect(rolledBack).toBe(true);
   });

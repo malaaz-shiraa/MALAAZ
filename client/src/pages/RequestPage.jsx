@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { api } from '../api/client.js';
 import { ErrorState, LoadingState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
+import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 
 function distanceKm(point, center) {
   const radians = (value) => (value * Math.PI) / 180;
@@ -24,6 +25,7 @@ export function RequestPage() {
   const [centerId, setCenterId] = useState('');
   const [formError, setFormError] = useState('');
   const [locationState, setLocationState] = useState('idle');
+  const submissionAttempt = useRef(null);
   const centers = useQuery({
     queryKey: ['active-aid-centers'],
     queryFn: () =>
@@ -69,7 +71,19 @@ export function RequestPage() {
       setFormError('اختر مركز المساعدة الذي يناسبك.');
       return;
     }
-    submission.mutate({ centerId, text: text.trim() });
+    const normalizedText = text.trim();
+    const payloadIdentity = `${centerId}\0${normalizedText}`;
+    if (submissionAttempt.current?.payloadIdentity !== payloadIdentity) {
+      submissionAttempt.current = {
+        payloadIdentity,
+        idempotencyKey: generateIdempotencyKey(),
+      };
+    }
+    submission.mutate({
+      centerId,
+      text: normalizedText,
+      idempotencyKey: submissionAttempt.current.idempotencyKey,
+    });
   }
 
   if (submission.isSuccess)

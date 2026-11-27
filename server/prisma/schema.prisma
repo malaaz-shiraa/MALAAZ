@@ -127,6 +127,7 @@ model AssistanceRequest {
   assignmentHistory RequestAssignmentHistory[]
   priorityOverrides RequestPriorityOverride[]
   aiAssessments     AiAssessment[]
+  idempotencyRecord IdempotencyRecord?
 
   @@index([status, createdAt(sort: Desc)], map: "assistance_requests_status_created_idx")
   @@index([centerId, status, createdAt(sort: Desc)], map: "assistance_requests_center_status_created_idx")
@@ -241,6 +242,23 @@ model AiAssessment {
 
   @@index([requestId, assessmentKind, createdAt(sort: Desc)], map: "ai_assessments_request_kind_created_idx")
   @@map("ai_assessments")
+}
+
+model IdempotencyRecord {
+  id                           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyDigest                    Bytes    @unique(map: "idempotency_records_key_digest_key") @map("key_digest")
+  keyVersion                   Int      @map("key_version") @db.SmallInt
+  payloadFingerprint           Bytes    @map("payload_fingerprint")
+  trackingDerivationKeyVersion Int      @map("tracking_derivation_key_version") @db.SmallInt
+  requestId                    String   @unique(map: "idempotency_records_request_id_key") @map("request_id") @db.Uuid
+  createdAt                    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt                    DateTime @map("expires_at") @db.Timestamptz(6)
+
+  request AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([expiresAt], map: "idempotency_records_expires_at_idx")
+  @@index([createdAt], map: "idempotency_records_created_at_idx")
+  @@map("idempotency_records")
 }
 
 model DatasetImportRun {

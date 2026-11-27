@@ -9,6 +9,18 @@ export const publicRequestBodySchema = z
   })
   .strict();
 
+export const idempotencyHeadersSchema = z
+  .object({
+    'idempotency-key': z
+      .string()
+      .trim()
+      .regex(
+        /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/,
+        'must be a UUID v4',
+      ),
+  })
+  .passthrough();
+
 export const requestListQuerySchema = z
   .object({
     page: z.coerce.number().int().min(1).default(1),

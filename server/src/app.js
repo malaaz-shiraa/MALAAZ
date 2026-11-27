@@ -26,8 +26,11 @@ const logger = pino({
   redact: {
     paths: [
       'req.headers.authorization',
+      'req.headers.idempotency-key',
+      'request.headers.idempotency-key',
       'request.body.trackingCode',
       'request.body.requestText',
+      'request.body.text',
       'password',
     ],
     censor: '[redacted]',

@@ -174,6 +174,31 @@ const expectedConstraints = [
     'dataset_import_runs_completed_after_started_check',
     `CHECK ("completed_at" IS NULL OR "completed_at" >= "started_at")`,
   ],
+  [
+    'idempotency_records',
+    'idempotency_records_key_digest_length_check',
+    `CHECK (octet_length("key_digest") = 32)`,
+  ],
+  [
+    'idempotency_records',
+    'idempotency_records_key_version_check',
+    `CHECK ("key_version" > 0)`,
+  ],
+  [
+    'idempotency_records',
+    'idempotency_records_payload_fingerprint_length_check',
+    `CHECK (octet_length("payload_fingerprint") = 32)`,
+  ],
+  [
+    'idempotency_records',
+    'idempotency_records_tracking_derivation_key_version_check',
+    `CHECK ("tracking_derivation_key_version" > 0)`,
+  ],
+  [
+    'idempotency_records',
+    'idempotency_records_expiration_order_check',
+    `CHECK ("expires_at" > "created_at")`,
+  ],
 ].map(([tableName, name, definition]) => ({
   tableName,
   name,

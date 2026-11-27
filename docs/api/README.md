@@ -48,6 +48,9 @@ Returns the same center DTO. Invalid UUIDs return 400; missing centers return 40
 ### `POST /requests`
 
 Rate limit: 5 attempts per minute per source IP in the single-process demo.
+Every submission also requires an `Idempotency-Key` header containing a UUID v4.
+The client creates one key for a logical submission and reuses that exact key
+for every retry; it must create a new key for a new citizen request.
 The strict request body contains exactly:
 
 ```json
@@ -68,7 +71,7 @@ request, initial `new` status history, and two immutable AI assessment rows in
 one serializable transaction. Mock provenance is explicit; recommendations do
 not represent an NGO decision.
 
-Successful response (`201`):
+The first successful response is `201` with `Idempotency-Replayed: false`:
 
 ```json
 {
@@ -81,13 +84,25 @@ Successful response (`201`):
 }
 ```
 
-The raw code is returned once and is never stored. New codes use format version
-2 (12 Crockford Base32 characters); imported `MZ-####` codes remain version 1.
-Both currently use retained HMAC key version 1.
+An exact retry within 30 days returns `200`, `Idempotency-Replayed: true`, and
+the same public response (including the same tracking code). Reusing a key with
+a different center or request text returns `IDEMPOTENCY_PAYLOAD_MISMATCH` (409).
+Retries after the 30-day retry window return `IDEMPOTENCY_RETRY_EXPIRED` (409).
+
+The raw code is deterministically derived from the idempotency key using a
+dedicated HMAC secret, returned to the citizen, and never stored. It is not
+derived from request text. New codes use format version 2 (12 Crockford Base32
+characters); imported `MZ-####` codes remain version 1. The lookup HMAC,
+idempotency-key HMAC, and tracking-derivation HMAC are separate key domains.
 
 Possible public errors include `VALIDATION_ERROR` (400),
 `CENTER_NOT_ELIGIBLE` (409), `RATE_LIMITED` (429), and
-`TRACKING_UNAVAILABLE` or `TRACKING_CODE_GENERATION_FAILED` (503).
+`TRACKING_UNAVAILABLE`, `IDEMPOTENCY_KEY_UNAVAILABLE`, or
+`TRACKING_DERIVATION_KEY_UNAVAILABLE` (503). Clients may retry transport errors,
+429, and 5xx responses with the same key. Validation errors, payload mismatch,
+and expired-key errors require citizen action and must not be retried blindly.
+An exhausted database serialization retry returns
+`IDEMPOTENCY_CONCURRENCY_FAILED` (503).
 
 ## NGO request API
 

@@ -214,7 +214,16 @@ The 90-day period is a recommendation, not an established legal requirement. The
 - Status changes use a conditional update such as “update where current status equals expected status.”
 - Request creation locks or otherwise serializes against the selected center row, then rechecks existence, aid-center type, and active status before insert. Center closure uses a conflicting update lock.
 - Reassignment applies the same locked validation to the new center and locks the request before updating it.
-- Duplicate offline submissions require an API idempotency key in addition to the tracking code; its persistence design is deferred to the request API milestone.
+- Citizen submission requires a client-generated UUID v4 idempotency key. Store
+  only its versioned HMAC-SHA-256 digest and a payload fingerprint; never store
+  the raw key.
+- An identical retry may replay the original public result for 30 days. The same
+  key with a different center or text is rejected. Idempotency metadata is kept
+  for 90 days and removed only by an explicit cleanup job.
+- The future browser offline queue expires pending entries after 7 days. That
+  client rule does not shorten the server's 30-day retry window.
+- Request creation, initial history, AI assessments, tracking digest, and the
+  idempotency record commit atomically at serializable isolation.
 
 ## Decisions still requiring approval
 
