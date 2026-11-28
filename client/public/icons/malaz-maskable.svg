@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="ملاذ">
+  <rect width="512" height="512" fill="#0f766e"/>
+  <circle cx="256" cy="256" r="184" fill="#f7f8f4"/>
+  <path d="M256 134 372 224v146H140V224l116-90Z" fill="#0f766e"/>
+  <path d="M256 202c-36 0-66 29-66 66 0 54 66 112 66 112s66-58 66-112c0-37-30-66-66-66Z" fill="#f7f8f4"/>
+  <circle cx="256" cy="268" r="24" fill="#0f766e"/>
+</svg>

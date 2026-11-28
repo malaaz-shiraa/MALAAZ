@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { api } from '../api/client.js';
 import { ErrorState, LoadingState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
+import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 
 function distanceKm(point, center) {
@@ -21,6 +22,7 @@ function distanceKm(point, center) {
 }
 
 export function RequestPage() {
+  const { queueSubmission } = useOffline();
   const [text, setText] = useState('');
   const [centerId, setCenterId] = useState('');
   const [formError, setFormError] = useState('');
@@ -31,7 +33,23 @@ export function RequestPage() {
     queryFn: () =>
       api.listCenters({ type: 'aid_center', status: 'active', pageSize: 100 }),
   });
-  const submission = useMutation({ mutationFn: api.submitRequest });
+  const submission = useMutation({
+    async mutationFn(payload) {
+      if (navigator.onLine === false) {
+        const queued = await queueSubmission(payload);
+        return { locallyQueued: true, queued };
+      }
+      try {
+        return await api.submitRequest(payload);
+      } catch (error) {
+        if (!error.status || error.status === 429 || error.status >= 500) {
+          const queued = await queueSubmission(payload);
+          return { locallyQueued: true, queued };
+        }
+        throw error;
+      }
+    },
+  });
 
   function chooseNearestCenter() {
     if (!navigator.geolocation) {
@@ -85,6 +103,26 @@ export function RequestPage() {
       idempotencyKey: submissionAttempt.current.idempotencyKey,
     });
   }
+
+  if (submission.isSuccess && submission.data.locallyQueued)
+    return (
+      <section className="section">
+        <div className="container narrow">
+          <div className="offline-saved-card">
+            <span className="success-icon">⌁</span>
+            <span className="eyebrow">محفوظ على هذا الجهاز</span>
+            <h1>لم يصل الطلب إلى المنظمة بعد</h1>
+            <p>
+              سنحاول إرساله عند عودة الاتصال. احتفظ ببيانات هذا المتصفح ولا
+              تمسحها قبل ظهور كود المتابعة.
+            </p>
+            <Link className="button primary" to="/offline-requests">
+              مراجعة الطلبات المحفوظة
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
 
   if (submission.isSuccess)
     return (

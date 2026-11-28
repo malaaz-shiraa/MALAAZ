@@ -24,3 +24,12 @@ export function EmptyState({ title, description }) {
     </div>
   );
 }
+
+export function CachedDataNotice() {
+  return (
+    <div className="alert alert-warning" role="status">
+      هذه بيانات محفوظة من آخر اتصال وليست حالة مباشرة. تحقق مجددًا عند عودة
+      الشبكة.
+    </div>
+  );
+}

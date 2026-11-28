@@ -1,6 +1,9 @@
 # MALAZ
 
-MALAZ is a humanitarian assistance platform that will connect citizens affected by disasters or conflicts with aid organizations. This repository currently contains only the Milestone 0 foundation; product features are intentionally not implemented yet.
+MALAZ is a humanitarian assistance platform that connects citizens affected by
+disasters or conflicts with aid organizations. The current citizen portal
+includes center discovery, Arabic assistance requests, public tracking,
+emergency guidance, and an offline-first PWA experience.
 
 The original project requirements are preserved in `plan.pdf`.
 
@@ -10,7 +13,8 @@ The original project requirements are preserved in `plan.pdf`.
 - Backend: Node.js, Express, JavaScript ES modules, Zod, and Pino
 - Testing: Vitest, Testing Library, and Supertest
 - Tooling: npm, ESLint, Prettier, and Git
-- Planned for later milestones: PostgreSQL, Prisma, and Playwright
+- Data: PostgreSQL 16 and Prisma 7
+- Offline: Service Worker, Cache Storage, IndexedDB, and server idempotency
 
 ## Repository structure
 
@@ -27,14 +31,14 @@ The original project requirements are preserved in `plan.pdf`.
 └── package.json            Root workspace commands
 ```
 
-No dataset files have been supplied. Do not invent or transform them; place the original files in `data/source/` when they become available.
+Canonical audited datasets are preserved unchanged under `data/source/`.
 
 ## Prerequisites
 
 - Node.js 24 or a newer compatible LTS release
 - npm 11 or newer
 
-PostgreSQL is not needed for Milestone 0.
+PostgreSQL 16 is required for the backend request and tracking APIs.
 
 ## Installation
 
@@ -57,6 +61,23 @@ npm run dev:client
 ```
 
 Open the URL printed by Vite, normally `http://localhost:5173`.
+
+Service workers are intentionally disabled during ordinary Vite development.
+Use the production preview to test installation and offline behavior:
+
+```bash
+npm run build
+npm run preview --workspace client -- --host 127.0.0.1
+```
+
+Open the printed localhost URL once online. In browser developer tools, verify
+the manifest and registered service worker, then enable Offline mode. Cached
+guide and center content is visibly marked as stored rather than live.
+
+Offline citizen submissions are stored temporarily in IndexedDB for up to seven
+days and appear under **الطلبات المحفوظة**. They are not received by the NGO
+until a server response confirms synchronization. Never clear site data while a
+request is pending.
 
 ## Run the backend
 
@@ -90,3 +111,6 @@ npm run lint
 npm run format:check
 npm run build
 ```
+
+Detailed cache, queue, retry, privacy, and browser behavior is documented in
+`docs/pwa/offline-architecture.md`.

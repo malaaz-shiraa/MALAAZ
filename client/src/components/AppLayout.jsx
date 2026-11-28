@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from 'react-router';
 
+import { useOffline } from '../offline/OfflineProvider.jsx';
+
 const navigation = [
   ['/', 'الرئيسية'],
   ['/request', 'طلب مساعدة'],
@@ -24,8 +26,37 @@ function NavigationLinks({ mobile = false }) {
 }
 
 export function AppLayout() {
+  const {
+    online,
+    pendingCount,
+    offlineReady,
+    updateAvailable,
+    activateUpdate,
+  } = useOffline();
   return (
     <div className="site-shell">
+      <div
+        className={`connection-banner ${online ? 'online' : 'offline'}`}
+        role="status"
+      >
+        <span>
+          {online ? 'متصل' : 'غير متصل — المحتوى المعروض قد يكون محفوظًا'}
+        </span>
+        {pendingCount > 0 && (
+          <NavLink to="/offline-requests">
+            {pendingCount} {pendingCount === 1 ? 'طلب محفوظ' : 'طلبات محفوظة'}
+          </NavLink>
+        )}
+        {online && offlineReady && <small>التطبيق جاهز للعمل دون اتصال</small>}
+      </div>
+      {updateAvailable && (
+        <div className="update-banner" role="status">
+          <span>يتوفر تحديث آمن لملاذ.</span>
+          <button type="button" onClick={activateUpdate}>
+            تحديث الآن
+          </button>
+        </div>
+      )}
       <header className="site-header">
         <div className="container header-inner">
           <NavLink to="/" className="brand" aria-label="ملاذ - الرئيسية">
@@ -46,6 +77,13 @@ export function AppLayout() {
               <NavigationLinks mobile />
             </nav>
           </details>
+          <NavLink
+            to="/offline-requests"
+            className="queue-chip"
+            aria-label={`الطلبات المحفوظة: ${pendingCount}`}
+          >
+            محفوظة {pendingCount}
+          </NavLink>
         </div>
       </header>
       <main>

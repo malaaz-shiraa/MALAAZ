@@ -4,6 +4,7 @@ import { lazy, Suspense, useMemo, useState } from 'react';
 import { api } from '../api/client.js';
 import { CenterCard, typeLabels } from '../components/CenterCard.jsx';
 import {
+  CachedDataNotice,
   EmptyState,
   ErrorState,
   LoadingState,
@@ -238,6 +239,7 @@ export function CentersPage() {
             <ErrorState error={centersQuery.error} />
           ) : (
             <>
+              {centersQuery.data.meta?.stale && <CachedDataNotice />}
               <div className="discovery-toolbar">
                 <div className="view-switch" aria-label="طريقة العرض">
                   <button

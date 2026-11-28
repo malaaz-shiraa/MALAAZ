@@ -1,12 +1,13 @@
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 export class ApiClientError extends Error {
-  constructor(message, { status, code, details } = {}) {
+  constructor(message, { status, code, details, retryAfterMs } = {}) {
     super(message);
     this.name = 'ApiClientError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -21,14 +22,24 @@ async function apiRequest(path, options = {}) {
   });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
+    const retryAfter = response.headers?.get?.('retry-after');
+    const retryAfterMs = retryAfter
+      ? /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1000
+        : Math.max(0, new Date(retryAfter).getTime() - Date.now())
+      : undefined;
     throw new ApiClientError(
       payload?.error?.message ?? 'تعذر الاتصال بالخدمة. حاول مرة أخرى.',
       {
         status: response.status,
         code: payload?.error?.code,
         details: payload?.error?.details,
+        retryAfterMs,
       },
     );
+  }
+  if (response.headers?.get?.('x-malaz-cache') === 'stale') {
+    return { ...payload, meta: { ...payload?.meta, stale: true } };
   }
   return payload;
 }
@@ -64,7 +75,10 @@ export const api = {
     });
     return {
       data: [...uniqueCenters.values()],
-      meta: { total: firstPage.meta?.total ?? uniqueCenters.size },
+      meta: {
+        total: firstPage.meta?.total ?? uniqueCenters.size,
+        stale: [firstPage, ...remainingPages].some((page) => page.meta?.stale),
+      },
     };
   },
   getCenter: (id) => apiRequest(`/centers/${id}`),

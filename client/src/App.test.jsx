@@ -1,16 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App.jsx';
+import { createQueueRepository, QUEUE_DATABASE_NAME } from './offline/queue.js';
 
 const center = {
   id: '11111111-1111-4111-8111-111111111111',
@@ -50,9 +45,15 @@ function renderApp(path = '/') {
   );
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
+  await new Promise((resolve) => {
+    const request = indexedDB.deleteDatabase(QUEUE_DATABASE_NAME);
+    request.onsuccess = resolve;
+    request.onerror = resolve;
+    request.onblocked = resolve;
+  });
 });
 
 describe('Citizen portal', () => {
@@ -117,8 +118,7 @@ describe('Citizen portal', () => {
     expect(submission[1].headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('reuses the same idempotency key when the same submission is retried', async () => {
-    let submissionCount = 0;
+  it('queues a lost response with the original idempotency key', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((url, options = {}) => {
@@ -130,19 +130,7 @@ describe('Citizen portal', () => {
           });
         }
         if (String(url).endsWith('/requests') && options.method === 'POST') {
-          submissionCount += 1;
-          if (submissionCount === 1) return Promise.reject(new Error('lost'));
-          return response(
-            {
-              success: true,
-              data: {
-                tracking_code: 'MZ-0123-4567-89AB',
-                status: 'new',
-                created_at: '2026-11-27T00:00:00.000Z',
-              },
-            },
-            200,
-          );
+          return Promise.reject(new Error('lost'));
         }
         throw new Error(`Unexpected request: ${url}`);
       });
@@ -156,19 +144,21 @@ describe('Citizen portal', () => {
       target: { value: center.id },
     });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
-    await waitFor(() => expect(submissionCount).toBe(1));
-    await screen.findByText('lost');
-
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
-    expect(await screen.findByText('MZ-0123-4567-89AB')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        name: 'لم يصل الطلب إلى المنظمة بعد',
+      }),
+    ).toBeInTheDocument();
 
     const submissions = fetchMock.mock.calls.filter(([url]) =>
       String(url).endsWith('/requests'),
     );
-    expect(submissions).toHaveLength(2);
-    expect(submissions[0][1].headers['Idempotency-Key']).toBe(
-      submissions[1][1].headers['Idempotency-Key'],
+    expect(submissions).toHaveLength(1);
+    const [queued] = await createQueueRepository().list();
+    expect(queued.idempotencyKey).toBe(
+      submissions[0][1].headers['Idempotency-Key'],
     );
+    expect(queued.text).toBe('نحتاج مياه شرب');
   });
 
   it('uses GPS locally to select a center without transmitting coordinates', async () => {

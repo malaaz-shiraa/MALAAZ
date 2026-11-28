@@ -3,7 +3,11 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { api } from '../api/client.js';
-import { ErrorState, LoadingState } from '../components/Feedback.jsx';
+import {
+  CachedDataNotice,
+  ErrorState,
+  LoadingState,
+} from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 
 const categories = {
@@ -76,30 +80,33 @@ export function GuidePage() {
           ) : guide.isError ? (
             <ErrorState error={guide.error} />
           ) : (
-            <div className="guide-grid">
-              {articles.map((article) => (
-                <Link
-                  to={`/guide/${article.id}`}
-                  className="guide-card"
-                  key={article.id}
-                >
-                  <span className="guide-icon">
-                    {categoryIcons[article.category]}
-                  </span>
-                  <div>
-                    <span className="eyebrow">
-                      {categories[article.category]}
+            <>
+              {guide.data.meta?.stale && <CachedDataNotice />}
+              <div className="guide-grid">
+                {articles.map((article) => (
+                  <Link
+                    to={`/guide/${article.id}`}
+                    className="guide-card"
+                    key={article.id}
+                  >
+                    <span className="guide-icon">
+                      {categoryIcons[article.category]}
                     </span>
-                    <h2>{article.title}</h2>
-                    <p>{article.summary}</p>
-                    {article.reviewStatus !== 'approved' && (
-                      <span className="review-warning">قيد مراجعة خبير</span>
-                    )}
-                    <small>المصدر: {article.source}</small>
-                  </div>
-                </Link>
-              ))}
-            </div>
+                    <div>
+                      <span className="eyebrow">
+                        {categories[article.category]}
+                      </span>
+                      <h2>{article.title}</h2>
+                      <p>{article.summary}</p>
+                      {article.reviewStatus !== 'approved' && (
+                        <span className="review-warning">قيد مراجعة خبير</span>
+                      )}
+                      <small>المصدر: {article.source}</small>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </>
           )}
         </div>
       </section>
