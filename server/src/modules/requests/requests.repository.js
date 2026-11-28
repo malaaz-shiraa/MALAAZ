@@ -28,11 +28,14 @@ const requestSelect = {
   },
 };
 
-function buildWhere(filters) {
+function buildWhere(filters, scope) {
   const where = {};
+  if (!scope.platformAdmin)
+    where.center = { organizationId: { in: scope.organizationIds } };
   if (filters.status) where.status = filters.status;
   if (filters.needType) where.aiNeedType = filters.needType;
   if (filters.centerId) where.centerId = filters.centerId;
+  if (filters.search) where.id = filters.search;
   if (filters.createdFrom || filters.createdTo) {
     where.createdAt = {};
     if (filters.createdFrom)
@@ -42,8 +45,19 @@ function buildWhere(filters) {
   return where;
 }
 
-function priorityConditions(filters) {
+function priorityConditions(filters, scope) {
   const conditions = [];
+  if (!scope.platformAdmin) {
+    if (scope.organizationIds.length === 0) {
+      conditions.push(Prisma.sql`FALSE`);
+    } else {
+      conditions.push(
+        Prisma.sql`c.organization_id IN (${Prisma.join(scope.organizationIds.map((id) => Prisma.sql`${id}::uuid`))})`,
+      );
+    }
+  }
+  if (filters.search)
+    conditions.push(Prisma.sql`ar.id = ${filters.search}::uuid`);
   if (filters.status)
     conditions.push(Prisma.sql`ar.status = ${filters.status}::request_status`);
   if (filters.needType)
@@ -67,19 +81,20 @@ function priorityConditions(filters) {
 
 function methods(client) {
   return {
-    async list(filters) {
-      const where = buildWhere(filters);
+    async list(filters, scope) {
+      const where = buildWhere(filters, scope);
       const skip = (filters.page - 1) * filters.pageSize;
       const total = await client.assistanceRequest.count({ where });
       let rows;
 
       if (filters.prioritySort) {
-        const whereSql = priorityConditions(filters);
+        const whereSql = priorityConditions(filters, scope);
         const direction =
           filters.prioritySort === 'asc' ? Prisma.sql`ASC` : Prisma.sql`DESC`;
         const orderedIds = await client.$queryRaw(Prisma.sql`
           SELECT ar.id
           FROM assistance_requests ar
+          JOIN centers c ON c.id = ar.center_id
           LEFT JOIN LATERAL (
             SELECT new_score
             FROM request_priority_overrides
@@ -114,9 +129,14 @@ function methods(client) {
       return { rows, total };
     },
 
-    findById(id) {
-      return client.assistanceRequest.findUnique({
-        where: { id },
+    findById(id, scope) {
+      return client.assistanceRequest.findFirst({
+        where: {
+          id,
+          ...(scope.platformAdmin
+            ? {}
+            : { center: { organizationId: { in: scope.organizationIds } } }),
+        },
         select: requestSelect,
       });
     },

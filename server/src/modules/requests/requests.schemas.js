@@ -32,6 +32,7 @@ export const requestListQuerySchema = z
       .enum(['food', 'medical', 'water', 'shelter', 'other'])
       .optional(),
     centerId: z.uuid().optional(),
+    search: z.uuid().optional(),
     createdFrom: z.iso.datetime({ offset: true }).optional(),
     createdTo: z.iso.datetime({ offset: true }).optional(),
     prioritySort: z.enum(['asc', 'desc']).optional(),

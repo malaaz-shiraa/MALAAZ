@@ -199,6 +199,31 @@ const expectedConstraints = [
     'idempotency_records_expiration_order_check',
     `CHECK ("expires_at" > "created_at")`,
   ],
+  [
+    'staff_sessions',
+    'staff_sessions_token_digest_length_check',
+    `CHECK (octet_length("token_digest") = 32)`,
+  ],
+  [
+    'staff_sessions',
+    'staff_sessions_csrf_digest_length_check',
+    `CHECK (octet_length("csrf_digest") = 32)`,
+  ],
+  [
+    'staff_sessions',
+    'staff_sessions_expiry_check',
+    `CHECK ("expires_at" > "created_at")`,
+  ],
+  [
+    'staff_sessions',
+    'staff_sessions_revocation_check',
+    `CHECK ("revoked_at" IS NULL OR "revoked_at" >= "created_at")`,
+  ],
+  [
+    'administrative_audit_logs',
+    'administrative_audit_logs_membership_target_check',
+    `CHECK (("target_type" = 'staff_membership' AND "membership_id" = "target_id") OR ("target_type" <> 'staff_membership' AND "membership_id" IS NULL))`,
+  ],
 ].map(([tableName, name, definition]) => ({
   tableName,
   name,

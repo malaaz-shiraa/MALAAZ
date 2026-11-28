@@ -77,6 +77,106 @@ enum DatasetImportStatus {
   @@map("dataset_import_status")
 }
 
+enum StaffMembershipRole {
+  ngo_admin
+  ngo_operator
+  ngo_viewer
+
+  @@map("staff_membership_role")
+}
+
+enum AdministrativeAuditAction {
+  organization_created
+  organization_updated
+  organization_activation_changed
+  staff_created
+  staff_activation_changed
+  membership_created
+  membership_updated
+  membership_deactivated
+  sessions_revoked
+
+  @@map("administrative_audit_action")
+}
+
+enum AdministrativeAuditTargetType {
+  organization
+  staff_user
+  staff_membership
+
+  @@map("administrative_audit_target_type")
+}
+
+model Organization {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  centers     Center[]
+  memberships StaffMembership[]
+  auditEvents AdministrativeAuditLog[]
+
+  @@map("organizations")
+}
+
+model StaffMembership {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staffUserId    String              @map("staff_user_id") @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  role           StaffMembershipRole
+  isActive       Boolean             @default(true) @map("is_active")
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  staffUser    StaffUser                @relation(fields: [staffUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  auditEvents  AdministrativeAuditLog[]
+
+  @@unique([staffUserId, organizationId], map: "staff_memberships_staff_organization_key")
+  @@index([organizationId, role, isActive], map: "staff_memberships_organization_role_active_idx")
+  @@map("staff_memberships")
+}
+
+model StaffSession {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staffUserId String    @map("staff_user_id") @db.Uuid
+  tokenDigest Bytes     @unique(map: "staff_sessions_token_digest_key") @map("token_digest")
+  csrfDigest  Bytes     @map("csrf_digest")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  staffUser StaffUser @relation(fields: [staffUserId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([staffUserId, expiresAt], map: "staff_sessions_staff_expires_idx")
+  @@index([expiresAt], map: "staff_sessions_expires_idx")
+  @@map("staff_sessions")
+}
+
+model AdministrativeAuditLog {
+  id             String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorStaffId   String                        @map("actor_staff_id") @db.Uuid
+  action         AdministrativeAuditAction
+  targetType     AdministrativeAuditTargetType @map("target_type")
+  targetId       String                        @map("target_id") @db.Uuid
+  organizationId String?                       @map("organization_id") @db.Uuid
+  membershipId   String?                       @map("membership_id") @db.Uuid
+  metadata       Json                          @default("{}") @db.JsonB
+  createdAt      DateTime                      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor        StaffUser        @relation(fields: [actorStaffId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  organization Organization?    @relation(fields: [organizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  membership   StaffMembership? @relation(fields: [membershipId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([actorStaffId, createdAt(sort: Desc)], map: "administrative_audit_logs_actor_created_idx")
+  @@index([targetType, targetId, createdAt(sort: Desc)], map: "administrative_audit_logs_target_created_idx")
+  @@index([organizationId, createdAt(sort: Desc)], map: "administrative_audit_logs_organization_created_idx")
+  @@map("administrative_audit_logs")
+}
+
 model Center {
   id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceId          String?                 @unique(map: "centers_source_id_key") @map("source_id")
@@ -94,14 +194,17 @@ model Center {
   statusUpdatedAt   DateTime                @default(now()) @map("status_updated_at") @db.Timestamptz(6)
   createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  organizationId    String?                 @map("organization_id") @db.Uuid
 
   assistanceRequests        AssistanceRequest[]
   statusHistory             CenterStatusHistory[]
   previousAssignmentHistory RequestAssignmentHistory[] @relation("PreviousCenter")
   newAssignmentHistory      RequestAssignmentHistory[] @relation("NewCenter")
+  organization              Organization?              @relation(fields: [organizationId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   @@index([centerType, operationalStatus], map: "centers_type_status_idx")
   @@index([governorate, city], map: "centers_governorate_city_idx")
+  @@index([organizationId, centerType, operationalStatus], map: "centers_organization_type_status_idx")
   @@map("centers")
 }
 
@@ -142,14 +245,19 @@ model StaffUser {
   displayName        String    @map("display_name")
   passwordHash       String    @map("password_hash")
   isActive           Boolean   @default(true) @map("is_active")
+  isPlatformAdmin    Boolean   @default(false) @map("is_platform_admin")
+  passwordChangedAt  DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(6)
   lastLoginAt        DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  requestStatusChanges RequestStatusHistory[]
-  centerStatusChanges  CenterStatusHistory[]
-  requestAssignments   RequestAssignmentHistory[]
-  priorityOverrides    RequestPriorityOverride[]
+  requestStatusChanges      RequestStatusHistory[]
+  centerStatusChanges       CenterStatusHistory[]
+  requestAssignments        RequestAssignmentHistory[]
+  priorityOverrides         RequestPriorityOverride[]
+  memberships               StaffMembership[]
+  sessions                  StaffSession[]
+  administrativeAuditEvents AdministrativeAuditLog[]
 
   @@map("staff_users")
 }

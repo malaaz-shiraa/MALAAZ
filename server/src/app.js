@@ -2,7 +2,7 @@ import express from 'express';
 import pino from 'pino';
 
 import { prisma } from './database/prisma.js';
-import { noStaffAuthenticator } from './middleware/authorization.js';
+import { createStaffAuthenticator } from './middleware/authorization.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { createCentersController } from './modules/centers/centers.controller.js';
 import { createCentersRepository } from './modules/centers/centers.repository.js';
@@ -20,6 +20,14 @@ import { createTrackingController } from './modules/tracking/tracking.controller
 import { createTrackingRepository } from './modules/tracking/tracking.repository.js';
 import { createTrackingRouter } from './modules/tracking/tracking.routes.js';
 import { createTrackingService } from './modules/tracking/tracking.service.js';
+import { createAuthController } from './modules/auth/auth.controller.js';
+import { createAuthRouter } from './modules/auth/auth.routes.js';
+import { createAuthService } from './modules/auth/auth.service.js';
+import { createDashboardRouter } from './modules/dashboard/dashboard.routes.js';
+import { createDashboardService } from './modules/dashboard/dashboard.service.js';
+import { createAdminController } from './modules/admin/admin.controller.js';
+import { createAdminRouter } from './modules/admin/admin.routes.js';
+import { createAdminService } from './modules/admin/admin.service.js';
 
 const logger = pino({
   level: process.env.VITEST ? 'silent' : 'info',
@@ -27,11 +35,17 @@ const logger = pino({
     paths: [
       'req.headers.authorization',
       'req.headers.idempotency-key',
+      'req.headers.cookie',
+      'req.headers.x-csrf-token',
       'request.headers.idempotency-key',
+      'request.headers.cookie',
+      'request.headers.x-csrf-token',
       'request.body.trackingCode',
       'request.body.requestText',
       'request.body.text',
       'password',
+      'currentPassword',
+      'newPassword',
     ],
     censor: '[redacted]',
   },
@@ -39,11 +53,12 @@ const logger = pino({
 
 export function createApp({
   prismaClient = prisma,
-  staffAuthenticator = noStaffAuthenticator,
+  staffAuthenticator = createStaffAuthenticator(prismaClient),
   centersService,
   guideService,
   requestsService,
   trackingService,
+  adminService,
   submissionRateLimiter,
   trackingRateLimiter,
 } = {}) {
@@ -67,10 +82,24 @@ export function createApp({
   const resolvedTrackingService =
     trackingService ??
     createTrackingService(createTrackingRepository(prismaClient));
+  const resolvedAdminService = adminService ?? createAdminService(prismaClient);
 
   application.get('/api/v1/health', (_request, response) => {
     response.json({ success: true, message: 'MALAZ API is running' });
   });
+  application.use(staffAuthenticator);
+  application.use(
+    '/api/v1/auth',
+    createAuthRouter(createAuthController(createAuthService(prismaClient))),
+  );
+  application.use(
+    '/api/v1/dashboard',
+    createDashboardRouter(createDashboardService(prismaClient)),
+  );
+  application.use(
+    '/api/v1/admin',
+    createAdminRouter(createAdminController(resolvedAdminService)),
+  );
   application.use(
     '/api/v1/centers',
     createCentersRouter(createCentersController(resolvedCentersService)),
@@ -81,7 +110,6 @@ export function createApp({
   );
   application.use(
     '/api/v1/requests',
-    staffAuthenticator,
     createRequestsRouter(createRequestsController(resolvedRequestsService), {
       submissionRateLimiter,
     }),

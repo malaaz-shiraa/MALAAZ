@@ -16,7 +16,12 @@ const secondId = '22222222-2222-4222-8222-222222222222';
 const staffId = '33333333-3333-4333-8333-333333333333';
 
 function staffAuthenticator(request_, _response, next) {
-  request_.auth = { staffUserId: staffId, privileged: true };
+  request_.auth = {
+    staffUserId: staffId,
+    platformAdmin: true,
+    organizationIds: [],
+    permissions: ['requests:read'],
+  };
   next();
 }
 
@@ -112,22 +117,19 @@ describe('API routing and validation', () => {
         centerId: id,
         prioritySort: 'desc',
       }),
+      expect.objectContaining({ staffUserId: staffId, platformAdmin: true }),
     );
   });
 
-  it('passes the trusted actor into status mutations', async () => {
+  it('keeps workflow mutations closed while policy is pending', async () => {
     const app = createApp({ ...services, staffAuthenticator });
     const response = await request(app)
       .patch(`/api/v1/requests/${id}/status`)
       .send({ status: 'in_review' });
 
-    expect(response.status).toBe(200);
-    expect(services.requestsService.changeStatus).toHaveBeenCalledWith({
-      id,
-      nextStatus: 'in_review',
-      reason: undefined,
-      actor: { staffUserId: staffId, privileged: true },
-    });
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('WORKFLOW_POLICY_PENDING');
+    expect(services.requestsService.changeStatus).not.toHaveBeenCalled();
   });
 
   it('does not echo malformed sensitive JSON input', async () => {

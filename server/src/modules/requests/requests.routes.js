@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import {
   requirePrivilegedStaff,
+  requirePermission,
   requireStaff,
 } from '../../middleware/authorization.js';
 import { createFixedWindowRateLimiter } from '../../middleware/rate-limit.js';
@@ -33,6 +34,7 @@ export function createRequestsRouter(
     controller.submitPublic,
   );
   router.use(requireStaff);
+  router.use(requirePermission('requests:read'));
   router.get('/', validate({ query: requestListQuerySchema }), controller.list);
   router.get(
     '/:id',
@@ -41,16 +43,19 @@ export function createRequestsRouter(
   );
   router.patch(
     '/:id/status',
+    requirePrivilegedStaff,
     validate({ params: requestIdParamsSchema, body: statusChangeBodySchema }),
     controller.changeStatus,
   );
   router.post(
     '/:id/reject',
+    requirePrivilegedStaff,
     validate({ params: requestIdParamsSchema, body: terminalStatusBodySchema }),
     controller.reject,
   );
   router.post(
     '/:id/cancel',
+    requirePrivilegedStaff,
     validate({ params: requestIdParamsSchema, body: terminalStatusBodySchema }),
     controller.cancel,
   );
@@ -62,11 +67,13 @@ export function createRequestsRouter(
   );
   router.post(
     '/:id/reassign',
+    requirePrivilegedStaff,
     validate({ params: requestIdParamsSchema, body: reassignmentBodySchema }),
     controller.reassign,
   );
   router.post(
     '/:id/priority-overrides',
+    requirePrivilegedStaff,
     validate({
       params: requestIdParamsSchema,
       body: priorityOverrideBodySchema,

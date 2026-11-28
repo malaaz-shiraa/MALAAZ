@@ -221,8 +221,8 @@ export function createRequestsService(
       );
     },
 
-    async list(filters) {
-      const { rows, total } = await repository.list(filters);
+    async list(filters, actor) {
+      const { rows, total } = await repository.list(filters, actor);
       return {
         data: rows.map(toRequestListDto),
         meta: {
@@ -234,8 +234,8 @@ export function createRequestsService(
       };
     },
 
-    async get(id) {
-      const request = await repository.findById(id);
+    async get(id, actor) {
+      const request = await repository.findById(id, actor);
       if (!request) throw notFound('Assistance request not found');
       return toRequestDetailDto(request);
     },

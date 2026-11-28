@@ -13,6 +13,7 @@ export class ApiClientError extends Error {
 
 async function apiRequest(path, options = {}) {
   const response = await fetch(`${apiBaseUrl}${path}`, {
+    credentials: 'include',
     ...options,
     headers: {
       Accept: 'application/json',
@@ -56,6 +57,48 @@ function queryString(parameters) {
 }
 
 export const api = {
+  login: (credentials) =>
+    apiRequest('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    }),
+  me: () => apiRequest('/auth/me'),
+  logout: () =>
+    apiRequest('/auth/logout', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': readCookie('malaz_staff_csrf') },
+    }),
+  dashboardSummary: () => apiRequest('/dashboard/summary'),
+  listStaffRequests: (parameters = {}) =>
+    apiRequest(`/requests${queryString(parameters)}`),
+  getStaffRequest: (id) => apiRequest(`/requests/${id}`),
+  listOrganizations: (parameters = {}) =>
+    apiRequest(`/admin/organizations${queryString(parameters)}`),
+  getOrganization: (id) => apiRequest(`/admin/organizations/${id}`),
+  createOrganization: (body) =>
+    staffMutation('/admin/organizations', 'POST', body),
+  updateOrganization: (id, body) =>
+    staffMutation(`/admin/organizations/${id}`, 'PATCH', body),
+  setOrganizationActive: (id, active) =>
+    staffMutation(`/admin/organizations/${id}/activation`, 'POST', { active }),
+  listStaff: (parameters = {}) =>
+    apiRequest(`/admin/staff${queryString(parameters)}`),
+  getStaff: (id) => apiRequest(`/admin/staff/${id}`),
+  createStaff: (body) => staffMutation('/admin/staff', 'POST', body),
+  setStaffActive: (id, active) =>
+    staffMutation(`/admin/staff/${id}/activation`, 'POST', { active }),
+  revokeStaffSessions: (id) =>
+    staffMutation(`/admin/staff/${id}/revoke-sessions`, 'POST'),
+  createMembership: (id, body) =>
+    staffMutation(`/admin/staff/${id}/memberships`, 'POST', body),
+  updateMembership: (id, membershipId, body) =>
+    staffMutation(
+      `/admin/staff/${id}/memberships/${membershipId}`,
+      'PATCH',
+      body,
+    ),
+  deactivateMembership: (id, membershipId) =>
+    staffMutation(`/admin/staff/${id}/memberships/${membershipId}`, 'DELETE'),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
   async listAllCenters() {
@@ -97,3 +140,21 @@ export const api = {
     apiRequest(`/guide${queryString(parameters)}`),
   getGuideArticle: (id) => apiRequest(`/guide/${id}`),
 };
+
+function readCookie(name) {
+  return (
+    document.cookie
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${name}=`))
+      ?.slice(name.length + 1) ?? ''
+  );
+}
+
+function staffMutation(path, method, body) {
+  return apiRequest(path, {
+    method,
+    headers: { 'X-CSRF-Token': readCookie('malaz_staff_csrf') },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+}

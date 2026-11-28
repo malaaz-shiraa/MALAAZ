@@ -13,11 +13,17 @@ export function createRequestsController(service) {
         .json({ success: true, data: result.data });
     },
     async list(request, response) {
-      const result = await service.list(request.validated.query);
+      const result = await service.list(
+        request.validated.query,
+        actor(request),
+      );
       response.json({ success: true, ...result });
     },
     async get(request, response) {
-      const data = await service.get(request.validated.params.id);
+      const data = await service.get(
+        request.validated.params.id,
+        actor(request),
+      );
       response.json({ success: true, data });
     },
     async changeStatus(request, response) {
