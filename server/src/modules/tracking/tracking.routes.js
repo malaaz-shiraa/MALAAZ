@@ -6,7 +6,11 @@ import { trackingLookupBodySchema } from './tracking.schemas.js';
 
 export function createTrackingRouter(
   controller,
-  { rateLimiter = createFixedWindowRateLimiter() } = {},
+  {
+    rateLimiter = createFixedWindowRateLimiter({
+      message: 'Too many tracking lookup attempts',
+    }),
+  } = {},
 ) {
   const router = Router();
   router.post(

@@ -1,9 +1,14 @@
 import express from 'express';
 import pino from 'pino';
 
+import { env } from './config/env.js';
 import { prisma } from './database/prisma.js';
 import { createStaffAuthenticator } from './middleware/authorization.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import {
+  createSecurityHeaders,
+  requestContext,
+} from './middleware/security-headers.js';
 import { createCentersController } from './modules/centers/centers.controller.js';
 import { createCentersRepository } from './modules/centers/centers.repository.js';
 import { createCentersRouter } from './modules/centers/centers.routes.js';
@@ -32,29 +37,34 @@ import { createCenterOwnershipController } from './modules/center-ownership/cent
 import { createCenterOwnershipRouter } from './modules/center-ownership/center-ownership.routes.js';
 import { createCenterOwnershipService } from './modules/center-ownership/center-ownership.service.js';
 
-const logger = pino({
-  level: process.env.VITEST ? 'silent' : 'info',
-  redact: {
-    paths: [
-      'req.headers.authorization',
-      'req.headers.idempotency-key',
-      'req.headers.cookie',
-      'req.headers.x-csrf-token',
-      'request.headers.idempotency-key',
-      'request.headers.cookie',
-      'request.headers.x-csrf-token',
-      'request.body.trackingCode',
-      'request.body.requestText',
-      'request.body.text',
-      'password',
-      'passwordConfirmation',
-      'currentPassword',
-      'newPassword',
-      'newPasswordConfirmation',
-    ],
-    censor: '[redacted]',
+const logger = pino(
+  {
+    level: process.env.VITEST ? 'silent' : 'info',
+    redact: {
+      paths: [
+        'req.headers.authorization',
+        'req.headers.idempotency-key',
+        'req.headers.cookie',
+        'req.headers.x-csrf-token',
+        'request.headers.idempotency-key',
+        'request.headers.cookie',
+        'request.headers.x-csrf-token',
+        'request.body.trackingCode',
+        'request.body.requestText',
+        'request.body.text',
+        'password',
+        'passwordConfirmation',
+        'currentPassword',
+        'newPassword',
+        'newPasswordConfirmation',
+      ],
+      censor: '[redacted]',
+    },
   },
-});
+  // Synchronous writes so shutdown and crash logs are not lost when the
+  // process exits right after logging.
+  pino.destination({ dest: 1, sync: true }),
+);
 
 export function createApp({
   prismaClient = prisma,
@@ -67,15 +77,16 @@ export function createApp({
   centerOwnershipService,
   submissionRateLimiter,
   trackingRateLimiter,
+  trustProxy = env.TRUST_PROXY,
+  production = env.NODE_ENV === 'production',
 } = {}) {
   const application = express();
   application.disable('x-powered-by');
-  application.set('trust proxy', false);
+  // Hop count of trusted reverse proxies; 0 keeps the socket address.
+  application.set('trust proxy', trustProxy > 0 ? trustProxy : false);
+  application.use(requestContext(logger));
+  application.use(createSecurityHeaders({ production }));
   application.use(express.json({ limit: '100kb' }));
-  application.use((request, _response, next) => {
-    request.log = logger;
-    next();
-  });
 
   const resolvedCentersService =
     centersService ??
@@ -92,8 +103,23 @@ export function createApp({
   const resolvedCenterOwnershipService =
     centerOwnershipService ?? createCenterOwnershipService(prismaClient);
 
+  // Liveness: the process is serving requests.
   application.get('/api/v1/health', (_request, response) => {
     response.json({ success: true, message: 'MALAZ API is running' });
+  });
+  // Readiness: the database answers. Used by load balancers and deploys.
+  application.get('/api/v1/health/ready', async (request, response) => {
+    try {
+      await prismaClient.$queryRaw`SELECT 1`;
+      response.json({ success: true, checks: { database: 'ok' } });
+    } catch (error) {
+      request.log.error({ err: error }, 'readiness check failed');
+      response.status(503).json({
+        success: false,
+        error: { code: 'NOT_READY', message: 'Service is not ready' },
+        checks: { database: 'unavailable' },
+      });
+    }
   });
   application.use(staffAuthenticator);
   application.use(
@@ -141,3 +167,4 @@ export function createApp({
 }
 
 export const app = createApp();
+export { logger };

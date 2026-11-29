@@ -42,17 +42,56 @@ const optionalKeyVersionSchema = z.preprocess(
   keyVersionSchema.optional(),
 );
 
-const envSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  DATABASE_URL: databaseUrlSchema,
-  MALAZ_IDEMPOTENCY_HMAC_SECRET: optionalStrongHmacSecretSchema,
-  MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION: optionalKeyVersionSchema,
-  MALAZ_TRACKING_DERIVATION_HMAC_SECRET: optionalStrongHmacSecretSchema,
-  MALAZ_TRACKING_DERIVATION_KEY_VERSION: optionalKeyVersionSchema,
-});
+const productionRequired = [
+  'MALAZ_IDEMPOTENCY_HMAC_SECRET',
+  'MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION',
+  'MALAZ_TRACKING_DERIVATION_HMAC_SECRET',
+  'MALAZ_TRACKING_DERIVATION_KEY_VERSION',
+  'MALAZ_IMPORT_TRACKING_HMAC_KEY',
+];
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    DATABASE_URL: databaseUrlSchema,
+    // Number of trusted reverse-proxy hops in front of the API (0 = none).
+    // Rate limits are keyed by client IP, so this must match the deployment.
+    TRUST_PROXY: z.coerce.number().int().min(0).max(10).default(0),
+    SHUTDOWN_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(120_000)
+      .default(10_000),
+    MALAZ_IDEMPOTENCY_HMAC_SECRET: optionalStrongHmacSecretSchema,
+    MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION: optionalKeyVersionSchema,
+    MALAZ_TRACKING_DERIVATION_HMAC_SECRET: optionalStrongHmacSecretSchema,
+    MALAZ_TRACKING_DERIVATION_KEY_VERSION: optionalKeyVersionSchema,
+    MALAZ_IMPORT_TRACKING_HMAC_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .refine((value) => Buffer.byteLength(value, 'utf8') >= 32, {
+          message: 'must contain at least 32 bytes',
+        })
+        .optional(),
+    ),
+  })
+  .superRefine((value, context) => {
+    // Development may run without keys (submissions then return 503);
+    // production must fail at startup instead of at the first request.
+    if (value.NODE_ENV !== 'production') return;
+    for (const field of productionRequired)
+      if (value[field] === undefined)
+        context.addIssue({
+          code: 'custom',
+          path: [field],
+          message: 'is required in production',
+        });
+  });
 
 const parsedEnv = envSchema.safeParse(process.env);
 

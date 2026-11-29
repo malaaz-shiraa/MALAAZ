@@ -4188,6 +4188,11 @@ input[dir='ltr'] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.route-loading {
+  display: grid;
+  min-block-size: 60vh;
+  place-items: center;
+}
 .urgent-list {
   display: grid;
   margin: 0;

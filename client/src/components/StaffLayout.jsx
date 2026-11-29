@@ -11,7 +11,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import {
   NavLink,
   Navigate,
@@ -26,6 +26,7 @@ import { labelFor, staffRoleLabels } from '../lib/labels.js';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { BrandMark } from './AppLayout.jsx';
 import { Button, Spinner } from './ui/Button.jsx';
+import { LoadingState } from './Feedback.jsx';
 import { Avatar } from './ui/DataDisplay.jsx';
 import { useToast } from './ui/Toast.jsx';
 
@@ -214,7 +215,9 @@ export function StaffLayout() {
           </Button>
         </header>
         <main id="staff-content" className="staff-content" tabIndex={-1}>
-          <Outlet />
+          <Suspense fallback={<LoadingState />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

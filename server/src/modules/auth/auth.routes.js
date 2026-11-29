@@ -10,7 +10,11 @@ export function createAuthRouter(controller) {
   const router = Router();
   router.post(
     '/login',
-    createFixedWindowRateLimiter({ limit: 5, windowMs: 15 * 60_000 }),
+    createFixedWindowRateLimiter({
+      limit: 5,
+      windowMs: 15 * 60_000,
+      message: 'Too many login attempts; please retry later',
+    }),
     validate({ body: loginSchema }),
     controller.login,
   );

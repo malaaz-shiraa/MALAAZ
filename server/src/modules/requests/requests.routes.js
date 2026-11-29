@@ -21,7 +21,12 @@ import {
 
 export function createRequestsRouter(
   controller,
-  { submissionRateLimiter = createFixedWindowRateLimiter({ limit: 5 }) } = {},
+  {
+    submissionRateLimiter = createFixedWindowRateLimiter({
+      limit: 5,
+      message: 'Too many submissions; please retry later',
+    }),
+  } = {},
 ) {
   const router = Router();
   router.post(

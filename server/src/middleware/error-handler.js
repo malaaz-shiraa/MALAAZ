@@ -20,12 +20,17 @@ export function errorHandler(error, request, response, next) {
     : knownError
       ? error.code
       : 'INTERNAL_ERROR';
-  request.log?.error({
+  const entry = {
     code,
     status,
     method: request.method,
     path: request.route?.path ?? request.path,
-  });
+  };
+  // Unexpected failures need the cause to be diagnosable; client errors do
+  // not, and their messages may echo user input.
+  if (status >= 500)
+    request.log?.error?.({ ...entry, err: error }, 'request failed');
+  else request.log?.warn?.(entry, 'request rejected');
 
   const payload = {
     success: false,
@@ -36,6 +41,7 @@ export function errorHandler(error, request, response, next) {
         : status >= 500
           ? 'Internal server error'
           : error.message,
+      requestId: request.id,
     },
   };
   if (status < 500 && error.details) payload.error.details = error.details;
