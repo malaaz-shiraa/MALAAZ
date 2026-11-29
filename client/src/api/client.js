@@ -72,6 +72,23 @@ export const api = {
   listStaffRequests: (parameters = {}) =>
     apiRequest(`/requests${queryString(parameters)}`),
   getStaffRequest: (id) => apiRequest(`/requests/${id}`),
+  listEligibleRequestCenters: (id) =>
+    apiRequest(`/requests/${id}/eligible-centers`),
+  changeRequestStatus: (id, status, reason) =>
+    staffMutation(`/requests/${id}/status`, 'PATCH', { status, reason }),
+  rejectRequest: (id, reason) =>
+    staffMutation(`/requests/${id}/reject`, 'POST', { reason }),
+  cancelRequest: (id, reason) =>
+    staffMutation(`/requests/${id}/cancel`, 'POST', { reason }),
+  reopenRequest: (id, reason) =>
+    staffMutation(`/requests/${id}/reopen`, 'POST', { reason }),
+  reassignRequest: (id, centerId, reason) =>
+    staffMutation(`/requests/${id}/reassign`, 'POST', { centerId, reason }),
+  overrideRequestPriority: (id, score, reason) =>
+    staffMutation(`/requests/${id}/priority-overrides`, 'POST', {
+      score,
+      reason,
+    }),
   listOrganizations: (parameters = {}) =>
     apiRequest(`/admin/organizations${queryString(parameters)}`),
   getOrganization: (id) => apiRequest(`/admin/organizations/${id}`),

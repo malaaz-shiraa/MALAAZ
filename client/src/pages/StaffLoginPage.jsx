@@ -28,31 +28,77 @@ export function StaffLoginPage() {
   };
   return (
     <main className="staff-login" dir="rtl">
-      <form onSubmit={submit}>
-        <h1>دخول فريق المنظمة</h1>
-        <p>منطقة محمية للعاملين المصرّح لهم فقط.</p>
-        <label>
-          اسم المستخدم
-          <input name="username" autoComplete="username" required />
-        </label>
-        <label>
-          كلمة المرور
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
-        {error && (
-          <p role="alert" className="form-error">
-            {error}
-          </p>
-        )}
-        <button disabled={busy}>
-          {busy ? 'جاري الدخول…' : 'تسجيل الدخول'}
-        </button>
-      </form>
+      <section className="staff-login-shell">
+        <div className="staff-login-intro">
+          <a
+            className="staff-login-brand"
+            href="/"
+            aria-label="العودة إلى ملاذ"
+          >
+            <img src="/icons/malaz.svg" alt="" />
+            <span>
+              <strong>ملاذ</strong>
+              <small>MALAZ</small>
+            </span>
+          </a>
+          <div>
+            <span className="staff-login-kicker">منصة الاستجابة الإنسانية</span>
+            <h1>
+              إدارة المساعدة
+              <br />
+              بوضوح ومسؤولية.
+            </h1>
+            <p>
+              مساحة تشغيل آمنة لفرق المنظمات لمراجعة الطلبات وتنسيق الاستجابة
+              وتتبع القرارات.
+            </p>
+          </div>
+          <div className="staff-login-trust">
+            <span aria-hidden="true">✓</span> اتصال محمي وجلسات موثّقة
+          </div>
+        </div>
+        <div className="staff-login-form-wrap">
+          <form onSubmit={submit}>
+            <header>
+              <span className="staff-login-kicker">بوابة فريق العمل</span>
+              <h2>تسجيل الدخول</h2>
+              <p>استخدم بيانات حسابك المصرّح به للوصول إلى لوحة العمليات.</p>
+            </header>
+            <label>
+              <span>اسم المستخدم</span>
+              <input
+                name="username"
+                autoComplete="username"
+                required
+                placeholder="أدخل اسم المستخدم"
+                autoFocus
+              />
+            </label>
+            <label>
+              <span>كلمة المرور</span>
+              <input
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                required
+                placeholder="أدخل كلمة المرور"
+              />
+            </label>
+            {error && (
+              <p role="alert" className="form-error">
+                {error}
+              </p>
+            )}
+            <button className="staff-login-submit" disabled={busy}>
+              {busy ? 'جاري التحقق…' : 'دخول لوحة العمليات'}
+            </button>
+            <small className="staff-login-help">
+              هذه المنطقة للعاملين المصرّح لهم فقط. تُسجّل الإجراءات الإدارية
+              لأغراض الحماية والمساءلة.
+            </small>
+          </form>
+        </div>
+      </section>
     </main>
   );
 }

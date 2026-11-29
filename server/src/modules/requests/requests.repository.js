@@ -19,12 +19,63 @@ const requestSelect = {
       city: true,
       governorate: true,
       operationalStatus: true,
+      organization: { select: { id: true, name: true } },
     },
   },
   priorityOverrides: {
     select: { newScore: true },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: 1,
+  },
+};
+
+const requestDetailSelect = {
+  ...requestSelect,
+  statusHistory: {
+    select: {
+      id: true,
+      fromStatus: true,
+      toStatus: true,
+      reason: true,
+      actorType: true,
+      createdAt: true,
+      changedByStaff: { select: { id: true, displayName: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  },
+  assignmentHistory: {
+    select: {
+      id: true,
+      reason: true,
+      createdAt: true,
+      previousCenter: { select: { id: true, name: true } },
+      newCenter: { select: { id: true, name: true } },
+      staffUser: { select: { id: true, displayName: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  },
+  priorityOverrides: {
+    select: {
+      id: true,
+      previousScore: true,
+      newScore: true,
+      reason: true,
+      createdAt: true,
+      staffUser: { select: { id: true, displayName: true } },
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+  },
+  aiAssessments: {
+    select: {
+      id: true,
+      assessmentKind: true,
+      needType: true,
+      peopleCount: true,
+      priorityScore: true,
+      priorityReason: true,
+      createdAt: true,
+    },
+    orderBy: { createdAt: 'asc' },
   },
 };
 
@@ -137,7 +188,7 @@ function methods(client) {
             ? {}
             : { center: { organizationId: { in: scope.organizationIds } } }),
         },
-        select: requestSelect,
+        select: requestDetailSelect,
       });
     },
 
@@ -148,6 +199,7 @@ function methods(client) {
           id: true,
           status: true,
           centerId: true,
+          center: { select: { organizationId: true } },
           aiPriorityScore: true,
           priorityOverrides: {
             select: { newScore: true },
@@ -165,10 +217,28 @@ function methods(client) {
       });
     },
 
+    listEligibleCenters(organizationId) {
+      return client.center.findMany({
+        where: {
+          centerType: 'aid_center',
+          operationalStatus: 'active',
+          ...(organizationId === undefined ? {} : { organizationId }),
+        },
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          governorate: true,
+          organizationId: true,
+        },
+        orderBy: [{ governorate: 'asc' }, { city: 'asc' }, { name: 'asc' }],
+      });
+    },
+
     findEligibleCenter(id) {
       return client.center.findFirst({
         where: { id, centerType: 'aid_center', operationalStatus: 'active' },
-        select: { id: true },
+        select: { id: true, organizationId: true },
       });
     },
 

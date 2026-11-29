@@ -6,6 +6,10 @@ import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
 import { createDefaultIdempotencyService } from '../idempotency/index.js';
 import { toRequestDetailDto, toRequestListDto } from './requests.dto.js';
+import {
+  authorizeRequestOperation,
+  requestCapabilities,
+} from './requests.policy.js';
 
 const transitions = {
   new: new Set(['in_review', 'rejected', 'cancelled']),
@@ -14,14 +18,6 @@ const transitions = {
   rejected: new Set(),
   cancelled: new Set(),
 };
-
-export function unresolvedStaffPolicy() {
-  throw new ApiError(
-    503,
-    'AUTHORIZATION_POLICY_UNCONFIGURED',
-    'Staff authorization policy is not configured',
-  );
-}
 
 async function requireStaffRecord(repository, staffUserId) {
   const staff = await repository.findActiveStaff(staffUserId);
@@ -37,19 +33,28 @@ function requireRequest(request) {
 export function createRequestsService(
   repository,
   {
-    authorize = unresolvedStaffPolicy,
-    canReassign = () => false,
+    authorize = authorizeRequestOperation,
     aiService = createDefaultAiService(),
     idempotencyService = createDefaultIdempotencyService(),
     trackingKeyProvider = getTrackingHmacKeyV1,
   } = {},
 ) {
   async function changeStatus({ id, nextStatus, reason, actor }) {
-    await authorize({ operation: `request.status.${nextStatus}`, actor });
     return repository.transaction(async (transaction) => {
       await requireStaffRecord(transaction, actor.staffUserId);
       const current = await transaction.findMutationState(id);
       requireRequest(current);
+      const operation = {
+        in_review: 'request.accept',
+        delivered: 'request.deliver',
+        rejected: 'request.reject',
+        cancelled: 'request.cancel',
+      }[nextStatus];
+      await authorize({
+        operation,
+        actor,
+        organizationId: current.center?.organizationId,
+      });
       if (!transitions[current.status].has(nextStatus)) {
         throw conflict(
           'INVALID_STATUS_TRANSITION',
@@ -209,6 +214,10 @@ export function createRequestsService(
             .toLowerCase();
           const concurrentIdempotencyConflict =
             error.code === 'P2034' ||
+            error.originalCode === '40001' ||
+            error.cause?.originalCode === '40001' ||
+            error.kind === 'TransactionWriteConflict' ||
+            error.cause?.kind === 'TransactionWriteConflict' ||
             (error.code === 'P2002' && normalizedTarget.includes('keydigest'));
           if (!concurrentIdempotencyConflict || attempt === 3) throw error;
         }
@@ -237,7 +246,27 @@ export function createRequestsService(
     async get(id, actor) {
       const request = await repository.findById(id, actor);
       if (!request) throw notFound('Assistance request not found');
-      return toRequestDetailDto(request);
+      return {
+        ...toRequestDetailDto(request),
+        capabilities: requestCapabilities(
+          actor,
+          request.center.organization?.id,
+        ),
+      };
+    },
+
+    async listEligibleCenters(id, actor) {
+      const current = await repository.findMutationState(id);
+      requireRequest(current);
+      await authorize({
+        operation: 'request.reassign',
+        actor,
+        organizationId: current.center?.organizationId,
+      });
+      const organizationId = actor.platformAdmin
+        ? undefined
+        : current.center?.organizationId;
+      return repository.listEligibleCenters(organizationId);
     },
 
     changeStatus,
@@ -250,25 +279,60 @@ export function createRequestsService(
       return changeStatus({ id, nextStatus: 'cancelled', reason, actor });
     },
 
-    reopen() {
-      throw new ApiError(
-        503,
-        'REOPEN_POLICY_UNRESOLVED',
-        'Reopening target state and permission policy require approval',
-      );
-    },
-
-    async reassign({ id, centerId, reason, actor }) {
-      await authorize({ operation: 'request.reassign', actor });
+    async reopen({ id, reason, actor }) {
+      if (!actor.platformAdmin) {
+        throw new ApiError(
+          403,
+          'REQUEST_OPERATION_FORBIDDEN',
+          'Request operation is not permitted',
+        );
+      }
       return repository.transaction(async (transaction) => {
         await requireStaffRecord(transaction, actor.staffUserId);
         const current = await transaction.findMutationState(id);
         requireRequest(current);
-        if (!(await canReassign({ actor, currentStatus: current.status }))) {
-          throw new ApiError(
-            503,
-            'REASSIGNMENT_POLICY_UNRESOLVED',
-            'Eligible request states for reassignment require approval',
+        if (!['delivered', 'rejected', 'cancelled'].includes(current.status)) {
+          throw conflict(
+            'INVALID_STATUS_TRANSITION',
+            'Only a terminal request can be reopened',
+          );
+        }
+        const updated = await transaction.updateStatusIfCurrent(
+          id,
+          current.status,
+          'in_review',
+        );
+        if (updated.count !== 1)
+          throw conflict(
+            'CONCURRENT_REQUEST_CHANGE',
+            'Request changed concurrently; reload and retry',
+          );
+        await transaction.createStatusHistory({
+          requestId: id,
+          fromStatus: current.status,
+          toStatus: 'in_review',
+          changedByStaffId: actor.staffUserId,
+          actorType: 'staff',
+          reason,
+        });
+        return { id, status: 'in_review' };
+      });
+    },
+
+    async reassign({ id, centerId, reason, actor }) {
+      return repository.transaction(async (transaction) => {
+        await requireStaffRecord(transaction, actor.staffUserId);
+        const current = await transaction.findMutationState(id);
+        requireRequest(current);
+        await authorize({
+          operation: 'request.reassign',
+          actor,
+          organizationId: current.center?.organizationId,
+        });
+        if (!['new', 'in_review'].includes(current.status)) {
+          throw conflict(
+            'REQUEST_NOT_REASSIGNABLE',
+            'Only new or in-review requests can be reassigned',
           );
         }
         if (current.centerId === centerId) {
@@ -282,6 +346,16 @@ export function createRequestsService(
           throw conflict(
             'CENTER_NOT_ELIGIBLE',
             'Center must be an active aid center',
+          );
+        }
+        if (
+          !actor.platformAdmin &&
+          center.organizationId !== current.center?.organizationId
+        ) {
+          throw new ApiError(
+            403,
+            'CROSS_ORGANIZATION_REASSIGNMENT',
+            'Cross-organization reassignment is not permitted',
           );
         }
         const updated = await transaction.updateCenterIfCurrent(
@@ -307,11 +381,15 @@ export function createRequestsService(
     },
 
     async overridePriority({ id, score, reason, actor }) {
-      await authorize({ operation: 'request.priority.override', actor });
       return repository.transaction(async (transaction) => {
         await requireStaffRecord(transaction, actor.staffUserId);
         const current = await transaction.findMutationState(id);
         requireRequest(current);
+        await authorize({
+          operation: 'request.priority.override',
+          actor,
+          organizationId: current.center?.organizationId,
+        });
         const previousScore =
           current.priorityOverrides[0]?.newScore ?? current.aiPriorityScore;
         if (previousScore === null) {

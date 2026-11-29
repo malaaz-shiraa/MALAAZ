@@ -4,10 +4,10 @@ import { hashStaffPassword } from '../src/modules/auth/auth.service.js';
 
 const username = process.argv[2]?.trim().toLowerCase();
 const displayName = process.argv[3]?.trim();
-function readHiddenPassword() {
+function readHiddenPassword(label) {
   return new Promise((resolve, reject) => {
     let value = '';
-    stdout.write('Password: ');
+    stdout.write(label);
     stdin.setRawMode(true);
     stdin.resume();
     stdin.setEncoding('utf8');
@@ -18,18 +18,17 @@ function readHiddenPassword() {
       stdout.write('\n');
       resolve(value);
     };
-    const onData = (key) => {
-      if (key === '\u0003') {
-        stdin.setRawMode(false);
-        reject(new Error('Cancelled'));
-        return;
+    const onData = (chunk) => {
+      for (const key of chunk) {
+        if (key === '\u0003') {
+          stdin.setRawMode(false);
+          reject(new Error('Cancelled'));
+          return;
+        }
+        if (key === '\r' || key === '\n') return finish();
+        if (key === '\u007f') value = value.slice(0, -1);
+        else value += key;
       }
-      if (key === '\r' || key === '\n') return finish();
-      if (key === '\u007f') {
-        value = value.slice(0, -1);
-        return;
-      }
-      value += key;
     };
     stdin.on('data', onData);
   });
@@ -40,10 +39,11 @@ if (!username || !displayName || !stdin.isTTY) {
   );
   process.exitCode = 1;
 } else {
-  const password = await readHiddenPassword();
+  const password = await readHiddenPassword('Password: ');
+  const confirmation = await readHiddenPassword('Confirm password: ');
   try {
-    if (password.length < 12)
-      throw new Error('Password must contain at least 12 characters');
+    if (password.length === 0) throw new Error('Password must not be empty');
+    if (password !== confirmation) throw new Error('Passwords do not match');
     const exists = await prisma.staffUser.count({
       where: { isPlatformAdmin: true },
     });

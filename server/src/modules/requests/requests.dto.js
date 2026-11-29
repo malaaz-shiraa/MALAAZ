@@ -5,6 +5,7 @@ function centerSummary(center) {
     city: center.city,
     governorate: center.governorate,
     operationalStatus: center.operationalStatus,
+    organization: center.organization ?? null,
   };
 }
 
@@ -34,5 +35,39 @@ export function toRequestDetailDto(request) {
     requestText: request.requestText,
     priorityReason: request.aiPriorityReason,
     sourceGovernorate: request.sourceGovernorate,
+    statusHistory: (request.statusHistory ?? []).map((entry) => ({
+      id: entry.id,
+      fromStatus: entry.fromStatus,
+      toStatus: entry.toStatus,
+      reason: entry.reason,
+      actorType: entry.actorType,
+      staff: entry.changedByStaff,
+      createdAt: entry.createdAt.toISOString(),
+    })),
+    assignmentHistory: (request.assignmentHistory ?? []).map((entry) => ({
+      id: entry.id,
+      previousCenter: entry.previousCenter,
+      newCenter: entry.newCenter,
+      staff: entry.staffUser,
+      reason: entry.reason,
+      createdAt: entry.createdAt.toISOString(),
+    })),
+    priorityOverrides: (request.priorityOverrides ?? []).map((entry) => ({
+      id: entry.id,
+      previousScore: entry.previousScore,
+      newScore: entry.newScore,
+      reason: entry.reason,
+      staff: entry.staffUser,
+      createdAt: entry.createdAt.toISOString(),
+    })),
+    aiAssessments: (request.aiAssessments ?? []).map((entry) => ({
+      id: entry.id,
+      kind: entry.assessmentKind,
+      needType: entry.needType,
+      peopleCount: entry.peopleCount,
+      priorityScore: entry.priorityScore,
+      priorityReason: entry.priorityReason,
+      createdAt: entry.createdAt.toISOString(),
+    })),
   };
 }

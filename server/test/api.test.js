@@ -121,14 +121,14 @@ describe('API routing and validation', () => {
     );
   });
 
-  it('keeps workflow mutations closed while policy is pending', async () => {
+  it('requires CSRF proof for workflow mutations', async () => {
     const app = createApp({ ...services, staffAuthenticator });
     const response = await request(app)
       .patch(`/api/v1/requests/${id}/status`)
       .send({ status: 'in_review' });
 
     expect(response.status).toBe(403);
-    expect(response.body.error.code).toBe('WORKFLOW_POLICY_PENDING');
+    expect(response.body.error.code).toBe('CSRF_INVALID');
     expect(services.requestsService.changeStatus).not.toHaveBeenCalled();
   });
 

@@ -26,6 +26,13 @@ export function createRequestsController(service) {
       );
       response.json({ success: true, data });
     },
+    async listEligibleCenters(request, response) {
+      const data = await service.listEligibleCenters(
+        request.validated.params.id,
+        actor(request),
+      );
+      response.json({ success: true, data });
+    },
     async changeStatus(request, response) {
       const data = await service.changeStatus({
         id: request.validated.params.id,

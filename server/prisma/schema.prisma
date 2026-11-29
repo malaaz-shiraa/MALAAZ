@@ -96,6 +96,7 @@ enum AdministrativeAuditAction {
   membership_deactivated
   sessions_revoked
   center_ownership_changed
+  staff_password_reset
 
   @@map("administrative_audit_action")
 }

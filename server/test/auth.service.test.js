@@ -4,6 +4,11 @@ import {
   createAuthService,
   hashStaffPassword,
 } from '../src/modules/auth/auth.service.js';
+import {
+  changePasswordSchema,
+  loginSchema,
+} from '../src/modules/auth/auth.schemas.js';
+import { createStaffSchema } from '../src/modules/admin/admin.schemas.js';
 
 function fakePrisma(user) {
   return {
@@ -20,6 +25,38 @@ function fakePrisma(user) {
 }
 
 describe('staff authentication service', () => {
+  it('accepts simple non-empty passwords without trimming and requires confirmation', () => {
+    expect(
+      loginSchema.parse({ username: 'admin', password: 'a' }).password,
+    ).toBe('a');
+    expect(
+      loginSchema.parse({ username: 'admin', password: '  ' }).password,
+    ).toBe('  ');
+    expect(
+      changePasswordSchema.parse({
+        currentPassword: 'a',
+        newPassword: ' b ',
+        newPasswordConfirmation: ' b ',
+      }).newPassword,
+    ).toBe(' b ');
+    expect(() =>
+      changePasswordSchema.parse({
+        currentPassword: 'a',
+        newPassword: 'b',
+        newPasswordConfirmation: 'c',
+      }),
+    ).toThrow();
+    expect(
+      createStaffSchema.parse({
+        username: 'user',
+        displayName: 'User',
+        password: '1',
+        passwordConfirmation: '1',
+        memberships: [],
+      }).password,
+    ).toBe('1');
+  });
+
   it('uses Argon2id and persists only session digests', async () => {
     const passwordHash = await hashStaffPassword('correct horse battery');
     expect(passwordHash).toContain('$argon2id$');

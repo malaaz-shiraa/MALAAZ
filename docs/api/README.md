@@ -109,11 +109,12 @@ An exhausted database serialization retry returns
 All protected `/requests` endpoints require a valid server-side staff session.
 Request reads are global for `platform_admin` and restricted through explicit
 center ownership for NGO memberships. HTTP input cannot self-assert identity or
-organization scope. Workflow mutations remain closed with
-`WORKFLOW_POLICY_PENDING` because the operation-by-role policy is not approved.
+organization scope. All mutations require CSRF proof and enforce the approved
+role for the request's current organization on the server.
 
 The list DTO intentionally excludes request text. The protected detail DTO adds
-`requestText`, `priorityReason`, and `sourceGovernorate`. Neither DTO exposes
+`requestText`, `priorityReason`, `sourceGovernorate`, sanitized histories, AI
+recommendations, and server-derived UI capabilities. Neither DTO exposes
 tracking digests, tracking/key versions, source IDs, staff identities, AI
 provider internals, or audit rows.
 
@@ -139,22 +140,19 @@ Returns the protected request-detail DTO.
 ```
 
 The general route accepts only `in_review` and `delivered`. Approved transitions
-are enforced atomically and a status-history row is appended once the unresolved
-staff authorization policy is supplied.
+are enforced atomically and a status-history row is appended.
 
 ### `POST /requests/:id/reject`
 
 ### `POST /requests/:id/cancel`
 
 Both require `{ "reason": "..." }` and append status history in the same
-transaction as the request update. They are not operational under the default
-deny authorization policy.
+transaction as the request update.
 
 ### `POST /requests/:id/reopen`
 
-Requires a privileged trusted context and a reason. It currently returns
-`REOPEN_POLICY_UNRESOLVED` without writing because the target state and staff
-permission policy are not approved.
+Platform administrator only. Requires a reason and reopens a terminal request
+to `in_review`, appending status history atomically.
 
 ### `POST /requests/:id/reassign`
 
@@ -163,9 +161,14 @@ permission policy are not approved.
 ```
 
 The implementation transactionally validates an active aid center, conditionally
-updates the request, and appends assignment history. The production policy
-boundary currently denies execution because eligible request states and staff
-permissions remain unresolved.
+updates a `new` or `in_review` request, and appends assignment history. NGO
+administrators are limited to active aid centers in the same organization;
+platform administrators may perform an explicit cross-organization reassignment.
+
+### `GET /requests/:id/eligible-centers`
+
+Returns only active aid centers eligible for the authenticated actor's explicit
+reassignment scope.
 
 ### `POST /requests/:id/priority-overrides`
 
@@ -173,10 +176,9 @@ permissions remain unresolved.
 { "score": 42, "reason": "..." }
 ```
 
-Once authorized, appends an override without modifying AI assessments. Only
+Appends an override without modifying AI assessments. Only
 PostgreSQL integer limits are validated; no operational score range or priority
-bands are assumed. The default runtime denies this mutation until its staff
-permission policy is approved.
+bands are assumed.
 
 ## Public tracking
 
@@ -224,7 +226,7 @@ is used. Clients must display a persistent expert-review warning whenever
 - `201`: priority override created
 - `400`: invalid input
 - `401`: trusted staff context missing
-- `403`: authentication succeeded but permission is denied, including workflow operations whose role policy remains pending
+- `403`: authentication, CSRF, organization scope, or role authorization failed
 - `404`: resource or tracking code not found
 - `409`: invalid transition, concurrency conflict, or ineligible center
 - `429`: tracking rate limit exceeded
@@ -232,8 +234,5 @@ is used. Clients must display a persistent expert-review warning whenever
 
 ## Remaining security policy decisions
 
-- Permission levels for reject, cancel, reopen, reassign, and priority override.
-- Which request states permit reassignment, especially delivered requests.
-- Reopening target state and authorization.
 - Retained HMAC-key configuration, lookup expiry, and compromised-key response.
 - Distributed rate limiting for more than one API process.

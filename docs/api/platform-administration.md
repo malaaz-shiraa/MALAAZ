@@ -15,7 +15,7 @@ Creating an organization never assigns centers. Deactivation revokes sessions of
 ## Staff and memberships
 
 - `GET /api/v1/admin/staff?page=&pageSize=&search=`
-- `POST /api/v1/admin/staff` — username, display name, initial password, and optional NGO memberships.
+- `POST /api/v1/admin/staff` — username, display name, matching non-empty `password` and `passwordConfirmation`, and optional NGO memberships. Passwords are preserved exactly and have no complexity rule.
 - `GET /api/v1/admin/staff/:id`
 - `POST /api/v1/admin/staff/:id/activation` — `{ "active": true|false }`
 - `POST /api/v1/admin/staff/:id/revoke-sessions`

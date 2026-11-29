@@ -24,40 +24,63 @@ export function StaffDashboardPage() {
   const data = query.data;
   return (
     <main className="staff-page">
-      <h1>نظرة عامة</h1>
+      <div className="staff-page-heading">
+        <div>
+          <span>لوحة المتابعة</span>
+          <h1>نظرة عامة</h1>
+          <p>ملخص مباشر لحالة طلبات المساعدة ونشاط فريق الاستجابة.</p>
+        </div>
+        <time>
+          {new Date().toLocaleDateString('ar-EG', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+          })}
+        </time>
+      </div>
       <div className="metric-grid">
-        <article>
+        <article className="metric-total">
           <span>إجمالي الطلبات</span>
           <strong>{data.total}</strong>
+          <small>كل الطلبات المسجلة</small>
         </article>
         {Object.entries(labels).map(([key, label]) => (
-          <article key={key}>
+          <article key={key} className={`metric-${key}`}>
             <span>{label}</span>
             <strong>{data.byStatus[key] ?? 0}</strong>
+            <small>
+              {data.total
+                ? Math.round(((data.byStatus[key] ?? 0) / data.total) * 100)
+                : 0}
+              % من الإجمالي
+            </small>
           </article>
         ))}
       </div>
-      <section className="staff-panel">
-        <h2>حسب نوع الاحتياج</h2>
-        <ul>
-          {data.byNeedType.map((item) => (
-            <li key={item.needType}>
-              {item.needType}: {item.count}
-            </li>
-          ))}
-        </ul>
-      </section>
-      <section className="staff-panel">
-        <h2>آخر النشاطات</h2>
-        <ul>
-          {data.recentActivity.map((item) => (
-            <li key={item.id}>
-              {labels[item.status] ?? item.status} —{' '}
-              {new Date(item.createdAt).toLocaleString('ar-EG')}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <div className="staff-dashboard-grid">
+        <section className="staff-panel">
+          <h2>حسب نوع الاحتياج</h2>
+          <ul className="need-summary">
+            {data.byNeedType.map((item) => (
+              <li key={item.needType}>
+                <span>{item.needType}</span>
+                <strong>{item.count}</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="staff-panel">
+          <h2>آخر النشاطات</h2>
+          <ul className="activity-list">
+            {data.recentActivity.map((item) => (
+              <li key={item.id}>
+                {labels[item.status] ?? item.status} —{' '}
+                {new Date(item.createdAt).toLocaleString('ar-EG')}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
     </main>
   );
 }

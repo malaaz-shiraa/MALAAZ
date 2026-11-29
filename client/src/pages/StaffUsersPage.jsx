@@ -20,6 +20,7 @@ export function StaffUsersPage() {
       username: data.get('username'),
       displayName: data.get('displayName'),
       password: data.get('password'),
+      passwordConfirmation: data.get('passwordConfirmation'),
       memberships: [],
     });
     event.currentTarget.reset();
@@ -42,7 +43,15 @@ export function StaffUsersPage() {
             name="password"
             type="password"
             required
-            minLength="12"
+            autoComplete="new-password"
+          />
+        </label>
+        <label>
+          تأكيد كلمة المرور المؤقتة
+          <input
+            name="passwordConfirmation"
+            type="password"
+            required
             autoComplete="new-password"
           />
         </label>

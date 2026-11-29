@@ -38,6 +38,7 @@ export function StaffRequestsPage() {
           <option value="in_review">قيد المراجعة</option>
           <option value="delivered">تم التسليم</option>
           <option value="rejected">مرفوضة</option>
+          <option value="cancelled">ملغاة</option>
         </select>
         <select
           aria-label="نوع الاحتياج"
@@ -86,6 +87,23 @@ export function StaffRequestsPage() {
               ))}
             </tbody>
           </table>
+          <div className="staff-actions">
+            <button
+              disabled={filters.page <= 1}
+              onClick={() => setFilters({ ...filters, page: filters.page - 1 })}
+            >
+              السابق
+            </button>
+            <span>
+              صفحة {filters.page} من {query.data.meta.totalPages || 1}
+            </span>
+            <button
+              disabled={filters.page >= query.data.meta.totalPages}
+              onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
+            >
+              التالي
+            </button>
+          </div>
         </div>
       )}
     </main>

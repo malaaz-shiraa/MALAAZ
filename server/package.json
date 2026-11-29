@@ -10,6 +10,7 @@
     "db:cleanup-idempotency": "node scripts/cleanup-idempotency-records.js",
     "db:verify-constraints": "node scripts/verify-database-constraints.js",
     "staff:bootstrap": "node scripts/bootstrap-platform-admin.js",
+    "staff:reset-password": "node scripts/reset-platform-admin-password.js",
     "dev": "node --watch src/server.js",
     "prisma:generate": "prisma generate --config prisma.config.js",
     "start": "node src/server.js",

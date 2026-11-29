@@ -28,7 +28,8 @@ export const createStaffSchema = z
       .max(100)
       .regex(/^[a-zA-Z0-9._-]+$/),
     displayName: z.string().trim().min(2).max(160),
-    password: z.string().min(12).max(128),
+    password: z.string().min(1),
+    passwordConfirmation: z.string().min(1),
     memberships: z
       .array(
         z.object({ organizationId: z.uuid(), role: membershipRole }).strict(),
@@ -36,7 +37,11 @@ export const createStaffSchema = z
       .max(20)
       .default([]),
   })
-  .strict();
+  .strict()
+  .refine((body) => body.password === body.passwordConfirmation, {
+    message: 'Passwords do not match',
+    path: ['passwordConfirmation'],
+  });
 export const createMembershipSchema = z
   .object({ organizationId: z.uuid(), role: membershipRole })
   .strict();

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 
 import {
-  requirePrivilegedStaff,
+  requireCsrf,
   requirePermission,
   requireStaff,
 } from '../../middleware/authorization.js';
@@ -41,39 +41,44 @@ export function createRequestsRouter(
     validate({ params: requestIdParamsSchema }),
     controller.get,
   );
+  router.get(
+    '/:id/eligible-centers',
+    validate({ params: requestIdParamsSchema }),
+    controller.listEligibleCenters,
+  );
   router.patch(
     '/:id/status',
-    requirePrivilegedStaff,
+    requireCsrf,
     validate({ params: requestIdParamsSchema, body: statusChangeBodySchema }),
     controller.changeStatus,
   );
   router.post(
     '/:id/reject',
-    requirePrivilegedStaff,
+    requireCsrf,
     validate({ params: requestIdParamsSchema, body: terminalStatusBodySchema }),
     controller.reject,
   );
   router.post(
     '/:id/cancel',
-    requirePrivilegedStaff,
+    requireCsrf,
     validate({ params: requestIdParamsSchema, body: terminalStatusBodySchema }),
     controller.cancel,
   );
   router.post(
     '/:id/reopen',
-    requirePrivilegedStaff,
+    requireCsrf,
     validate({ params: requestIdParamsSchema, body: reopenBodySchema }),
     controller.reopen,
   );
   router.post(
     '/:id/reassign',
-    requirePrivilegedStaff,
+    requireCsrf,
     validate({ params: requestIdParamsSchema, body: reassignmentBodySchema }),
     controller.reassign,
   );
   router.post(
     '/:id/priority-overrides',
-    requirePrivilegedStaff,
+    requireCsrf,
     validate({
       params: requestIdParamsSchema,
       body: priorityOverrideBodySchema,
