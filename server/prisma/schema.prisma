@@ -95,6 +95,7 @@ enum AdministrativeAuditAction {
   membership_updated
   membership_deactivated
   sessions_revoked
+  center_ownership_changed
 
   @@map("administrative_audit_action")
 }
@@ -103,6 +104,7 @@ enum AdministrativeAuditTargetType {
   organization
   staff_user
   staff_membership
+  center
 
   @@map("administrative_audit_target_type")
 }
@@ -114,9 +116,11 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  centers     Center[]
-  memberships StaffMembership[]
-  auditEvents AdministrativeAuditLog[]
+  centers                 Center[]
+  memberships             StaffMembership[]
+  auditEvents             AdministrativeAuditLog[]
+  previousCenterOwnership CenterOwnershipHistory[] @relation("PreviousOwner")
+  newCenterOwnership      CenterOwnershipHistory[] @relation("NewOwner")
 
   @@map("organizations")
 }
@@ -177,6 +181,26 @@ model AdministrativeAuditLog {
   @@map("administrative_audit_logs")
 }
 
+model CenterOwnershipHistory {
+  id                     String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  centerId               String   @map("center_id") @db.Uuid
+  previousOrganizationId String?  @map("previous_organization_id") @db.Uuid
+  newOrganizationId      String?  @map("new_organization_id") @db.Uuid
+  changedByStaffId       String   @map("changed_by_staff_id") @db.Uuid
+  reason                 String
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  center               Center        @relation(fields: [centerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  previousOrganization Organization? @relation("PreviousOwner", fields: [previousOrganizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  newOrganization      Organization? @relation("NewOwner", fields: [newOrganizationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  changedByStaff       StaffUser     @relation(fields: [changedByStaffId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([centerId, createdAt(sort: Desc)], map: "center_ownership_history_center_created_idx")
+  @@index([previousOrganizationId, createdAt(sort: Desc)], map: "center_ownership_history_previous_created_idx")
+  @@index([newOrganizationId, createdAt(sort: Desc)], map: "center_ownership_history_new_created_idx")
+  @@map("center_ownership_history")
+}
+
 model Center {
   id                String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceId          String?                 @unique(map: "centers_source_id_key") @map("source_id")
@@ -201,6 +225,7 @@ model Center {
   previousAssignmentHistory RequestAssignmentHistory[] @relation("PreviousCenter")
   newAssignmentHistory      RequestAssignmentHistory[] @relation("NewCenter")
   organization              Organization?              @relation(fields: [organizationId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  ownershipHistory          CenterOwnershipHistory[]
 
   @@index([centerType, operationalStatus], map: "centers_type_status_idx")
   @@index([governorate, city], map: "centers_governorate_city_idx")
@@ -258,6 +283,7 @@ model StaffUser {
   memberships               StaffMembership[]
   sessions                  StaffSession[]
   administrativeAuditEvents AdministrativeAuditLog[]
+  centerOwnershipChanges    CenterOwnershipHistory[]
 
   @@map("staff_users")
 }

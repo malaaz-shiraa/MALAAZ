@@ -23,6 +23,7 @@ import { OrganizationsPage } from './pages/OrganizationsPage.jsx';
 import { OrganizationDetailPage } from './pages/OrganizationDetailPage.jsx';
 import { StaffUsersPage } from './pages/StaffUsersPage.jsx';
 import { StaffUserDetailPage } from './pages/StaffUserDetailPage.jsx';
+import { CenterOwnershipPage } from './pages/CenterOwnershipPage.jsx';
 
 function App() {
   return (
@@ -43,6 +44,10 @@ function App() {
               />
               <Route path="users" element={<StaffUsersPage />} />
               <Route path="users/:id" element={<StaffUserDetailPage />} />
+              <Route
+                path="centers/:id/ownership"
+                element={<CenterOwnershipPage />}
+              />
             </Route>
           </Route>
           <Route element={<AppLayout />}>

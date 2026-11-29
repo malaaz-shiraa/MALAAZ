@@ -106,18 +106,11 @@ An exhausted database serialization retry returns
 
 ## NGO request API
 
-All `/requests` endpoints require a trusted staff context. No login/session
-contract or staff bootstrap policy has been approved, so the production default
-authenticator creates no context and these routes return 401. HTTP headers or
-body fields cannot self-assert staff identity. A future authentication component
-must populate the server-side context and must not alter these DTO contracts.
-
-Protected request reads are therefore unavailable through the default runtime
-until authentication is connected. Mutations additionally pass through an
-isolated authorization-policy hook that defaults to deny with
-`AUTHORIZATION_POLICY_UNCONFIGURED`. Their transactional domain logic is
-implemented and tested, but no mutation is operational until both authentication
-and an approved authorization policy are wired.
+All protected `/requests` endpoints require a valid server-side staff session.
+Request reads are global for `platform_admin` and restricted through explicit
+center ownership for NGO memberships. HTTP input cannot self-assert identity or
+organization scope. Workflow mutations remain closed with
+`WORKFLOW_POLICY_PENDING` because the operation-by-role policy is not approved.
 
 The list DTO intentionally excludes request text. The protected detail DTO adds
 `requestText`, `priorityReason`, and `sourceGovernorate`. Neither DTO exposes
@@ -231,16 +224,14 @@ is used. Clients must display a persistent expert-review warning whenever
 - `201`: priority override created
 - `400`: invalid input
 - `401`: trusted staff context missing
-- `403`: active/privileged staff requirement failed
+- `403`: authentication succeeded but permission is denied, including workflow operations whose role policy remains pending
 - `404`: resource or tracking code not found
 - `409`: invalid transition, concurrency conflict, or ineligible center
 - `429`: tracking rate limit exceeded
-- `503`: required authorization/reopening/reassignment policy or tracking key unavailable
+- `503`: required tracking key unavailable or a domain policy cannot be completed safely
 
 ## Remaining security policy decisions
 
-- Password hashing parameters, login/session/token format, expiry, revocation,
-  CSRF posture, and staff provisioning.
 - Permission levels for reject, cancel, reopen, reassign, and priority override.
 - Which request states permit reassignment, especially delivered requests.
 - Reopening target state and authorization.

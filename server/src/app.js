@@ -28,6 +28,9 @@ import { createDashboardService } from './modules/dashboard/dashboard.service.js
 import { createAdminController } from './modules/admin/admin.controller.js';
 import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admin.service.js';
+import { createCenterOwnershipController } from './modules/center-ownership/center-ownership.controller.js';
+import { createCenterOwnershipRouter } from './modules/center-ownership/center-ownership.routes.js';
+import { createCenterOwnershipService } from './modules/center-ownership/center-ownership.service.js';
 
 const logger = pino({
   level: process.env.VITEST ? 'silent' : 'info',
@@ -59,6 +62,7 @@ export function createApp({
   requestsService,
   trackingService,
   adminService,
+  centerOwnershipService,
   submissionRateLimiter,
   trackingRateLimiter,
 } = {}) {
@@ -83,6 +87,8 @@ export function createApp({
     trackingService ??
     createTrackingService(createTrackingRepository(prismaClient));
   const resolvedAdminService = adminService ?? createAdminService(prismaClient);
+  const resolvedCenterOwnershipService =
+    centerOwnershipService ?? createCenterOwnershipService(prismaClient);
 
   application.get('/api/v1/health', (_request, response) => {
     response.json({ success: true, message: 'MALAZ API is running' });
@@ -99,6 +105,12 @@ export function createApp({
   application.use(
     '/api/v1/admin',
     createAdminRouter(createAdminController(resolvedAdminService)),
+  );
+  application.use(
+    '/api/v1/admin/centers',
+    createCenterOwnershipRouter(
+      createCenterOwnershipController(resolvedCenterOwnershipService),
+    ),
   );
   application.use(
     '/api/v1/centers',

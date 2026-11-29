@@ -224,6 +224,16 @@ const expectedConstraints = [
     'administrative_audit_logs_membership_target_check',
     `CHECK (("target_type" = 'staff_membership' AND "membership_id" = "target_id") OR ("target_type" <> 'staff_membership' AND "membership_id" IS NULL))`,
   ],
+  [
+    'center_ownership_history',
+    'center_ownership_history_change_check',
+    `CHECK ("previous_organization_id" IS DISTINCT FROM "new_organization_id")`,
+  ],
+  [
+    'center_ownership_history',
+    'center_ownership_history_reason_nonempty_check',
+    `CHECK (btrim("reason") <> '')`,
+  ],
 ].map(([tableName, name, definition]) => ({
   tableName,
   name,

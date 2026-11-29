@@ -99,6 +99,11 @@ export const api = {
     ),
   deactivateMembership: (id, membershipId) =>
     staffMutation(`/admin/staff/${id}/memberships/${membershipId}`, 'DELETE'),
+  listOwnedCenters: (parameters = {}) =>
+    apiRequest(`/admin/centers${queryString(parameters)}`),
+  getCenterOwnership: (id) => apiRequest(`/admin/centers/${id}/ownership`),
+  changeCenterOwnership: (id, body) =>
+    staffMutation(`/admin/centers/${id}/ownership`, 'PUT', body),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
   async listAllCenters() {

@@ -45,6 +45,11 @@ function services() {
       updateMembership: vi.fn(),
       deactivateMembership: vi.fn(),
     },
+    centerOwnershipService: {
+      list: vi.fn().mockResolvedValue({ data: [], meta: { page: 1 } }),
+      get: vi.fn(),
+      change: vi.fn().mockResolvedValue({ id: organizationId }),
+    },
   };
 }
 
@@ -106,5 +111,45 @@ describe('platform administration API', () => {
       });
     expect(escalation.status).toBe(400);
     expect(value.adminService.createStaff).not.toHaveBeenCalled();
+  });
+  it('protects explicit center ownership changes with platform permission and CSRF', async () => {
+    const value = services();
+    const app = createApp({ ...value, staffAuthenticator: authenticator() });
+    const centerId = '33333333-3333-4333-8333-333333333333';
+    const denied = await request(app)
+      .put(`/api/v1/admin/centers/${centerId}/ownership`)
+      .send({ organizationId, reason: 'تغيير معتمد' });
+    expect(denied.status).toBe(403);
+    const accepted = await request(app)
+      .put(`/api/v1/admin/centers/${centerId}/ownership`)
+      .set('Cookie', `malaz_staff_csrf=${csrf}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ organizationId, reason: 'تغيير معتمد' });
+    expect(accepted.status).toBe(200);
+    expect(value.centerOwnershipService.change).toHaveBeenCalledWith({
+      centerId,
+      organizationId,
+      reason: 'تغيير معتمد',
+      actor: expect.objectContaining({ staffUserId: actorId }),
+    });
+  });
+  it('does not allow NGO administrators to list ownership records', async () => {
+    const app = createApp({
+      ...services(),
+      staffAuthenticator: authenticator('ngo_admin'),
+    });
+    expect(
+      (await request(app).get('/api/v1/admin/centers?unassigned=true')).status,
+    ).toBe(403);
+  });
+  it('rejects ambiguous ownership list filters', async () => {
+    const app = createApp({
+      ...services(),
+      staffAuthenticator: authenticator(),
+    });
+    const response = await request(app).get(
+      `/api/v1/admin/centers?organizationId=${organizationId}&unassigned=false`,
+    );
+    expect(response.status).toBe(400);
   });
 });

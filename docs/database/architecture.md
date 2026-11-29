@@ -33,6 +33,9 @@ This project does not yet need independently deployed database services, event b
 | Centers     | `centers`, `center_status_history`                                | Only an authenticated center-status use case changes operational state.                            |
 | Requests    | `assistance_requests`, request status/assignment/priority history | Public submission cannot set workflow, audit, priority, AI output, timestamps, or tracking digest. |
 | Staff       | `staff_users`                                                     | Password hashes and session/authentication concerns never enter citizen responses.                 |
+| Tenancy     | `organizations`, `staff_memberships`, center ownership history    | Ownership is explicit; source text such as `managed_by` never establishes authorization scope.     |
+| Sessions    | `staff_sessions`                                                  | Opaque session and CSRF values are stored only as digests; revocation is server-side.              |
+| Admin audit | `administrative_audit_logs`                                       | Administrative events are append-only and protected by a PostgreSQL immutability trigger.          |
 | AI          | `ai_assessments`                                                  | Assessments are immutable; NGO priority decisions live in a separate append-only table.            |
 | Guide       | Canonical `data/source/guide.json`                                | No competition-version guide table; review state remains in online and offline content.            |
 | Import      | `dataset_import_runs`                                             | Source files are read-only and imports are hash-addressed and auditable.                           |
@@ -65,6 +68,7 @@ This is approved. Center names are display values only and must never identify o
 - Changing request status and inserting history must be one transaction.
 - Changing center status and inserting history must be one transaction.
 - Reassigning a request and inserting assignment history must be one authorized transaction.
+- Changing center ownership, inserting ownership history, and appending the administrative audit event must be one serializable transaction.
 - Recording a priority override inserts an immutable override row; it never updates the original AI assessment.
 - Recording an AI assessment and updating the request’s current recommendation snapshot must be one transaction.
 - Each dataset import should validate completely before writes and perform its database changes in a transaction. Centers must be imported before requests.
@@ -114,10 +118,8 @@ packages when an official patched release is available.
 
 ## Explicitly deferred
 
-- Prisma schema and migrations
-- PostgreSQL provisioning or connection
-- Session storage design
-- Multi-NGO tenancy
-- Center creation UI
-- Geospatial/PostGIS queries
-- Analytics warehouse or event streaming
+- Request workflow permissions by staff role, including reassignment eligibility and reopening.
+- Center creation and deletion UI; this milestone manages ownership of existing centers only.
+- Automatic or inferred organization ownership; all current source centers remain unassigned.
+- Geospatial/PostGIS queries.
+- Analytics warehouse or event streaming.
