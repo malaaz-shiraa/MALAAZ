@@ -26,11 +26,14 @@ import { PriorityBadge, RequestStatusBadge } from '../components/ui/Badge.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { BarList, Card, StatCard } from '../components/ui/DataDisplay.jsx';
 import {
+  countLabel,
   formatDate,
   formatDateTime,
   formatLongDay,
   formatNumber,
+  formatPeople,
   formatRelative,
+  nouns,
   percent,
   shortId,
 } from '../lib/format.js';
@@ -176,7 +179,9 @@ function UrgentQueue() {
                 <span className="urgent-copy">
                   <strong>
                     {labelFor(needTypeLabels, item.needType ?? 'unknown')}
-                    {item.peopleCount ? ` · ${item.peopleCount} أفراد` : ''}
+                    {item.peopleCount
+                      ? ` · ${formatPeople(item.peopleCount)}`
+                      : ''}
                   </strong>
                   <small>
                     {item.center.name} · {formatRelative(item.createdAt)}
@@ -288,7 +293,7 @@ export function StaffDashboardPage() {
         <StatCard
           label="إجمالي الطلبات"
           value={data.total}
-          hint={`${open} طلبًا مفتوحًا بحاجة إلى متابعة`}
+          hint={`بحاجة إلى متابعة: ${countLabel(open, nouns.requests)}`}
           icon={ClipboardList}
           tone="brand"
           className="stat-featured"
@@ -311,11 +316,25 @@ export function StaffDashboardPage() {
           tone="warning"
           role="alert"
           className="gap-bottom"
-          title={`${formatNumber(data.openAtUnavailableCenters)} طلبًا مفتوحًا في مراكز متوقفة`}
+          title={`طلبات مفتوحة في مراكز متوقفة: ${formatNumber(data.openAtUnavailableCenters)}`}
         >
           هذه الطلبات لن تُنقل تلقائيًا. افتح كل طلب وقرّر: متابعة التنفيذ، أو
           إعادة الإسناد لمركز نشط، أو الرفض أو الإلغاء مع ذكر السبب.{' '}
           <Link to="/staff/requests">عرض الطلبات</Link>
+        </Alert>
+      )}
+
+      {data.openAtUnassignedCenters > 0 && (
+        <Alert
+          tone="info"
+          className="gap-bottom"
+          title={`طلبات مفتوحة في مراكز بلا منظمة مسؤولة: ${formatNumber(data.openAtUnassignedCenters)}`}
+        >
+          لا يرى هذه الطلبات أي فريق منظمة؛ يراها مديرو المنصة فقط. أسند مراكزها
+          إلى منظمة لتصل إلى فريق ميداني.{' '}
+          <Link to="/staff/centers?type=aid_center&unassigned=true">
+            عرض المراكز غير المسندة
+          </Link>
         </Alert>
       )}
 
@@ -395,7 +414,7 @@ export function StaffDashboardPage() {
           </Card>
           <Card
             title="الطلبات الواردة يوميًا"
-            description={`آخر ${data.dailyWindowDays} يومًا · ${formatNumber(daysTotal)} طلبًا.`}
+            description={`آخر ${data.dailyWindowDays} يومًا · ${countLabel(daysTotal, nouns.requests)}.`}
           >
             {days.length ? (
               <BarList items={days} total={daysTotal} />

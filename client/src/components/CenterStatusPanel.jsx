@@ -179,7 +179,7 @@ export function CenterStatusCard({ center }) {
                   ? 'جارٍ حساب الطلبات المفتوحة…'
                   : openRequests.isError
                     ? 'تعذر حساب الطلبات المفتوحة.'
-                    : `${formatNumber(openRequests.data)} طلبًا مفتوحًا (جديد أو قيد المراجعة) يبقى مسندًا للمركز ويظهر عليه تنبيه حتى يقرر الفريق بشأنه.`}
+                    : `الطلبات المفتوحة (جديد أو قيد المراجعة): ${formatNumber(openRequests.data)}. تبقى مسندة للمركز ويظهر عليها تنبيه حتى يقرر الفريق بشأنها.`}
               </li>
               {target === 'permanently_unavailable' && (
                 <li>

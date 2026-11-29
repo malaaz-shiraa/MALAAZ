@@ -4188,6 +4188,9 @@ input[dir='ltr'] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.home-emergency {
+  margin-block-start: var(--space-6);
+}
 .route-loading {
   display: grid;
   min-block-size: 60vh;
@@ -4752,8 +4755,22 @@ input[dir='ltr'] {
     margin-inline-start: 0;
     inline-size: 100%;
   }
+  /* Three compact call buttons side by side: one tap, no scrolling. */
   .emergency-strip {
-    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .emergency-number {
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-1);
+    text-align: center;
+  }
+  .emergency-number-icon {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+  .emergency-number b {
+    font-size: var(--text-lg);
   }
   .article-card {
     padding: var(--space-6) var(--space-5);
@@ -4872,6 +4889,10 @@ input[dir='ltr'] {
   .data-table.stack td.cell-end {
     display: none;
   }
+  /* Keep request cards scannable on phones; the reason is on the detail page. */
+  .data-table.stack .priority-reason {
+    display: none;
+  }
 }
 
 @media (max-width: 370px) {
@@ -4974,5 +4995,34 @@ input[dir='ltr'] {
   }
   .entity-row-actions .select {
     flex: 1 1 140px;
+  }
+}
+
+/* Request detail DOM order is text -> actions -> assessment/history so that
+   keyboard, screen-reader and single-column visual order all match; grid
+   areas keep the two-column desktop layout. */
+.detail-layout {
+  grid-template-areas:
+    'text side'
+    'rest side';
+  grid-template-rows: auto 1fr;
+}
+.detail-area-text {
+  grid-area: text;
+}
+.detail-side {
+  grid-area: side;
+}
+.detail-area-rest {
+  grid-area: rest;
+  align-content: start;
+}
+@media (max-width: 1024px) {
+  .detail-layout {
+    grid-template-areas:
+      'text'
+      'side'
+      'rest';
+    grid-template-rows: auto;
   }
 }

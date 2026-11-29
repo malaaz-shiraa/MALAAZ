@@ -237,12 +237,12 @@ describe('Citizen portal', () => {
       }),
     );
     renderApp('/centers');
-    expect(await screen.findByText('2 مكانًا')).toBeInTheDocument();
+    expect(await screen.findByText('مكانان')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('نوع المكان'), {
       target: { value: 'aid_center' },
     });
-    expect(await screen.findByText('1 مكانًا')).toBeInTheDocument();
+    expect(await screen.findByText('مكان واحد')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'القائمة' }));
     expect(screen.getByText(center.name)).toBeInTheDocument();
     expect(screen.queryByText(clinic.name)).not.toBeInTheDocument();
@@ -253,7 +253,7 @@ describe('Citizen portal', () => {
     fireEvent.change(screen.getByLabelText('بحث'), {
       target: { value: 'عيادة' },
     });
-    expect(await screen.findByText('1 مكانًا')).toBeInTheDocument();
+    expect(await screen.findByText('مكان واحد')).toBeInTheDocument();
     expect(screen.getByText(clinic.name)).toBeInTheDocument();
     expect(screen.queryByText(center.name)).not.toBeInTheDocument();
   });
@@ -281,7 +281,7 @@ describe('Citizen portal', () => {
       },
     });
     renderApp('/centers');
-    await screen.findByText('2 مكانًا');
+    await screen.findByText('مكانان');
 
     fireEvent.click(screen.getByRole('button', { name: /أقرب مركز مساعدة/ }));
 
@@ -313,7 +313,7 @@ describe('Citizen portal', () => {
       },
     });
     renderApp('/centers');
-    await screen.findByText('1 مكانًا');
+    await screen.findByText('مكان واحد');
 
     fireEvent.click(screen.getByRole('button', { name: /أقرب مركز مساعدة/ }));
 

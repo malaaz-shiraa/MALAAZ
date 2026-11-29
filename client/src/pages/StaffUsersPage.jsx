@@ -22,7 +22,7 @@ import { Avatar } from '../components/ui/DataDisplay.jsx';
 import { FormDialog } from '../components/ui/Dialog.jsx';
 import { Field, PasswordInput, SearchInput } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
-import { formatRelative } from '../lib/format.js';
+import { countLabel, formatRelative, nouns } from '../lib/format.js';
 
 export function StaffUsersPage() {
   const [search, setSearch] = useState('');
@@ -158,7 +158,12 @@ export function StaffUsersPage() {
                           مدير المنصة
                         </Badge>
                       ) : (
-                        <span>{item.memberships.length} عضوية</span>
+                        <span>
+                          {countLabel(
+                            item.memberships.length,
+                            nouns.memberships,
+                          )}
+                        </span>
                       )}
                     </td>
                     <td data-label="الحالة">

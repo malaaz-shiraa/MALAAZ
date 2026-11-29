@@ -31,7 +31,7 @@ import { Avatar, Card, StatCard } from '../components/ui/DataDisplay.jsx';
 import { ConfirmDialog, FormDialog } from '../components/ui/Dialog.jsx';
 import { Field, SearchInput } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
-import { formatDate } from '../lib/format.js';
+import { countLabel, formatDate, formatNumber, nouns } from '../lib/format.js';
 import { labelFor, membershipRoleLabels } from '../lib/labels.js';
 
 export function OrganizationDetailPage() {
@@ -74,7 +74,7 @@ export function OrganizationDetailPage() {
         ? 'لا توجد مراكز غير مسندة مطابقة للبحث.'
         : 'لا توجد مراكز غير مسندة حاليًا.'
       : unassignedTotal > (unassignedItems?.length ?? 0)
-        ? `تُعرض ${unassignedItems.length} من ${unassignedTotal} مركزًا. ابحث لتضييق القائمة.`
+        ? `تُعرض ${formatNumber(unassignedItems.length)} من ${countLabel(unassignedTotal, nouns.centers)}. ابحث لتضييق القائمة.`
         : undefined;
   const refresh = () =>
     client.invalidateQueries({ queryKey: ['organization', id] });

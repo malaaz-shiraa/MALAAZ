@@ -62,3 +62,58 @@ export const shortId = (id) => (id ? String(id).slice(0, 8) : '—');
 
 export const percent = (part, total) =>
   total ? Math.round(((part ?? 0) / total) * 100) : 0;
+
+// Arabic number agreement via the CLDR plural categories: one, two,
+// few (3–10), many (11–99) and other (0, 100, 101, …).
+const arabicPlural = new Intl.PluralRules('ar');
+
+export const nouns = {
+  requests: {
+    one: 'طلب واحد',
+    two: 'طلبان',
+    few: '{n} طلبات',
+    many: '{n} طلبًا',
+    other: '{n} طلب',
+  },
+  centers: {
+    one: 'مركز واحد',
+    two: 'مركزان',
+    few: '{n} مراكز',
+    many: '{n} مركزًا',
+    other: '{n} مركز',
+  },
+  places: {
+    one: 'مكان واحد',
+    two: 'مكانان',
+    few: '{n} أماكن',
+    many: '{n} مكانًا',
+    other: '{n} مكان',
+  },
+  people: {
+    one: 'فرد واحد',
+    two: 'فردان',
+    few: '{n} أفراد',
+    many: '{n} فردًا',
+    other: '{n} فرد',
+  },
+  memberships: {
+    zero: 'بلا عضويات',
+    one: 'عضوية واحدة',
+    two: 'عضويتان',
+    few: '{n} عضويات',
+    many: '{n} عضوية',
+    other: '{n} عضوية',
+  },
+};
+
+export function countLabel(count, forms) {
+  const value = Number(count) || 0;
+  const form = forms[arabicPlural.select(value)] ?? forms.other;
+  return form.replace('{n}', formatNumber(value));
+}
+
+export function formatPeople(count) {
+  const value = Number(count);
+  if (!Number.isInteger(value) || value < 1) return '—';
+  return countLabel(value, nouns.people);
+}

@@ -21,9 +21,11 @@ import { Button } from '../components/ui/Button.jsx';
 import { Pagination } from '../components/ui/DataDisplay.jsx';
 import { Field, SearchInput } from '../components/ui/Field.jsx';
 import {
+  countLabel,
   formatDate,
-  formatNumber,
+  formatPeople,
   formatRelative,
+  nouns,
   shortId,
 } from '../lib/format.js';
 import {
@@ -109,7 +111,7 @@ export function StaffRequestsPage() {
           total !== undefined && (
             <span className="meta-item">
               <ClipboardList aria-hidden="true" />
-              {formatNumber(total)} طلبًا
+              {countLabel(total, nouns.requests)}
             </span>
           )
         }
@@ -291,7 +293,7 @@ export function StaffRequestsPage() {
                         {item.peopleCount ? (
                           <span className="text-subtle">
                             {' '}
-                            · {item.peopleCount} أفراد
+                            · {formatPeople(item.peopleCount)}
                           </span>
                         ) : null}
                       </td>
@@ -327,7 +329,12 @@ export function StaffRequestsPage() {
                       <td data-label="التاريخ">
                         <div className="cell-primary">
                           <span>{formatDate(item.createdAt)}</span>
-                          <small>{formatRelative(item.createdAt)}</small>
+                          {/* Older than a week, the relative form is the
+                              same date; do not repeat it. */}
+                          {formatRelative(item.createdAt) !==
+                            formatDate(item.createdAt) && (
+                            <small>{formatRelative(item.createdAt)}</small>
+                          )}
                         </div>
                       </td>
                       <td className="cell-end">

@@ -30,6 +30,7 @@ import {
   findNearestActiveAidCenter,
   formatDistance,
 } from '../utils/geo.js';
+import { countLabel, nouns } from '../lib/format.js';
 
 const PAGE_SIZE = 24;
 const CenterMap = lazy(() =>
@@ -323,7 +324,7 @@ export function CentersPage() {
                   </button>
                 </div>
                 <strong className="result-count" aria-live="polite">
-                  {filteredCenters.length} مكانًا
+                  {countLabel(filteredCenters.length, nouns.places)}
                 </strong>
                 <div className="toolbar-end">
                   <Button

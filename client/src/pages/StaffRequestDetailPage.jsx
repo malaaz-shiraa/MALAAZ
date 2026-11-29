@@ -38,7 +38,7 @@ import {
 import { ConfirmDialog, FormDialog } from '../components/ui/Dialog.jsx';
 import { Field } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
-import { formatDateTime, shortId } from '../lib/format.js';
+import { formatDateTime, formatPeople, shortId } from '../lib/format.js';
 import {
   actorTypeLabels,
   centerStatusLabels,
@@ -305,8 +305,9 @@ export function StaffRequestDetailPage() {
           </Alert>
         )}
       <div className="detail-layout">
-        <div className="detail-main">
+        <div className="detail-main detail-area-text">
           <Card
+            className="detail-card-text"
             title="نص الطلب"
             actions={
               <Button
@@ -332,95 +333,9 @@ export function StaffRequestDetailPage() {
               )}
             </div>
           </Card>
-
-          <Card
-            title="التقييم"
-            description="التصنيف والأولوية توصيات آلية يمكن للفريق تعديلها."
-          >
-            <DescriptionList
-              items={[
-                {
-                  term: 'نوع الاحتياج',
-                  icon: PackageCheck,
-                  value: labelFor(needTypeLabels, item.needType, 'غير مصنّف'),
-                },
-                {
-                  term: 'عدد الأفراد',
-                  icon: Users,
-                  value: item.peopleCount ?? 'غير محدد',
-                },
-                {
-                  term: 'الأولوية الفعلية',
-                  icon: Gauge,
-                  value: (
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        gap: 8,
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <PriorityBadge score={item.priority?.score} />
-                      <span className="text-subtle" style={{ fontWeight: 500 }}>
-                        {labelFor(
-                          prioritySourceLabels,
-                          item.priority?.source,
-                          '',
-                        )}
-                      </span>
-                    </span>
-                  ),
-                },
-                {
-                  term: 'محافظة المصدر',
-                  icon: MapPin,
-                  value: item.sourceGovernorate ?? 'غير محددة',
-                },
-                item.priorityReason && {
-                  term: 'سبب الأولوية',
-                  value: item.priorityReason,
-                  full: true,
-                },
-              ]}
-            />
-          </Card>
-
-          <section className="card" aria-label="سجل الطلب">
-            <Tabs
-              label="سجل الطلب"
-              tabs={[
-                {
-                  id: 'status',
-                  label: 'سجل الحالة',
-                  count: statusItems.length,
-                  content: (
-                    <Timeline items={statusItems} empty="لا توجد أحداث." />
-                  ),
-                },
-                {
-                  id: 'assignment',
-                  label: 'سجل الإسناد',
-                  count: assignmentItems.length,
-                  content: (
-                    <Timeline items={assignmentItems} empty="لا توجد أحداث." />
-                  ),
-                },
-                {
-                  id: 'priority',
-                  label: 'تعديلات الأولوية',
-                  count: priorityItems.length,
-                  content: (
-                    <Timeline items={priorityItems} empty="لا توجد أحداث." />
-                  ),
-                },
-              ]}
-            />
-          </section>
         </div>
-
         <aside className="detail-side">
-          <Card title="إجراءات الطلب">
+          <Card className="detail-card-actions" title="إجراءات الطلب">
             {anyAction ? (
               <div className="action-list">
                 {available.accept && (
@@ -490,7 +405,7 @@ export function StaffRequestDetailPage() {
               />
             )}
           </Card>
-          <Card title="المركز المسؤول">
+          <Card className="detail-card-center" title="المركز المسؤول">
             <DescriptionList
               columns={1}
               items={[
@@ -513,6 +428,95 @@ export function StaffRequestDetailPage() {
             />
           </Card>
         </aside>
+        <div className="detail-main detail-area-rest">
+          <Card
+            className="detail-card-assessment"
+            title="التقييم"
+            description="التصنيف والأولوية توصيات آلية يمكن للفريق تعديلها."
+          >
+            <DescriptionList
+              items={[
+                {
+                  term: 'نوع الاحتياج',
+                  icon: PackageCheck,
+                  value: labelFor(needTypeLabels, item.needType, 'غير مصنّف'),
+                },
+                {
+                  term: 'عدد الأفراد',
+                  icon: Users,
+                  value: item.peopleCount
+                    ? formatPeople(item.peopleCount)
+                    : 'غير محدد',
+                },
+                {
+                  term: 'الأولوية الفعلية',
+                  icon: Gauge,
+                  value: (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        gap: 8,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <PriorityBadge score={item.priority?.score} />
+                      <span className="text-subtle" style={{ fontWeight: 500 }}>
+                        {labelFor(
+                          prioritySourceLabels,
+                          item.priority?.source,
+                          '',
+                        )}
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  term: 'محافظة المصدر',
+                  icon: MapPin,
+                  value: item.sourceGovernorate ?? 'غير محددة',
+                },
+                item.priorityReason && {
+                  term: 'سبب الأولوية',
+                  value: item.priorityReason,
+                  full: true,
+                },
+              ]}
+            />
+          </Card>
+
+          <section className="card detail-card-history" aria-label="سجل الطلب">
+            <Tabs
+              label="سجل الطلب"
+              tabs={[
+                {
+                  id: 'status',
+                  label: 'سجل الحالة',
+                  count: statusItems.length,
+                  content: (
+                    <Timeline items={statusItems} empty="لا توجد أحداث." />
+                  ),
+                },
+                {
+                  id: 'assignment',
+                  label: 'سجل الإسناد',
+                  count: assignmentItems.length,
+                  content: (
+                    <Timeline items={assignmentItems} empty="لا توجد أحداث." />
+                  ),
+                },
+                {
+                  id: 'priority',
+                  label: 'تعديلات الأولوية',
+                  count: priorityItems.length,
+                  content: (
+                    <Timeline items={priorityItems} empty="لا توجد أحداث." />
+                  ),
+                },
+              ]}
+            />
+          </section>
+        </div>
       </div>
 
       <ConfirmDialog

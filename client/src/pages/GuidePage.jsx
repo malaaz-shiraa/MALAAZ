@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import {
-  Ambulance,
   BookOpen,
   Droplets,
   HandHeart,
@@ -8,9 +7,7 @@ import {
   House,
   LayoutGrid,
   Phone,
-  ShieldAlert,
   ShieldCheck,
-  Siren,
   Sparkles,
   Utensils,
 } from 'lucide-react';
@@ -24,6 +21,7 @@ import {
   ErrorState,
   Skeleton,
 } from '../components/Feedback.jsx';
+import { EmergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 
 const categories = {
@@ -48,12 +46,6 @@ export const categoryIcons = {
   hygiene: Sparkles,
   wellbeing: HandHeart,
 };
-
-const emergencyNumbers = [
-  { label: 'الإسعاف', number: '123', icon: Ambulance },
-  { label: 'الشرطة', number: '122', icon: Siren },
-  { label: 'ملاذ', number: '23202', icon: Phone, note: 'رقم تجريبي' },
-];
 
 function GuideSkeleton() {
   return (
@@ -94,29 +86,7 @@ export function GuidePage() {
         description="إرشادات عملية من المصادر الموضحة مع كل مقالة."
         icon={BookOpen}
       >
-        <div className="emergency-strip" aria-labelledby="emergency-title">
-          <strong className="emergency-strip-title" id="emergency-title">
-            <ShieldAlert aria-hidden="true" />
-            أرقام الطوارئ
-          </strong>
-          {emergencyNumbers.map(({ label, number, icon: Icon, note }) => (
-            <a
-              key={number}
-              className="emergency-number"
-              href={`tel:${number}`}
-              aria-label={`اتصل بـ${label} ${number}${note ? ` (${note})` : ''}`}
-            >
-              <span className="emergency-number-icon" aria-hidden="true">
-                <Icon />
-              </span>
-              <span>
-                <span>{label}</span>
-                <b dir="ltr">{number}</b>
-                {note && <small>{note}</small>}
-              </span>
-            </a>
-          ))}
-        </div>
+        <EmergencyNumbers />
       </PageHeader>
       <section className="section">
         <div className="container">

@@ -58,6 +58,7 @@ export function createDashboardService(prisma) {
         governorates,
         openAtUnavailableCenters,
         daily,
+        openAtUnassignedCenters,
       ] = await prisma.$transaction([
         prisma.assistanceRequest.count({ where }),
         prisma.assistanceRequest.groupBy({
@@ -91,6 +92,16 @@ export function createDashboardService(prisma) {
         governorateCounts(prisma, scope),
         prisma.assistanceRequest.count({ where: openAtUnavailableWhere }),
         dailyCounts(prisma, scope),
+        // Requests at centers no organization owns reach no NGO team; only
+        // platform administrators can see (and fix) them.
+        prisma.assistanceRequest.count({
+          where: scope.platformAdmin
+            ? {
+                status: { in: ['new', 'in_review'] },
+                center: { organizationId: null },
+              }
+            : { id: { in: [] } },
+        }),
       ]);
       return {
         total,
@@ -112,6 +123,7 @@ export function createDashboardService(prisma) {
         byDay: daily.map((row) => ({ day: row.day, count: Number(row.count) })),
         dailyWindowDays: DAILY_WINDOW_DAYS,
         openAtUnavailableCenters,
+        openAtUnassignedCenters,
         recentActivity: recent.map((row) => ({
           id: row.id,
           requestId: row.request.id,

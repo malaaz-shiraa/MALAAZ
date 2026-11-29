@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
+import { EmergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { buttonClass } from '../components/ui/Button.jsx';
 
 const steps = [
@@ -121,6 +122,10 @@ export function HomePage() {
               <LocateFixed aria-hidden="true" />
               موقعك يُستخدم على جهازك فقط ولا يصل إلى خوادمنا.
             </p>
+            <EmergencyNumbers
+              id="home-emergency-title"
+              className="home-emergency"
+            />
           </div>
           <nav className="quick-panel" aria-label="خدمات ملاذ">
             <span className="quick-panel-title">ماذا تحتاج الآن؟</span>
@@ -189,39 +194,6 @@ export function HomePage() {
               </li>
             ))}
           </ul>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="container feature-grid">
-          <Link to="/centers" className="feature-card">
-            <span className="feature-icon" aria-hidden="true">
-              <MapPin />
-            </span>
-            <div>
-              <span className="eyebrow">بالقرب منك</span>
-              <h2>اعثر على مركز مساعدة نشط</h2>
-              <p>استعرض المراكز حسب المحافظة والمدينة ونوع الخدمة.</p>
-              <span className="text-link">
-                استعرض المراكز
-                <ChevronLeft aria-hidden="true" />
-              </span>
-            </div>
-          </Link>
-          <Link to="/guide" className="feature-card sand">
-            <span className="feature-icon" aria-hidden="true">
-              <BookOpen />
-            </span>
-            <div>
-              <span className="eyebrow">حتى عند الأزمات</span>
-              <h2>إرشادات موثوقة للطوارئ</h2>
-              <p>خطوات عملية ومصادر واضحة تساعدك على التصرف بأمان.</p>
-              <span className="text-link">
-                افتح الدليل
-                <ChevronLeft aria-hidden="true" />
-              </span>
-            </div>
-          </Link>
         </div>
       </section>
     </>

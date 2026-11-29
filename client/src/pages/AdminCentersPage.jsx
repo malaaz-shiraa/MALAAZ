@@ -1,7 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronLeft, MapPinned, RotateCcw, SearchX } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../api/client.js';
 import { CenterTypeIcon } from '../components/CenterCard.jsx';
@@ -15,7 +15,7 @@ import { Badge, CenterStatusBadge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Pagination } from '../components/ui/DataDisplay.jsx';
 import { Field, SearchInput } from '../components/ui/Field.jsx';
-import { formatNumber } from '../lib/format.js';
+import { countLabel, nouns } from '../lib/format.js';
 import {
   centerStatusLabels,
   centerTypeLabels,
@@ -26,8 +26,16 @@ const initialFilters = { type: '', status: '', ownership: '' };
 
 export function AdminCentersPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState(initialFilters);
+  // Deep links (e.g. from dashboard alerts) may preset filters.
+  const [filters, setFilters] = useState(() => ({
+    type: searchParams.get('type') ?? '',
+    status: searchParams.get('status') ?? '',
+    ownership: ['true', 'false'].includes(searchParams.get('unassigned'))
+      ? searchParams.get('unassigned')
+      : '',
+  }));
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search.trim());
   const parameters = {
@@ -68,7 +76,7 @@ export function AdminCentersPage() {
           total !== undefined && (
             <span className="meta-item">
               <MapPinned aria-hidden="true" />
-              {formatNumber(total)} مركزًا
+              {countLabel(total, nouns.centers)}
             </span>
           )
         }
