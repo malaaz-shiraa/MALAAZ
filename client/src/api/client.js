@@ -123,6 +123,7 @@ export const api = {
     staffMutation(`/admin/centers/${id}/ownership`, 'PUT', body),
   changeCenterStatus: (id, body) =>
     staffMutation(`/admin/centers/${id}/status`, 'PATCH', body),
+  dashboardCenters: () => apiRequest('/dashboard/centers'),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
   async listAllCenters() {

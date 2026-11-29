@@ -18,6 +18,7 @@ import { Link, useParams } from 'react-router';
 
 import { api } from '../api/client.js';
 import { AuditLog } from '../components/AuditLog.jsx';
+import { OrganizationMembers } from '../components/OrganizationMembers.jsx';
 import {
   Alert,
   EmptyState,
@@ -27,12 +28,34 @@ import {
 import { StaffPageHeader } from '../components/PageHeader.jsx';
 import { ActiveBadge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
-import { Avatar, Card, StatCard } from '../components/ui/DataDisplay.jsx';
+import { Card, StatCard } from '../components/ui/DataDisplay.jsx';
 import { ConfirmDialog, FormDialog } from '../components/ui/Dialog.jsx';
 import { Field, SearchInput } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { countLabel, formatDate, formatNumber, nouns } from '../lib/format.js';
 import { labelFor, membershipRoleLabels } from '../lib/labels.js';
+
+const roleName = (role) => labelFor(membershipRoleLabels, role);
+
+// Names the affected member and the actual change, from the immutable audit
+// metadata (before/after) and the organization's own membership list.
+function describeMembershipEvent(memberships) {
+  const byId = new Map(memberships.map((item) => [item.id, item]));
+  return (event) => {
+    if (event.targetType !== 'staff_membership') return null;
+    const who = byId.get(event.targetId)?.staff.displayName ?? 'عضو';
+    const before = event.metadata?.before ?? {};
+    const after = event.metadata?.after ?? {};
+    if (event.action === 'membership_created')
+      return `${who} بدور ${roleName(after.role)}`;
+    if (event.action === 'membership_deactivated') return who;
+    if (before.role && after.role && before.role !== after.role)
+      return `${who}: ${roleName(before.role)} ← ${roleName(after.role)}`;
+    if (before.isActive === false && after.isActive === true)
+      return `${who}: إعادة تفعيل`;
+    return who;
+  };
+}
 
 export function OrganizationDetailPage() {
   const { id } = useParams();
@@ -259,46 +282,12 @@ export function OrganizationDetailPage() {
             />
           )}
         </Card>
-
-        <Card title="العضويات" description="تُدار العضويات من صفحة كل حساب.">
-          {item.memberships.length ? (
-            <ul className="entity-list">
-              {item.memberships.map((membership) => (
-                <li className="entity-row is-clickable" key={membership.id}>
-                  <Avatar name={membership.staff.displayName} size="sm" />
-                  <div className="entity-row-main">
-                    <Link
-                      className="row-link"
-                      to={`/staff/users/${membership.staff.id}`}
-                    >
-                      {membership.staff.displayName}
-                    </Link>
-                    <small>
-                      {labelFor(membershipRoleLabels, membership.role)}
-                    </small>
-                  </div>
-                  <ActiveBadge
-                    active={membership.isActive}
-                    activeLabel="نشطة"
-                    inactiveLabel="معطلة"
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              compact
-              headingLevel={3}
-              icon={UsersRound}
-              title="لا توجد عضويات."
-              description="أضف أعضاء من صفحة حسابات الفريق."
-            />
-          )}
-        </Card>
+        <OrganizationMembers organization={item} onChanged={refresh} />
       </div>
 
       <AuditLog
         events={item.auditEvents}
+        describe={describeMembershipEvent(item.memberships)}
         description="الإجراءات الإدارية المتعلقة بهذه المنظمة. السجل غير قابل للتعديل."
       />
 

@@ -7,7 +7,7 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../api/client.js';
 import {
@@ -49,7 +49,18 @@ const OPEN_STATUSES = ['new', 'in_review'];
 
 export function StaffRequestsPage() {
   const navigate = useNavigate();
-  const [filters, setFilters] = useState(initialFilters);
+  const [searchParams] = useSearchParams();
+  // Deep links (dashboard map, alerts) may preset the center and status.
+  // The server still scopes every result to the caller's organizations.
+  const [filters, setFilters] = useState(() => {
+    const centerId = searchParams.get('centerId') ?? '';
+    const status = searchParams.get('status') ?? '';
+    return {
+      ...initialFilters,
+      centerId: UUID_PATTERN.test(centerId) ? centerId : '',
+      status: Object.hasOwn(requestStatusLabels, status) ? status : '',
+    };
+  });
   const [searchDraft, setSearchDraft] = useState('');
   const [searchError, setSearchError] = useState('');
   const query = useQuery({

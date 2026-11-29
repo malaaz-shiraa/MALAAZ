@@ -36,8 +36,90 @@ function governorateCounts(prisma, scope) {
         GROUP BY 1 ORDER BY 2 DESC`;
 }
 
+const REQUEST_STATUSES = [
+  'new',
+  'in_review',
+  'delivered',
+  'rejected',
+  'cancelled',
+];
+
+// Ownership is only ever the explicit `organization_id`; names, managed_by or
+// locations are never used to infer it.
+export function centerScopeWhere(scope) {
+  if (scope.platformAdmin)
+    return {
+      OR: [
+        { organizationId: { not: null } },
+        { assistanceRequests: { some: {} } },
+      ],
+    };
+  return { organizationId: { in: scope.organizationIds ?? [] } };
+}
+
 export function createDashboardService(prisma) {
   return {
+    async centers(scope) {
+      const where = centerScopeWhere(scope);
+      const [centers, counts] = await prisma.$transaction([
+        prisma.center.findMany({
+          where,
+          select: {
+            id: true,
+            name: true,
+            centerType: true,
+            governorate: true,
+            city: true,
+            latitude: true,
+            longitude: true,
+            operationalStatus: true,
+            statusNote: true,
+            statusUpdatedAt: true,
+            organization: { select: { id: true, name: true } },
+          },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        }),
+        prisma.assistanceRequest.groupBy({
+          by: ['centerId', 'status'],
+          where: { center: where },
+          _count: { _all: true },
+        }),
+      ]);
+      const byCenter = new Map();
+      for (const row of counts) {
+        const entry =
+          byCenter.get(row.centerId) ??
+          Object.fromEntries(REQUEST_STATUSES.map((status) => [status, 0]));
+        entry[row.status] = row._count._all;
+        byCenter.set(row.centerId, entry);
+      }
+      return centers.map((center) => {
+        const byStatus =
+          byCenter.get(center.id) ??
+          Object.fromEntries(REQUEST_STATUSES.map((status) => [status, 0]));
+        const total = Object.values(byStatus).reduce((a, b) => a + b, 0);
+        return {
+          id: center.id,
+          name: center.name,
+          type: center.centerType,
+          operationalStatus: center.operationalStatus,
+          statusNote: center.statusNote,
+          statusUpdatedAt: center.statusUpdatedAt.toISOString(),
+          location: {
+            governorate: center.governorate,
+            city: center.city,
+            latitude: Number(center.latitude),
+            longitude: Number(center.longitude),
+          },
+          organization: center.organization,
+          requests: {
+            total,
+            open: byStatus.new + byStatus.in_review,
+            byStatus,
+          },
+        };
+      });
+    },
     async summary(scope) {
       const where = scope.platformAdmin
         ? {}

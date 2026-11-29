@@ -180,6 +180,22 @@ Appends an override without modifying AI assessments. Only
 PostgreSQL integer limits are validated; no operational score range or priority
 bands are assumed.
 
+## Organization dashboard
+
+### `GET /dashboard/centers`
+
+Requires an authenticated staff session with `dashboard:read`.
+
+NGO staff receive only centers whose `organization_id` belongs to one of their
+active memberships in an active organization. Ownership is never inferred from
+`managed_by`, names or location. Platform administrators receive every owned
+center and every unowned center that holds requests.
+
+Each item has `id`, `name`, `type`, `operationalStatus`, `statusNote`,
+`statusUpdatedAt`, `location` (governorate, city, latitude, longitude),
+`organization`, and `requests` (`total`, `open` = new + in review, and
+`byStatus`). Query parameters are ignored; scope comes only from the session.
+
 ## Public tracking
 
 ### `POST /tracking/lookup`
@@ -191,9 +207,21 @@ bands are assumed.
 Input is normalized without logging and rate-limited per process/IP. The current
 contract supports imported legacy format version 1 and new Crockford Base32
 format version 2 with HMAC key version 1.
-Successful responses contain only status, update time, and safe center display
-information. They never contain request text, priority/AI data, staff identity,
-history, a tracking digest, or HMAC metadata.
+Successful responses contain status, submission time (`submittedAt`), update
+time, safe center display information, and a status-only `history`: an ordered
+list of `{ "status", "at" }` entries, at most 50. Entries created by the
+initial dataset import carry `"imported": true`. Their time is the record's
+creation time, not when the status was reached, so clients must not present it
+as a stage time.
+
+Responses never contain request text, priority/AI data, staff identity, staff
+reasons or notes, actor type, a tracking digest, or HMAC metadata.
+
+> Contract change (IMPROVE round 2): status-only history was added for the
+> citizen timeline. Before this change, responses contained no history at all.
+> The exposure is the time of each status change to the holder of the tracking
+> code. Revert by removing `statusHistory` from `tracking.repository.js` if this
+> is not acceptable.
 
 The current in-memory limiter is suitable for the single-process competition
 demo. A shared limiter is required before multi-instance deployment. A retained

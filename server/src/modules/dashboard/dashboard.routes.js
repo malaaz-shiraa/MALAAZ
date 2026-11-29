@@ -16,5 +16,16 @@ export function createDashboardRouter(service) {
       });
     },
   );
+  router.get(
+    '/centers',
+    requireAuthenticatedStaff,
+    requirePermission('dashboard:read'),
+    async (request, response) => {
+      response.json({
+        success: true,
+        data: await service.centers(request.auth),
+      });
+    },
+  );
   return router;
 }

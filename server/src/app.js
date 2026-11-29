@@ -75,6 +75,7 @@ export function createApp({
   trackingService,
   adminService,
   centerOwnershipService,
+  dashboardService,
   submissionRateLimiter,
   trackingRateLimiter,
   trustProxy = env.TRUST_PROXY,
@@ -128,7 +129,9 @@ export function createApp({
   );
   application.use(
     '/api/v1/dashboard',
-    createDashboardRouter(createDashboardService(prismaClient)),
+    createDashboardRouter(
+      dashboardService ?? createDashboardService(prismaClient),
+    ),
   );
   application.use(
     '/api/v1/admin',

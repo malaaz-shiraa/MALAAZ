@@ -60,7 +60,16 @@ export function createTrackingService(
       }
       return {
         status: request.status,
+        submittedAt: request.createdAt?.toISOString() ?? null,
         updatedAt: request.updatedAt.toISOString(),
+        // Imported rows record the state a legacy request was migrated in,
+        // stamped with its creation time; that is not when the state was
+        // reached, so it is flagged and never shown as a stage time.
+        history: (request.statusHistory ?? []).map((entry) => ({
+          status: entry.toStatus,
+          at: entry.createdAt.toISOString(),
+          ...(entry.actorType === 'import' ? { imported: true } : {}),
+        })),
         center: {
           id: request.center.id,
           name: request.center.name,

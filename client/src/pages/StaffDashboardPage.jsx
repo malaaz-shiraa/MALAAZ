@@ -21,6 +21,7 @@ import {
   ErrorState,
   Skeleton,
 } from '../components/Feedback.jsx';
+import { OrgCentersMap } from '../components/OrgCentersMap.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
 import { PriorityBadge, RequestStatusBadge } from '../components/ui/Badge.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
@@ -337,6 +338,8 @@ export function StaffDashboardPage() {
           </Link>
         </Alert>
       )}
+
+      <OrgCentersMap platformAdmin={isPlatformAdmin} />
 
       <div className="dashboard-grid">
         <div className="stack">

@@ -17,11 +17,23 @@ import { Alert, ErrorState, LoadingState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { TrackingCodeBox } from '../components/TrackingCode.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
+import { formatNumber } from '../lib/format.js';
 import { Field } from '../components/ui/Field.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 
 const MAX_LENGTH = 5000;
+
+const locationMessages = {
+  denied:
+    'لم يُسمح بالوصول إلى الموقع. اختر المركز من القائمة، أو اسمح بالموقع من إعدادات المتصفح ثم حاول مجددًا.',
+  unavailable:
+    'تعذر تحديد موقعك الآن، وقد تكون خدمة الموقع متوقفة على جهازك. اختر المركز من القائمة.',
+  timeout:
+    'استغرق تحديد الموقع وقتًا طويلًا. حاول مرة أخرى أو اختر المركز من القائمة.',
+  unsupported: 'متصفحك لا يدعم تحديد الموقع. اختر المركز من القائمة.',
+  'no-centers': 'لا توجد مراكز تعمل الآن لحساب الأقرب.',
+};
 
 function distanceKm(point, center) {
   const radians = (value) => (value * Math.PI) / 180;
@@ -45,6 +57,8 @@ export function RequestPage() {
   );
   const [formError, setFormError] = useState('');
   const [locationState, setLocationState] = useState('idle');
+  // Only the computed distance is kept; coordinates never leave the callback.
+  const [nearestKm, setNearestKm] = useState(null);
   const submissionAttempt = useRef(null);
   const centers = useQuery({
     queryKey: ['active-aid-centers'],
@@ -85,15 +99,21 @@ export function RequestPage() {
     if (centerList && centerId && !selectedCenter) setCenterId('');
   }, [centerList, centerId, selectedCenter]);
 
+  // GPS is read once, used in memory to rank the already-loaded centers, and
+  // discarded. Only `center_id` is ever submitted.
   function chooseNearestCenter() {
     if (!navigator.geolocation) {
       setLocationState('unsupported');
       return;
     }
+    if (!centerList?.length) {
+      setLocationState('no-centers');
+      return;
+    }
     setLocationState('loading');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
-        const nearest = centers.data?.data.reduce((best, center) => {
+        const nearest = centerList.reduce((best, center) => {
           const distance = distanceKm(
             { latitude: coords.latitude, longitude: coords.longitude },
             center,
@@ -104,10 +124,20 @@ export function RequestPage() {
         }, null);
         if (nearest) {
           setCenterId(nearest.center.id);
+          setNearestKm(Math.max(0.1, Math.round(nearest.distance * 10) / 10));
           setLocationState('success');
-        } else setLocationState('unavailable');
+        } else setLocationState('no-centers');
       },
-      () => setLocationState('denied'),
+      (error) => {
+        setNearestKm(null);
+        setLocationState(
+          error?.code === 1
+            ? 'denied'
+            : error?.code === 3
+              ? 'timeout'
+              : 'unavailable',
+        );
+      },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
   }
@@ -260,26 +290,51 @@ export function RequestPage() {
                 2
               </span>
               <div className="form-step-body">
-                <Field
-                  label="مركز المساعدة"
-                  htmlFor="center"
-                  required
-                  action={
-                    <button
-                      type="button"
-                      className="location-button"
-                      onClick={chooseNearestCenter}
-                      disabled={
-                        centers.isLoading || locationState === 'loading'
-                      }
-                    >
-                      <LocateFixed aria-hidden="true" />
-                      {locationState === 'loading'
-                        ? 'جارٍ التحديد...'
-                        : 'حدد أقرب مركز'}
-                    </button>
-                  }
-                >
+                <div className="locate-panel">
+                  <div className="locate-panel-copy">
+                    <strong>أسرع طريقة: أقرب مركز يعمل الآن</strong>
+                    <p id="locate-why">
+                      نستخدم موقعك على جهازك فقط لحساب أقرب مركز. لا يُرسل الموقع
+                      إلى الخادم ولا يُحفظ. سيطلب المتصفح إذنك.
+                    </p>
+                  </div>
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    block
+                    icon={LocateFixed}
+                    onClick={chooseNearestCenter}
+                    loading={locationState === 'loading'}
+                    disabled={centers.isLoading || centers.isError}
+                    aria-describedby="locate-why"
+                  >
+                    {locationState === 'loading'
+                      ? 'جارٍ تحديد موقعك…'
+                      : locationState === 'success'
+                        ? 'حدد أقرب مركز مرة أخرى'
+                        : 'حدد أقرب مركز متاح'}
+                  </Button>
+                  <div aria-live="polite">
+                    {locationState === 'success' && (
+                      <p className="inline-feedback success-text">
+                        <CircleCheck aria-hidden="true" />
+                        تم اختيار أقرب مركز نشط على جهازك.
+                      </p>
+                    )}
+                    {locationMessages[locationState] && (
+                      <p className="inline-feedback warning-text">
+                        <TriangleAlert aria-hidden="true" />
+                        {locationMessages[locationState]}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="or-divider">
+                  <span>أو اختر مركزًا بنفسك</span>
+                </div>
+
+                <Field label="مركز المساعدة" htmlFor="center" required>
                   {centers.isLoading ? (
                     <LoadingState label="جارٍ تحميل المراكز..." />
                   ) : centers.isError ? (
@@ -291,9 +346,14 @@ export function RequestPage() {
                     <select
                       id="center"
                       value={centerId}
-                      onChange={(event) => setCenterId(event.target.value)}
+                      onChange={(event) => {
+                        setCenterId(event.target.value);
+                        setNearestKm(null);
+                        if (locationState === 'success')
+                          setLocationState('idle');
+                      }}
                     >
-                      <option value="">اختر مركزًا يدويًا</option>
+                      <option value="">اختر مركزًا من القائمة</option>
                       {centers.data.data.map((center) => (
                         <option key={center.id} value={center.id}>
                           {center.name} - {center.location.city}
@@ -302,20 +362,6 @@ export function RequestPage() {
                     </select>
                   )}
                 </Field>
-                {locationState === 'success' && (
-                  <p className="inline-feedback success-text" role="status">
-                    <CircleCheck aria-hidden="true" />
-                    تم اختيار أقرب مركز نشط على جهازك.
-                  </p>
-                )}
-                {['denied', 'unsupported', 'unavailable'].includes(
-                  locationState,
-                ) && (
-                  <p className="inline-feedback warning-text" role="status">
-                    <TriangleAlert aria-hidden="true" />
-                    تعذر استخدام الموقع. يمكنك اختيار المركز يدويًا.
-                  </p>
-                )}
                 {selectedCenter && (
                   <div className="pickup-card">
                     <span className="pickup-card-icon" aria-hidden="true">
@@ -327,6 +373,8 @@ export function RequestPage() {
                       <p>
                         {selectedCenter.location.city}،{' '}
                         {selectedCenter.location.governorate}
+                        {nearestKm !== null &&
+                          ` · نحو ${formatNumber(nearestKm)} كم من موقعك`}
                       </p>
                     </div>
                   </div>

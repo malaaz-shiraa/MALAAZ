@@ -341,4 +341,87 @@ describe('guide and new tracking format', () => {
     );
     expect(result).not.toHaveProperty('trackingCodeDigest');
   });
+
+  it('returns chronological status history with times only, never staff notes', async () => {
+    const digest = createHmac('sha256', key)
+      .update(normalizeTrackingCode(trackingCode))
+      .digest();
+    const service = createTrackingService(
+      {
+        findCandidate: vi.fn().mockResolvedValue({
+          trackingCodeDigest: digest,
+          trackingHmacKeyVersion: 1,
+          status: 'rejected',
+          createdAt: new Date('2026-11-27T08:00:00Z'),
+          updatedAt: new Date('2026-11-28T09:00:00Z'),
+          statusHistory: [
+            {
+              toStatus: 'new',
+              createdAt: new Date('2026-11-27T08:00:00Z'),
+              reason: 'internal',
+              changedByStaffId: 'staff',
+            },
+            {
+              toStatus: 'rejected',
+              createdAt: new Date('2026-11-28T09:00:00Z'),
+              reason: 'internal note about the household',
+            },
+          ],
+          center: {
+            id: centerId,
+            name: 'مركز ملاذ',
+            city: 'القاهرة',
+            governorate: 'القاهرة',
+            operationalStatus: 'active',
+          },
+        }),
+      },
+      { keyProvider: () => [{ keyVersion: 1, formatVersion: 2, key }] },
+    );
+    const result = await service.lookup(trackingCode);
+    expect(result.submittedAt).toBe('2026-11-27T08:00:00.000Z');
+    expect(result.history).toEqual([
+      { status: 'new', at: '2026-11-27T08:00:00.000Z' },
+      { status: 'rejected', at: '2026-11-28T09:00:00.000Z' },
+    ]);
+    expect(JSON.stringify(result)).not.toContain('internal');
+    expect(JSON.stringify(result)).not.toContain('staff');
+  });
+
+  it('flags imported legacy history so its time is not presented as a stage time', async () => {
+    const digest = createHmac('sha256', key)
+      .update(normalizeTrackingCode(trackingCode))
+      .digest();
+    const service = createTrackingService(
+      {
+        findCandidate: vi.fn().mockResolvedValue({
+          trackingCodeDigest: digest,
+          trackingHmacKeyVersion: 1,
+          status: 'delivered',
+          createdAt: new Date('2026-11-14T17:52:00Z'),
+          updatedAt: new Date('2026-11-15T22:52:00Z'),
+          statusHistory: [
+            {
+              toStatus: 'delivered',
+              createdAt: new Date('2026-11-14T17:52:00Z'),
+              actorType: 'import',
+            },
+          ],
+          center: {
+            id: centerId,
+            name: 'مركز ملاذ',
+            city: 'القاهرة',
+            governorate: 'القاهرة',
+            operationalStatus: 'active',
+          },
+        }),
+      },
+      { keyProvider: () => [{ keyVersion: 1, formatVersion: 2, key }] },
+    );
+    const result = await service.lookup(trackingCode);
+    expect(result.history).toEqual([
+      { status: 'delivered', at: '2026-11-14T17:52:00.000Z', imported: true },
+    ]);
+    expect(JSON.stringify(result)).not.toContain('actorType');
+  });
 });

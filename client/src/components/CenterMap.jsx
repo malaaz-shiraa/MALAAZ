@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo } from 'react';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 
+import { countLabel, nouns } from '../lib/format.js';
 import { statusLabels, typeLabels } from './CenterCard.jsx';
 
 export const OSM_ATTRIBUTION =
@@ -22,7 +23,7 @@ const markerGlyphs = {
     '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
 };
 
-function createCenterIcon(center, selected) {
+function createCenterIcon(center, selected, badge) {
   const classes = [
     'malaz-marker',
     center.type,
@@ -32,9 +33,15 @@ function createCenterIcon(center, selected) {
     .filter(Boolean)
     .join(' ');
   const glyph = markerGlyphs[center.type] ?? markerGlyphs.aid_center;
+  // Only an integer ever reaches the HTML string.
+  const count = Number.isInteger(badge) ? badge : null;
+  const badgeHtml =
+    count === null
+      ? ''
+      : `<span class="malaz-marker-badge">${count > 999 ? '999+' : count}</span>`;
   return L.divIcon({
     className: 'malaz-marker-wrapper',
-    html: `<span class="${classes}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyph}</svg></span>`,
+    html: `<span class="${classes}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyph}</svg>${badgeHtml}</span>`,
     iconSize: [34, 42],
     iconAnchor: [17, 40],
     popupAnchor: [0, -37],
@@ -88,17 +95,22 @@ const CenterMarker = memo(function CenterMarker({
   center,
   onSelect,
   selected,
+  badge,
 }) {
   const icon = useMemo(
-    () => createCenterIcon(center, selected),
-    [center, selected],
+    () => createCenterIcon(center, selected, badge),
+    [center, selected, badge],
   );
   return (
     <Marker
       position={[center.location.latitude, center.location.longitude]}
       icon={icon}
       eventHandlers={{ click: () => onSelect(center.id) }}
-      title={center.name}
+      title={
+        badge === undefined
+          ? center.name
+          : `${center.name} — ${countLabel(badge, nouns.requests)}`
+      }
       alt={center.name}
       keyboard
       zIndexOffset={selected ? 1000 : 0}
@@ -125,10 +137,12 @@ export const CenterMap = memo(function CenterMap({
   onSelect,
   userPosition,
   selectedId,
+  badgeFor,
+  label = 'خريطة مراكز الخدمات',
 }) {
   const tileUrl = import.meta.env.VITE_MAP_TILE_URL ?? DEFAULT_TILE_URL;
   return (
-    <div className="map-frame" role="region" aria-label="خريطة مراكز الخدمات">
+    <div className="map-frame" role="region" aria-label={label}>
       <MapContainer
         center={[30.0444, 31.2357]}
         zoom={10}
@@ -153,6 +167,7 @@ export const CenterMap = memo(function CenterMap({
               center={center}
               onSelect={onSelect}
               selected={center.id === selectedId}
+              badge={badgeFor ? badgeFor(center) : undefined}
             />
           ))}
         </MarkerClusterGroup>

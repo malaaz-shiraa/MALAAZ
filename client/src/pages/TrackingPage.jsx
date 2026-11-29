@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import {
   Clock,
+  HandHeart,
   KeyRound,
   Lock,
   MapPin,
@@ -8,12 +9,14 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { api } from '../api/client.js';
 import { Alert, ErrorState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { RequestStatusBadge } from '../components/ui/Badge.jsx';
-import { Button } from '../components/ui/Button.jsx';
+import { TrackingTimeline } from '../components/TrackingTimeline.jsx';
+import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { formatDateTime } from '../lib/format.js';
 import { centerStatusLabels, labelFor } from '../lib/labels.js';
 
@@ -24,38 +27,6 @@ const statusCopy = {
   rejected: ['لم يُقبل الطلب', 'تعذر قبول الطلب وفق مراجعة المنظمة.'],
   cancelled: ['تم إلغاء الطلب', 'تم إلغاء هذا الطلب.'],
 };
-
-const progressSteps = [
-  { key: 'new', label: 'استلام الطلب' },
-  { key: 'in_review', label: 'مراجعة الفريق' },
-  { key: 'delivered', label: 'تسليم المساعدة' },
-];
-const terminal = ['rejected', 'cancelled'];
-
-function StatusProgress({ status }) {
-  const index = progressSteps.findIndex((step) => step.key === status);
-  const isTerminal = terminal.includes(status);
-  return (
-    <ol
-      className={`status-steps ${isTerminal ? 'is-terminal' : ''}`}
-      aria-label="مراحل الطلب"
-    >
-      {progressSteps.map((step, stepIndex) => {
-        const done = !isTerminal && stepIndex <= index;
-        return (
-          <li
-            key={step.key}
-            className={`status-step ${done ? 'done' : ''}`}
-            aria-current={stepIndex === index ? 'step' : undefined}
-          >
-            <span className="status-step-bar" aria-hidden="true" />
-            {step.label}
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
 
 export function TrackingPage() {
   const [code, setCode] = useState('');
@@ -132,10 +103,12 @@ export function TrackingPage() {
                   </span>
                 </div>
                 <div className="tracking-status-copy">
-                  <h2>{statusCopy[result.status]?.[0]}</h2>
-                  <p>{statusCopy[result.status]?.[1]}</p>
+                  <h2>{statusCopy[result.status]?.[0] ?? 'حالة غير معروفة'}</h2>
+                  <p>
+                    {statusCopy[result.status]?.[1] ??
+                      'حالة الطلب مسجلة لدى المنظمة لكن لا يمكن عرض تفاصيلها هنا.'}
+                  </p>
                 </div>
-                <StatusProgress status={result.status} />
                 {result.center.operationalStatus !== 'active' &&
                   ['new', 'in_review'].includes(result.status) && (
                     <Alert tone="warning">
@@ -148,6 +121,20 @@ export function TrackingPage() {
                       مركز آخر. تابع هذه الصفحة بالكود نفسه.
                     </Alert>
                   )}
+                <TrackingTimeline
+                  status={result.status}
+                  history={result.history}
+                  submittedAt={result.submittedAt}
+                />
+                {['rejected', 'cancelled'].includes(result.status) && (
+                  <Link
+                    className={buttonClass({ variant: 'primary' })}
+                    to="/request"
+                  >
+                    <HandHeart className="btn-glyph" aria-hidden="true" />
+                    إرسال طلب جديد
+                  </Link>
+                )}
                 <div className="pickup-card">
                   <span className="pickup-card-icon" aria-hidden="true">
                     <MapPin />

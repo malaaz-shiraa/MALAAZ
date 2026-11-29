@@ -19,6 +19,7 @@ export function AuditLog({
   title = 'سجل الإدارة',
   description = 'سجل غير قابل للتعديل لكل الإجراءات الإدارية.',
   empty = 'لا توجد إجراءات مسجلة.',
+  describe,
 }) {
   return (
     <Card title={title} description={description}>
@@ -28,6 +29,7 @@ export function AuditLog({
           id: event.id,
           tone: actionTones[event.action] ?? 'neutral',
           title: labelFor(auditActionLabels, event.action),
+          body: describe?.(event) ?? undefined,
           meta: (
             <>
               <span>{event.actor?.displayName ?? 'النظام'}</span>

@@ -192,6 +192,50 @@ describe('Citizen portal', () => {
     ).toBe(true);
   });
 
+  it('explains denied location permission and keeps manual selection', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({ success: true, data: [center], meta: { total: 1 } }),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: vi.fn((_onSuccess, onError) =>
+          onError({ code: 1, message: 'denied' }),
+        ),
+      },
+    });
+    renderApp('/request');
+
+    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    fireEvent.click(screen.getByRole('button', { name: /حدد أقرب مركز/ }));
+
+    expect(screen.getByText(/لم يُسمح بالوصول إلى الموقع/)).toBeInTheDocument();
+    expect(screen.getByLabelText('مركز المساعدة')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('مركز المساعدة'), {
+      target: { value: center.id },
+    });
+    expect(screen.getByText('سيُرسل طلبك إلى')).toBeInTheDocument();
+  });
+
+  it('distinguishes an unavailable position from a denied permission', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+      response({ success: true, data: [center], meta: { total: 1 } }),
+    );
+    Object.defineProperty(navigator, 'geolocation', {
+      configurable: true,
+      value: {
+        getCurrentPosition: vi.fn((_onSuccess, onError) =>
+          onError({ code: 2, message: 'unavailable' }),
+        ),
+      },
+    });
+    renderApp('/request');
+
+    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    fireEvent.click(screen.getByRole('button', { name: /حدد أقرب مركز/ }));
+    expect(screen.getByText(/تعذر تحديد موقعك الآن/)).toBeInTheDocument();
+  });
+
   it('tracks a request and renders only safe public status information', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
       response({
