@@ -1,44 +1,70 @@
+import {
+  ChevronLeft,
+  Droplet,
+  HandHeart,
+  Hospital,
+  MapPin,
+  Phone,
+  Stethoscope,
+} from 'lucide-react';
 import { Link } from 'react-router';
 
-const typeLabels = {
-  aid_center: 'مركز مساعدة',
-  hospital: 'مستشفى',
-  clinic: 'عيادة',
-  water_point: 'نقطة مياه',
+import { centerStatusLabels, centerTypeLabels } from '../lib/labels.js';
+import { CenterStatusBadge } from './ui/Badge.jsx';
+
+export const centerTypeIcons = {
+  aid_center: HandHeart,
+  hospital: Hospital,
+  clinic: Stethoscope,
+  water_point: Droplet,
 };
-const statusLabels = {
-  active: 'يعمل الآن',
-  temporarily_closed: 'مغلق مؤقتًا',
-  damaged: 'متضرر',
-  permanently_unavailable: 'غير متاح',
-};
+
+export function CenterTypeIcon({ type, size }) {
+  const Icon = centerTypeIcons[type] ?? MapPin;
+  return (
+    <span
+      className={`center-type-icon ${type} ${size ?? ''}`}
+      aria-hidden="true"
+    >
+      <Icon />
+    </span>
+  );
+}
 
 export function CenterCard({ center, compact = false }) {
   return (
     <article className={`center-card ${compact ? 'compact' : ''}`}>
-      <div className="card-heading">
-        <span className={`status-dot ${center.operationalStatus}`} />
-        <div>
-          <span className="eyebrow">{typeLabels[center.type]}</span>
+      <div className="center-card-head">
+        <CenterTypeIcon type={center.type} />
+        <div className="center-card-title">
+          <span className="eyebrow">{centerTypeLabels[center.type]}</span>
           <h2>{center.name}</h2>
         </div>
       </div>
-      <p className="muted">
-        {center.location.city}، {center.location.governorate}
-      </p>
-      <div className="card-meta">
-        <span className={`status-badge ${center.operationalStatus}`}>
-          {statusLabels[center.operationalStatus]}
+      <div className="center-card-meta">
+        <span>
+          <MapPin aria-hidden="true" />
+          {center.location.city}، {center.location.governorate}
         </span>
-        {center.phone && <span dir="ltr">{center.phone}</span>}
+        {center.phone && (
+          <span>
+            <Phone aria-hidden="true" />
+            <a href={`tel:${center.phone}`} dir="ltr">
+              {center.phone}
+            </a>
+          </span>
+        )}
       </div>
-      {!compact && (
+      <div className="center-card-foot">
+        <CenterStatusBadge status={center.operationalStatus} />
         <Link className="text-link" to={`/centers/${center.id}`}>
-          عرض تفاصيل المركز ←
+          عرض التفاصيل
+          <ChevronLeft aria-hidden="true" />
         </Link>
-      )}
+      </div>
     </article>
   );
 }
 
-export { statusLabels, typeLabels };
+// Backwards-compatible exports used by the map and other modules.
+export { centerStatusLabels as statusLabels, centerTypeLabels as typeLabels };

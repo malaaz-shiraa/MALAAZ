@@ -1,7 +1,21 @@
+import {
+  ChevronRight,
+  CircleAlert,
+  ClipboardCheck,
+  History,
+  Lock,
+  LogIn,
+  ShieldCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useNavigate } from 'react-router';
+
 import { api } from '../api/client.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
+import { BrandMark } from '../components/AppLayout.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { Field, PasswordInput } from '../components/ui/Field.jsx';
+
 export function StaffLoginPage() {
   const { user, refresh } = useAuth();
   const navigate = useNavigate();
@@ -27,19 +41,11 @@ export function StaffLoginPage() {
     }
   };
   return (
-    <main className="staff-login" dir="rtl">
+    <main className="staff-login">
       <section className="staff-login-shell">
         <div className="staff-login-intro">
-          <a
-            className="staff-login-brand"
-            href="/"
-            aria-label="العودة إلى ملاذ"
-          >
-            <img src="/icons/malaz.svg" alt="" />
-            <span>
-              <strong>ملاذ</strong>
-              <small>MALAZ</small>
-            </span>
+          <a className="brand-link" href="/" aria-label="العودة إلى ملاذ">
+            <BrandMark />
           </a>
           <div>
             <span className="staff-login-kicker">منصة الاستجابة الإنسانية</span>
@@ -53,49 +59,75 @@ export function StaffLoginPage() {
               وتتبع القرارات.
             </p>
           </div>
-          <div className="staff-login-trust">
-            <span aria-hidden="true">✓</span> اتصال محمي وجلسات موثّقة
-          </div>
+          <ul className="staff-login-points">
+            <li>
+              <ShieldCheck aria-hidden="true" />
+              اتصال محمي وجلسات موثّقة
+            </li>
+            <li>
+              <ClipboardCheck aria-hidden="true" />
+              وصول محدود بنطاق منظمتك ومراكزها
+            </li>
+            <li>
+              <History aria-hidden="true" />
+              سجل كامل للقرارات والتغييرات
+            </li>
+          </ul>
         </div>
         <div className="staff-login-form-wrap">
-          <form onSubmit={submit}>
+          <form className="staff-login-form" onSubmit={submit}>
             <header>
               <span className="staff-login-kicker">بوابة فريق العمل</span>
               <h2>تسجيل الدخول</h2>
               <p>استخدم بيانات حسابك المصرّح به للوصول إلى لوحة العمليات.</p>
             </header>
-            <label>
-              <span>اسم المستخدم</span>
+            <Field label="اسم المستخدم" htmlFor="login-username">
               <input
+                id="login-username"
                 name="username"
                 autoComplete="username"
                 required
                 placeholder="أدخل اسم المستخدم"
+                dir="ltr"
+                autoCapitalize="none"
+                spellCheck={false}
                 autoFocus
               />
-            </label>
-            <label>
-              <span>كلمة المرور</span>
-              <input
+            </Field>
+            <Field label="كلمة المرور" htmlFor="login-password">
+              <PasswordInput
+                id="login-password"
                 name="password"
-                type="password"
                 autoComplete="current-password"
                 required
                 placeholder="أدخل كلمة المرور"
               />
-            </label>
+            </Field>
             {error && (
               <p role="alert" className="form-error">
+                <CircleAlert aria-hidden="true" style={{ inlineSize: 16 }} />
                 {error}
               </p>
             )}
-            <button className="staff-login-submit" disabled={busy}>
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              block
+              icon={LogIn}
+              loading={busy}
+            >
               {busy ? 'جاري التحقق…' : 'دخول لوحة العمليات'}
-            </button>
-            <small className="staff-login-help">
+            </Button>
+            <p className="staff-login-help">
+              <Lock aria-hidden="true" />
               هذه المنطقة للعاملين المصرّح لهم فقط. تُسجّل الإجراءات الإدارية
               لأغراض الحماية والمساءلة.
-            </small>
+            </p>
+            <a className="back-link" href="/" style={{ margin: 0 }}>
+              <ChevronRight aria-hidden="true" />
+              العودة إلى بوابة المواطنين
+            </a>
           </form>
         </div>
       </section>

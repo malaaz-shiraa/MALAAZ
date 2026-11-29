@@ -10,18 +10,31 @@ export const OSM_ATTRIBUTION =
 export const DEFAULT_TILE_URL =
   'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
-const markerSymbols = {
-  aid_center: '+',
-  hospital: 'H',
-  clinic: '●',
-  water_point: '◆',
+// Lucide icon geometry (ISC) inlined because Leaflet markers are HTML strings.
+const markerGlyphs = {
+  aid_center:
+    '<path d="M11 14h2a2 2 0 0 0 0-4h-3c-.6 0-1.1.2-1.4.6L3 16"/><path d="m14.45 13.39 5.05-4.694C20.196 8 21 6.85 21 5.75a2.75 2.75 0 0 0-4.797-1.837.276.276 0 0 1-.406 0A2.75 2.75 0 0 0 11 5.75c0 1.2.802 2.248 1.5 2.946L16 11.95"/><path d="m2 15 6 6"/><path d="m7 20 1.6-1.4c.3-.4.8-.6 1.4-.6h4c1.1 0 2.1-.4 2.8-1.2l4.6-4.4a1 1 0 0 0-2.75-2.91"/>',
+  hospital:
+    '<path d="M12 7v4"/><path d="M14 21v-3a2 2 0 0 0-4 0v3"/><path d="M14 9h-4"/><path d="M18 11h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/><path d="M18 21V5a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16"/>',
+  clinic:
+    '<path d="M11 2v2"/><path d="M5 2v2"/><path d="M5 3H4a2 2 0 0 0-2 2v4a6 6 0 0 0 12 0V5a2 2 0 0 0-2-2h-1"/><path d="M8 15a6 6 0 0 0 12 0v-3"/><circle cx="20" cy="10" r="2"/>',
+  water_point:
+    '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
 };
 
-function createCenterIcon(center) {
-  const inactive = center.operationalStatus !== 'active' ? ' inactive' : '';
+function createCenterIcon(center, selected) {
+  const classes = [
+    'malaz-marker',
+    center.type,
+    center.operationalStatus !== 'active' && 'inactive',
+    selected && 'selected',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const glyph = markerGlyphs[center.type] ?? markerGlyphs.aid_center;
   return L.divIcon({
     className: 'malaz-marker-wrapper',
-    html: `<span class="malaz-marker ${center.type}${inactive}" aria-hidden="true"><b>${markerSymbols[center.type]}</b></span>`,
+    html: `<span class="${classes}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${glyph}</svg></span>`,
     iconSize: [34, 42],
     iconAnchor: [17, 40],
     popupAnchor: [0, -37],
@@ -60,14 +73,35 @@ function FitVisibleCenters({ centers, userPosition }) {
   return null;
 }
 
-const CenterMarker = memo(function CenterMarker({ center, onSelect }) {
-  const icon = useMemo(() => createCenterIcon(center), [center]);
+function RevealSelectedCenter({ centers, selectedId }) {
+  const map = useMap();
+  useEffect(() => {
+    const center = centers.find((item) => item.id === selectedId);
+    if (!center) return;
+    const point = [center.location.latitude, center.location.longitude];
+    if (!map.getBounds().contains(point)) map.panTo(point);
+  }, [centers, map, selectedId]);
+  return null;
+}
+
+const CenterMarker = memo(function CenterMarker({
+  center,
+  onSelect,
+  selected,
+}) {
+  const icon = useMemo(
+    () => createCenterIcon(center, selected),
+    [center, selected],
+  );
   return (
     <Marker
       position={[center.location.latitude, center.location.longitude]}
       icon={icon}
       eventHandlers={{ click: () => onSelect(center.id) }}
       title={center.name}
+      alt={center.name}
+      keyboard
+      zIndexOffset={selected ? 1000 : 0}
     >
       <Popup>
         <div className="map-popup" dir="rtl">
@@ -90,10 +124,11 @@ export const CenterMap = memo(function CenterMap({
   centers,
   onSelect,
   userPosition,
+  selectedId,
 }) {
   const tileUrl = import.meta.env.VITE_MAP_TILE_URL ?? DEFAULT_TILE_URL;
   return (
-    <div className="map-frame" aria-label="خريطة مراكز الخدمات">
+    <div className="map-frame" role="region" aria-label="خريطة مراكز الخدمات">
       <MapContainer
         center={[30.0444, 31.2357]}
         zoom={10}
@@ -104,6 +139,7 @@ export const CenterMap = memo(function CenterMap({
       >
         <TileLayer attribution={OSM_ATTRIBUTION} url={tileUrl} maxZoom={19} />
         <FitVisibleCenters centers={centers} userPosition={userPosition} />
+        <RevealSelectedCenter centers={centers} selectedId={selectedId} />
         <MarkerClusterGroup
           chunkedLoading={import.meta.env.MODE !== 'test'}
           showCoverageOnHover={false}
@@ -112,7 +148,12 @@ export const CenterMap = memo(function CenterMap({
           iconCreateFunction={createClusterIcon}
         >
           {centers.map((center) => (
-            <CenterMarker key={center.id} center={center} onSelect={onSelect} />
+            <CenterMarker
+              key={center.id}
+              center={center}
+              onSelect={onSelect}
+              selected={center.id === selectedId}
+            />
           ))}
         </MarkerClusterGroup>
         {userPosition && (

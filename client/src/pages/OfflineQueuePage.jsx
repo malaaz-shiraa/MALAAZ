@@ -1,6 +1,19 @@
+import {
+  CircleCheck,
+  CloudUpload,
+  HandHeart,
+  RefreshCw,
+  RotateCcw,
+  TriangleAlert,
+} from 'lucide-react';
 import { Link } from 'react-router';
 
+import { Alert, EmptyState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
+import { TrackingCodeBox } from '../components/TrackingCode.jsx';
+import { Badge } from '../components/ui/Badge.jsx';
+import { Button, buttonClass } from '../components/ui/Button.jsx';
+import { formatDateTime } from '../lib/format.js';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 
 const statusLabels = {
@@ -10,6 +23,14 @@ const statusLabels = {
   needs_review: 'يحتاج إلى مراجعة',
   conflict: 'تعارض يتطلب مراجعة',
   expired: 'انتهت الصلاحية',
+};
+const statusTones = {
+  pending: 'warning',
+  syncing: 'info',
+  retry_wait: 'warning',
+  needs_review: 'danger',
+  conflict: 'danger',
+  expired: 'danger',
 };
 
 export function OfflineQueuePage() {
@@ -22,6 +43,9 @@ export function OfflineQueuePage() {
     sync,
     renewExpired,
   } = useOffline();
+  const syncable = entries.some((entry) =>
+    ['pending', 'retry_wait', 'syncing'].includes(entry.status),
+  );
 
   return (
     <>
@@ -29,46 +53,73 @@ export function OfflineQueuePage() {
         eyebrow="طلبات هذا الجهاز"
         title="الطلبات المحفوظة"
         description="الطلب المحفوظ على الجهاز لم يصل إلى المنظمة بعد. لا تغلق بيانات المتصفح قبل تأكيد الإرسال."
+        icon={CloudUpload}
       />
       <section className="section">
         <div className="container narrow queue-page">
           <div className="queue-toolbar">
-            <p>{online ? 'الاتصال متاح.' : 'أنت غير متصل حاليًا.'}</p>
-            <button
-              className="button primary"
-              type="button"
-              onClick={() => sync({ force: true })}
-              disabled={!online || syncing}
-            >
-              {syncing ? 'جارٍ المزامنة...' : 'مزامنة الآن'}
-            </button>
+            <div className="queue-toolbar-status">
+              <span
+                className={`connection-dot ${online ? 'online' : ''}`}
+                aria-hidden="true"
+              />
+              <div>
+                <p>{online ? 'الاتصال متاح.' : 'أنت غير متصل حاليًا.'}</p>
+                <small>
+                  {!syncable
+                    ? 'لا توجد طلبات بانتظار الإرسال.'
+                    : online
+                      ? 'يمكنك مزامنة الطلبات المحفوظة الآن.'
+                      : 'ستتم المحاولة تلقائيًا عند عودة الاتصال.'}
+                </small>
+              </div>
+            </div>
+            {syncable && (
+              <Button
+                variant="primary"
+                icon={RefreshCw}
+                onClick={() => sync({ force: true })}
+                disabled={!online}
+                loading={syncing}
+              >
+                {syncing ? 'جارٍ المزامنة...' : 'مزامنة الآن'}
+              </Button>
+            )}
           </div>
 
           {storageError && (
-            <div className="alert alert-error" role="alert">
+            <Alert
+              tone="danger"
+              role="alert"
+              title="تعذر الوصول إلى تخزين الجهاز"
+            >
               {storageError.message}
-            </div>
+            </Alert>
           )}
 
           {recentSuccesses.map(({ localId, data }) => (
-            <article className="success-card compact" key={localId}>
-              <strong>تم إرسال الطلب بنجاح</strong>
-              <p>احفظ كود المتابعة الآن؛ لا نخزنه في قائمة الجهاز.</p>
-              <div className="tracking-code" dir="ltr">
-                {data.tracking_code}
+            <article className="sync-success" key={localId} role="status">
+              <div className="sync-success-head">
+                <CircleCheck aria-hidden="true" />
+                <strong>تم إرسال الطلب بنجاح</strong>
               </div>
+              <p>احفظ كود المتابعة الآن؛ لا نخزنه في قائمة الجهاز.</p>
+              <TrackingCodeBox code={data.tracking_code} />
             </article>
           ))}
 
           {entries.length === 0 ? (
-            <div className="empty-state">
-              <span aria-hidden="true">✓</span>
-              <h2>لا توجد طلبات معلقة</h2>
-              <p>ستظهر هنا الطلبات التي حُفظت أثناء انقطاع الاتصال.</p>
-              <Link className="button secondary" to="/request">
-                إنشاء طلب مساعدة
-              </Link>
-            </div>
+            <EmptyState
+              icon={CircleCheck}
+              title="لا توجد طلبات معلقة"
+              description="ستظهر هنا الطلبات التي حُفظت أثناء انقطاع الاتصال."
+              action={
+                <Link className={buttonClass()} to="/request">
+                  <HandHeart className="btn-glyph" aria-hidden="true" />
+                  إنشاء طلب مساعدة
+                </Link>
+              }
+            />
           ) : (
             <div className="queue-list">
               {entries.map((entry) => (
@@ -77,32 +128,32 @@ export function OfflineQueuePage() {
                   key={entry.id}
                 >
                   <div className="queue-card-heading">
-                    <strong>
+                    <Badge tone={statusTones[entry.status] ?? 'neutral'} dot>
                       {statusLabels[entry.status] ?? 'حالة غير معروفة'}
-                    </strong>
+                    </Badge>
                     <time dateTime={entry.createdAt}>
-                      {new Date(entry.createdAt).toLocaleString('ar-EG')}
+                      {formatDateTime(entry.createdAt)}
                     </time>
                   </div>
-                  <p>{entry.text}</p>
+                  <p className="queue-card-text">{entry.text}</p>
                   <small>عدد محاولات الإرسال: {entry.attemptCount}</small>
                   {entry.status === 'expired' && (
                     <div className="expiration-warning">
-                      <p>
+                      <Alert tone="warning">
                         انتهت مهلة الحفظ. لن يُرسل هذا الطلب تلقائيًا. يمكنك إنشاء
                         محاولة جديدة بمفتاح جديد بعد مراجعة النص.
-                      </p>
-                      <button
-                        className="button secondary"
-                        type="button"
+                      </Alert>
+                      <Button
+                        icon={RotateCcw}
                         onClick={() => renewExpired(entry.id)}
                       >
                         إنشاء محاولة جديدة
-                      </button>
+                      </Button>
                     </div>
                   )}
                   {['needs_review', 'conflict'].includes(entry.status) && (
-                    <p className="warning-text">
+                    <p className="inline-feedback warning-text">
+                      <TriangleAlert aria-hidden="true" />
                       لم نعد المحاولة تلقائيًا لأن الخادم رفض الطلب بشكل نهائي.
                     </p>
                   )}
@@ -110,6 +161,20 @@ export function OfflineQueuePage() {
               ))}
             </div>
           )}
+
+          <div className="status-explainer">
+            <strong>كيف تعمل الطلبات المحفوظة؟</strong>
+            <ol>
+              <li>عند انقطاع الاتصال يُحفظ الطلب على هذا الجهاز فقط.</li>
+              <li>
+                عند عودة الاتصال نحاول إرساله تلقائيًا، أو اضغط «مزامنة الآن».
+              </li>
+              <li>
+                يُعتبر الطلب مُرسلًا فقط عند ظهور كود المتابعة هنا. احفظ الكود
+                فورًا.
+              </li>
+            </ol>
+          </div>
         </div>
       </section>
     </>

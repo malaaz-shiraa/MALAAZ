@@ -1,4 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
+import {
+  CircleCheck,
+  List,
+  LocateFixed,
+  Map as MapIcon,
+  MapPinned,
+  Navigation,
+  RotateCcw,
+  SlidersHorizontal,
+  TriangleAlert,
+  Lock,
+} from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 
 import { api } from '../api/client.js';
@@ -10,6 +22,9 @@ import {
   LoadingState,
 } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { Pagination } from '../components/ui/DataDisplay.jsx';
+import { Field, SearchInput } from '../components/ui/Field.jsx';
 import {
   distanceInKilometers,
   findNearestActiveAidCenter,
@@ -60,6 +75,7 @@ export function CentersPage() {
   const [selectedCenterId, setSelectedCenterId] = useState('');
   const [userPosition, setUserPosition] = useState(null);
   const [locationState, setLocationState] = useState({ status: 'idle' });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const centersQuery = useQuery({
     queryKey: ['centers', 'all'],
     queryFn: api.listAllCenters,
@@ -100,6 +116,10 @@ export function CentersPage() {
     selectedCenter && userPosition
       ? distanceInKilometers(userPosition, selectedCenter.location)
       : null;
+  const activeFilterCount = ['governorate', 'city', 'type', 'status'].filter(
+    (key) => filters[key],
+  ).length;
+  const hasFilters = activeFilterCount > 0 || filters.search.trim() !== '';
 
   const updateFilter = (key, value) => {
     setFilters((current) => {
@@ -107,6 +127,11 @@ export function CentersPage() {
       if (key === 'governorate') next.city = '';
       return next;
     });
+    setPage(1);
+  };
+
+  const resetFilters = () => {
+    setFilters(initialFilters);
     setPage(1);
   };
 
@@ -155,27 +180,43 @@ export function CentersPage() {
     );
   };
 
+  const changePage = (next) => {
+    setPage(next);
+    window.scrollTo?.({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <>
       <PageHeader
         eyebrow="خريطة الخدمات"
         title="اعثر على المساعدة حولك"
         description="استكشف مراكز المساعدة والمستشفيات والعيادات ونقاط المياه على الخريطة أو في القائمة."
+        icon={MapPinned}
       />
       <section className="section centers-discovery-section">
         <div className="container">
-          <div className="filters-card map-filters" aria-label="فلاتر المراكز">
-            <label className="search-field">
-              <span>بحث</span>
-              <input
+          <div
+            className={`discovery-filters ${filtersOpen ? 'is-open' : ''}`}
+            role="search"
+            aria-label="فلاتر المراكز"
+            id="center-filters"
+          >
+            <Field label="بحث" htmlFor="center-search" className="search-field">
+              <SearchInput
+                id="center-search"
                 value={filters.search}
                 onChange={(event) => updateFilter('search', event.target.value)}
+                onClear={() => updateFilter('search', '')}
                 placeholder="اسم المركز أو المدينة"
               />
-            </label>
-            <label>
-              <span>المحافظة</span>
+            </Field>
+            <Field
+              label="المحافظة"
+              htmlFor="filter-governorate"
+              className="optional-filter"
+            >
               <select
+                id="filter-governorate"
                 value={filters.governorate}
                 onChange={(event) =>
                   updateFilter('governorate', event.target.value)
@@ -188,10 +229,14 @@ export function CentersPage() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              <span>المدينة</span>
+            </Field>
+            <Field
+              label="المدينة"
+              htmlFor="filter-city"
+              className="optional-filter"
+            >
               <select
+                id="filter-city"
                 value={filters.city}
                 onChange={(event) => updateFilter('city', event.target.value)}
               >
@@ -202,10 +247,14 @@ export function CentersPage() {
                   </option>
                 ))}
               </select>
-            </label>
-            <label>
-              <span>نوع المكان</span>
+            </Field>
+            <Field
+              label="نوع المكان"
+              htmlFor="filter-type"
+              className="optional-filter"
+            >
               <select
+                id="filter-type"
                 value={filters.type}
                 onChange={(event) => updateFilter('type', event.target.value)}
               >
@@ -215,10 +264,14 @@ export function CentersPage() {
                 <option value="clinic">عيادة</option>
                 <option value="water_point">نقطة مياه</option>
               </select>
-            </label>
-            <label>
-              <span>الحالة</span>
+            </Field>
+            <Field
+              label="الحالة"
+              htmlFor="filter-status"
+              className="optional-filter"
+            >
               <select
+                id="filter-status"
                 value={filters.status}
                 onChange={(event) => updateFilter('status', event.target.value)}
               >
@@ -228,7 +281,7 @@ export function CentersPage() {
                 <option value="damaged">متضرر</option>
                 <option value="permanently_unavailable">غير متاح</option>
               </select>
-            </label>
+            </Field>
           </div>
 
           {centersQuery.isLoading ? (
@@ -236,44 +289,90 @@ export function CentersPage() {
               <LoadingState label="جارٍ تحميل خريطة المراكز..." />
             </div>
           ) : centersQuery.isError ? (
-            <ErrorState error={centersQuery.error} />
+            <div className="gap-top">
+              <ErrorState
+                error={centersQuery.error}
+                onRetry={() => centersQuery.refetch()}
+              />
+            </div>
           ) : (
             <>
-              {centersQuery.data.meta?.stale && <CachedDataNotice />}
               <div className="discovery-toolbar">
-                <div className="view-switch" aria-label="طريقة العرض">
+                <div
+                  className="segmented"
+                  role="group"
+                  aria-label="طريقة العرض"
+                >
                   <button
+                    type="button"
                     className={view === 'map' ? 'active' : ''}
                     onClick={() => setView('map')}
                     aria-pressed={view === 'map'}
                   >
+                    <MapIcon aria-hidden="true" />
                     الخريطة
                   </button>
                   <button
+                    type="button"
                     className={view === 'list' ? 'active' : ''}
                     onClick={() => setView('list')}
                     aria-pressed={view === 'list'}
                   >
+                    <List aria-hidden="true" />
                     القائمة
                   </button>
                 </div>
-                <strong>{filteredCenters.length} مكانًا</strong>
-                <button
-                  type="button"
-                  className="button secondary locate-action"
-                  onClick={locateNearestCenter}
-                  disabled={locationState.status === 'loading'}
-                >
-                  {locationState.status === 'loading'
-                    ? 'جارٍ تحديد الموقع...'
-                    : '⌖ أقرب مركز مساعدة'}
-                </button>
+                <strong className="result-count" aria-live="polite">
+                  {filteredCenters.length} مكانًا
+                </strong>
+                <div className="toolbar-end">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={SlidersHorizontal}
+                    className="filters-toggle"
+                    onClick={() => setFiltersOpen((current) => !current)}
+                    aria-expanded={filtersOpen}
+                    aria-controls="center-filters"
+                  >
+                    {activeFilterCount
+                      ? `الفلاتر (${activeFilterCount})`
+                      : 'الفلاتر'}
+                  </Button>
+                  {hasFilters && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={RotateCcw}
+                      onClick={resetFilters}
+                    >
+                      مسح الفلاتر
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    icon={LocateFixed}
+                    className="locate-action"
+                    onClick={locateNearestCenter}
+                    loading={locationState.status === 'loading'}
+                  >
+                    {locationState.status === 'loading'
+                      ? 'جارٍ تحديد الموقع...'
+                      : 'أقرب مركز مساعدة'}
+                  </Button>
+                </div>
               </div>
+              {centersQuery.data.meta?.stale && <CachedDataNotice />}
               {locationState.message && (
                 <p
                   className={`location-feedback ${locationState.status}`}
                   role="status"
                 >
+                  {locationState.status === 'success' ? (
+                    <CircleCheck aria-hidden="true" />
+                  ) : (
+                    <TriangleAlert aria-hidden="true" />
+                  )}
                   {locationState.message} موقعك يبقى على جهازك فقط.
                 </p>
               )}
@@ -282,26 +381,49 @@ export function CentersPage() {
                 <EmptyState
                   title="لا توجد نتائج"
                   description="جرّب تعديل كلمات البحث أو الفلاتر."
+                  icon={MapPinned}
+                  action={
+                    hasFilters && (
+                      <Button icon={RotateCcw} onClick={resetFilters}>
+                        مسح الفلاتر
+                      </Button>
+                    )
+                  }
                 />
               ) : view === 'map' ? (
                 <div className="map-discovery-layout">
-                  <Suspense
-                    fallback={
-                      <div className="map-loading-skeleton">
-                        <LoadingState label="جارٍ تجهيز الخريطة..." />
-                      </div>
-                    }
-                  >
-                    <CenterMap
-                      centers={filteredCenters}
-                      onSelect={setSelectedCenterId}
-                      userPosition={userPosition}
-                    />
-                  </Suspense>
+                  <div className="map-column">
+                    <div className="map-legend" aria-label="مفتاح الخريطة">
+                      <strong>مفتاح الخريطة</strong>
+                      {Object.entries(typeLabels).map(([type, label]) => (
+                        <span key={type}>
+                          <i className={`legend-symbol ${type}`} /> {label}
+                        </span>
+                      ))}
+                      <span>
+                        <i className="legend-symbol inactive" /> غير نشط
+                      </span>
+                      <small>العلامة الرمادية تعني أن المكان غير نشط.</small>
+                    </div>
+                    <Suspense
+                      fallback={
+                        <div className="map-loading-skeleton">
+                          <LoadingState label="جارٍ تجهيز الخريطة..." />
+                        </div>
+                      }
+                    >
+                      <CenterMap
+                        centers={filteredCenters}
+                        onSelect={setSelectedCenterId}
+                        userPosition={userPosition}
+                        selectedId={selectedCenterId}
+                      />
+                    </Suspense>
+                  </div>
                   <aside className="map-detail-panel" aria-live="polite">
-                    <label>
-                      <span>اختيار يدوي</span>
+                    <Field label="اختيار يدوي" htmlFor="manual-center">
                       <select
+                        id="manual-center"
                         value={selectedCenter ? selectedCenterId : ''}
                         onChange={(event) =>
                           setSelectedCenterId(event.target.value)
@@ -314,30 +436,27 @@ export function CentersPage() {
                           </option>
                         ))}
                       </select>
-                    </label>
+                    </Field>
                     {selectedCenter ? (
-                      <CenterCard center={selectedCenter} />
+                      <CenterCard center={selectedCenter} compact />
                     ) : (
                       <div className="map-panel-placeholder">
-                        <span>⌖</span>
+                        <MapPinned aria-hidden="true" />
                         <h2>اختر علامة على الخريطة</h2>
                         <p>ستظهر هنا بيانات المكان وحالته ورقم الهاتف.</p>
                       </div>
                     )}
                     {selectedDistance !== null && (
                       <p className="distance-badge">
+                        <Navigation aria-hidden="true" />
                         المسافة التقريبية: {formatDistance(selectedDistance)}
                       </p>
                     )}
-                    <div className="map-legend" aria-label="مفتاح الخريطة">
-                      <strong>مفتاح الخريطة</strong>
-                      {Object.entries(typeLabels).map(([type, label]) => (
-                        <span key={type}>
-                          <i className={`legend-symbol ${type}`} /> {label}
-                        </span>
-                      ))}
-                      <small>العلامة الرمادية تعني أن المكان غير نشط.</small>
-                    </div>
+                    <p className="panel-privacy">
+                      <Lock aria-hidden="true" />
+                      يُحسب أقرب مركز على جهازك. لا نرسل موقعك إلى الخادم ولا
+                      نحفظه.
+                    </p>
                   </aside>
                 </div>
               ) : (
@@ -347,25 +466,16 @@ export function CentersPage() {
                       <CenterCard key={center.id} center={center} />
                     ))}
                   </div>
-                  <div className="pagination">
-                    <button
-                      className="button secondary"
-                      disabled={page <= 1}
-                      onClick={() => setPage((current) => current - 1)}
-                    >
-                      السابق
-                    </button>
-                    <span>
-                      صفحة {page} من {totalPages}
-                    </span>
-                    <button
-                      className="button secondary"
-                      disabled={page >= totalPages}
-                      onClick={() => setPage((current) => current + 1)}
-                    >
-                      التالي
-                    </button>
-                  </div>
+                  {totalPages > 1 && (
+                    <Pagination
+                      className="standalone"
+                      page={page}
+                      totalPages={totalPages}
+                      onChange={changePage}
+                      total={filteredCenters.length}
+                      label="مكان"
+                    />
+                  )}
                 </>
               )}
             </>

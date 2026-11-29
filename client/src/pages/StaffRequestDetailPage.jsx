@@ -1,190 +1,651 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Ban,
+  Building2,
+  CalendarClock,
+  CircleCheck,
+  Eye,
+  EyeOff,
+  Gauge,
+  MapPin,
+  PackageCheck,
+  RotateCcw,
+  ShieldAlert,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { api } from '../api/client.js';
+import {
+  Alert,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+} from '../components/Feedback.jsx';
+import { StaffPageHeader } from '../components/PageHeader.jsx';
+import { PriorityBadge, RequestStatusBadge } from '../components/ui/Badge.jsx';
+import { Button, buttonClass } from '../components/ui/Button.jsx';
+import {
+  Card,
+  DescriptionList,
+  Tabs,
+  Timeline,
+} from '../components/ui/DataDisplay.jsx';
+import { ConfirmDialog, FormDialog } from '../components/ui/Dialog.jsx';
+import { Field } from '../components/ui/Field.jsx';
+import { useToast } from '../components/ui/Toast.jsx';
+import { formatDateTime, shortId } from '../lib/format.js';
+import {
+  actorTypeLabels,
+  labelFor,
+  needTypeLabels,
+  prioritySourceLabels,
+  requestStatusLabels,
+  requestStatusTones,
+} from '../lib/labels.js';
 
-const labels = {
-  new: 'جديد',
-  in_review: 'قيد المراجعة',
-  delivered: 'تم التسليم',
-  rejected: 'مرفوض',
-  cancelled: 'ملغي',
+const reasonDialogs = {
+  reject: {
+    title: 'رفض الطلب',
+    description: 'سيُغلق الطلب بحالة «مرفوض» ويرى المواطن أن طلبه لم يُقبل.',
+    submit: 'رفض الطلب',
+    tone: 'danger',
+    success: 'تم رفض الطلب',
+  },
+  cancel: {
+    title: 'إلغاء الطلب',
+    description:
+      'سيُغلق الطلب بحالة «ملغى». استخدم هذا الإجراء للطلبات المكررة أو غير الصالحة.',
+    submit: 'إلغاء الطلب',
+    tone: 'danger',
+    success: 'تم إلغاء الطلب',
+  },
+  reopen: {
+    title: 'إعادة فتح الطلب',
+    description: 'سيعود الطلب إلى قائمة المتابعة النشطة.',
+    submit: 'إعادة الفتح',
+    tone: 'default',
+    success: 'تمت إعادة فتح الطلب',
+  },
 };
+
+function ReasonField({
+  hint = 'يُحفظ السبب في سجل الطلب ويظهر للفريق.',
+  autoFocus = true,
+}) {
+  return (
+    <Field label="السبب" htmlFor="action-reason" required hint={hint}>
+      <textarea
+        id="action-reason"
+        name="reason"
+        required
+        maxLength={1000}
+        rows={4}
+        aria-describedby="action-reason-hint"
+        autoFocus={autoFocus}
+      />
+    </Field>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="detail-layout" role="status" aria-label="جاري التحميل…">
+      <div className="detail-main">
+        <div className="card" style={{ padding: 20, display: 'grid', gap: 12 }}>
+          <Skeleton width="30%" />
+          <Skeleton width="100%" height={90} />
+        </div>
+        <div className="card" style={{ padding: 20, display: 'grid', gap: 12 }}>
+          <Skeleton width="40%" />
+          <Skeleton width="100%" height={60} />
+        </div>
+      </div>
+      <div className="card" style={{ padding: 20, display: 'grid', gap: 12 }}>
+        <Skeleton width="50%" />
+        <Skeleton width="100%" height={38} />
+        <Skeleton width="100%" height={38} />
+      </div>
+    </div>
+  );
+}
 
 export function StaffRequestDetailPage() {
   const { id } = useParams();
   const cache = useQueryClient();
+  const toast = useToast();
+  const [dialog, setDialog] = useState(null);
+  const [revealed, setRevealed] = useState(true);
   const query = useQuery({
     queryKey: ['staff-request', id],
     queryFn: () => api.getStaffRequest(id).then((result) => result.data),
   });
+  const eligibleCenters = useQuery({
+    queryKey: ['eligible-centers', id],
+    queryFn: () =>
+      api.listEligibleRequestCenters(id).then((result) => result.data),
+    enabled: dialog === 'reassign',
+  });
   const mutation = useMutation({
-    mutationFn: (operation) => operation(),
-    onSuccess: async () => {
+    mutationFn: ({ operation }) => operation(),
+    onSuccess: async (_result, { successMessage }) => {
+      setDialog(null);
+      toast.success(successMessage ?? 'تم حفظ التغيير بنجاح.');
       await cache.invalidateQueries({ queryKey: ['staff-request', id] });
       await cache.invalidateQueries({ queryKey: ['staff-requests'] });
     },
   });
-  if (query.isLoading) return <main className="staff-page">جاري التحميل…</main>;
+
+  const breadcrumbs = [
+    { label: 'لوحة العمليات', to: '/staff' },
+    { label: 'طلبات المساعدة', to: '/staff/requests' },
+    { label: `#${shortId(id)}` },
+  ];
+
+  if (query.isLoading)
+    return (
+      <>
+        <StaffPageHeader breadcrumbs={breadcrumbs} title="تفاصيل الطلب" />
+        <DetailSkeleton />
+      </>
+    );
   if (query.isError)
     return (
-      <main className="staff-page">
-        <h1>تعذر عرض الطلب</h1>
-        <Link to="/staff/requests">العودة إلى القائمة</Link>
-      </main>
+      <>
+        <StaffPageHeader breadcrumbs={breadcrumbs} title="تعذر عرض الطلب" />
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
+        <Link
+          className={buttonClass()}
+          to="/staff/requests"
+          style={{ justifySelf: 'start' }}
+        >
+          العودة إلى القائمة
+        </Link>
+      </>
     );
+
   const item = query.data;
   const can = (value) => item.capabilities.includes(value);
-  const reason = (label) => window.prompt(`سبب ${label} (إلزامي):`)?.trim();
-  const status = (next, label) =>
-    window.confirm(`تأكيد ${label}؟`) &&
-    mutation.mutate(() => api.changeRequestStatus(id, next));
-  const terminal = (method, label) => {
-    const value = reason(label);
-    if (value) mutation.mutate(() => method(id, value));
+  const open = ['new', 'in_review'].includes(item.status);
+  const closed = ['delivered', 'rejected', 'cancelled'].includes(item.status);
+  const run = (operation, successMessage) =>
+    mutation.mutate({ operation, successMessage });
+  const openDialog = (name) => {
+    mutation.reset();
+    setDialog(name);
   };
-  const reassign = async () => {
-    try {
-      const result = await api.listEligibleRequestCenters(id);
-      const centerId = window
-        .prompt(
-          `معرف المركز الجديد:\n${result.data.map((center) => `${center.id} — ${center.name}`).join('\n')}`,
-        )
-        ?.trim();
-      if (!centerId) return;
-      const value = reason('إعادة الإسناد');
-      if (value)
-        mutation.mutate(() => api.reassignRequest(id, centerId, value));
-    } catch (error) {
-      mutation.mutate(() => Promise.reject(error));
-    }
+  const closeDialog = () => {
+    if (!mutation.isPending) setDialog(null);
   };
-  const overridePriority = () => {
-    const score = window.prompt('درجة الأولوية الجديدة (عدد صحيح):')?.trim();
-    if (!score || !/^-?\d+$/.test(score)) return;
-    const value = reason('تعديل الأولوية');
-    if (value)
-      mutation.mutate(() =>
-        api.overrideRequestPriority(id, Number(score), value),
-      );
-  };
-  return (
-    <main className="staff-page">
-      <Link to="/staff/requests">العودة إلى القائمة</Link>
-      <h1>تفاصيل الطلب</h1>
-      <dl className="staff-panel">
-        <dt>الحالة</dt>
-        <dd>{labels[item.status]}</dd>
-        <dt>نوع الاحتياج</dt>
-        <dd>{item.needType ?? 'غير محدد'}</dd>
-        <dt>الأولوية الفعلية</dt>
-        <dd>
-          {item.priority?.score ?? 'غير متاحة'} ({item.priority?.source})
-        </dd>
-        <dt>المركز</dt>
-        <dd>{item.center.name}</dd>
-        <dt>نص الطلب — معلومات حساسة</dt>
-        <dd>{item.requestText}</dd>
-      </dl>
-      <section className="staff-panel">
-        <h2>إجراءات الطلب</h2>
-        <div className="staff-actions">
-          {item.status === 'new' && can('accept') && (
-            <button
-              disabled={mutation.isPending}
-              onClick={() => status('in_review', 'قبول الطلب')}
-            >
-              قبول
-            </button>
-          )}
-          {item.status === 'in_review' && can('deliver') && (
-            <button
-              disabled={mutation.isPending}
-              onClick={() => status('delivered', 'تسليم الطلب')}
-            >
-              تم التسليم
-            </button>
-          )}
-          {['new', 'in_review'].includes(item.status) && can('reject') && (
-            <button
-              disabled={mutation.isPending}
-              onClick={() => terminal(api.rejectRequest, 'الرفض')}
-            >
-              رفض
-            </button>
-          )}
-          {['new', 'in_review'].includes(item.status) && can('cancel') && (
-            <button
-              disabled={mutation.isPending}
-              onClick={() => terminal(api.cancelRequest, 'الإلغاء')}
-            >
-              إلغاء
-            </button>
-          )}
-          {['delivered', 'rejected', 'cancelled'].includes(item.status) &&
-            can('reopen') && (
-              <button
-                disabled={mutation.isPending}
-                onClick={() => terminal(api.reopenRequest, 'إعادة الفتح')}
-              >
-                إعادة الفتح
-              </button>
-            )}
-          {['new', 'in_review'].includes(item.status) && can('reassign') && (
-            <button disabled={mutation.isPending} onClick={reassign}>
-              إعادة الإسناد
-            </button>
-          )}
-          {can('priority_override') && (
-            <button disabled={mutation.isPending} onClick={overridePriority}>
-              تعديل الأولوية
-            </button>
-          )}
-        </div>
-        {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-        {mutation.isSuccess && <p role="status">تم حفظ التغيير بنجاح.</p>}
-      </section>
-      <History
-        title="سجل الحالة"
-        entries={item.statusHistory}
-        render={(entry) =>
-          `${labels[entry.fromStatus] ?? 'إنشاء'} ← ${labels[entry.toStatus]} — ${entry.reason ?? 'دون سبب'}`
-        }
-      />
-      <History
-        title="سجل الإسناد"
-        entries={item.assignmentHistory}
-        render={(entry) =>
-          `${entry.previousCenter?.name ?? '—'} ← ${entry.newCenter.name} — ${entry.reason}`
-        }
-      />
-      <History
-        title="تعديلات الأولوية"
-        entries={item.priorityOverrides}
-        render={(entry) =>
-          `${entry.previousScore} ← ${entry.newScore} — ${entry.reason}`
-        }
-      />
-    </main>
-  );
-}
 
-function History({ title, entries, render }) {
+  const available = {
+    accept: item.status === 'new' && can('accept'),
+    deliver: item.status === 'in_review' && can('deliver'),
+    reject: open && can('reject'),
+    cancel: open && can('cancel'),
+    reopen: closed && can('reopen'),
+    reassign: open && can('reassign'),
+    priority: can('priority_override'),
+  };
+  const anyAction = Object.values(available).some(Boolean);
+  const errorMessage = mutation.isError ? mutation.error.message : undefined;
+
+  const statusItems = item.statusHistory.map((entry) => ({
+    id: entry.id,
+    tone:
+      requestStatusTones[entry.toStatus] === 'neutral'
+        ? 'neutral'
+        : requestStatusTones[entry.toStatus],
+    title: (
+      <span className="arrow-flow">
+        {entry.fromStatus ? (
+          <>
+            <span>{labelFor(requestStatusLabels, entry.fromStatus)}</span>
+            <ArrowLeft aria-label="إلى" />
+          </>
+        ) : (
+          <span>إنشاء الطلب</span>
+        )}
+        <RequestStatusBadge status={entry.toStatus} />
+      </span>
+    ),
+    body: entry.reason,
+    meta: (
+      <>
+        <span>
+          {entry.staff?.displayName ??
+            labelFor(actorTypeLabels, entry.actorType)}
+        </span>
+        <time dateTime={entry.createdAt}>
+          {formatDateTime(entry.createdAt)}
+        </time>
+      </>
+    ),
+  }));
+  const assignmentItems = item.assignmentHistory.map((entry) => ({
+    id: entry.id,
+    tone: 'info',
+    title: (
+      <span className="arrow-flow">
+        <span>{entry.previousCenter?.name ?? '—'}</span>
+        <ArrowLeft aria-label="إلى" />
+        <span>{entry.newCenter.name}</span>
+      </span>
+    ),
+    body: entry.reason,
+    meta: (
+      <>
+        {entry.staff?.displayName && <span>{entry.staff.displayName}</span>}
+        <time dateTime={entry.createdAt}>
+          {formatDateTime(entry.createdAt)}
+        </time>
+      </>
+    ),
+  }));
+  const priorityItems = item.priorityOverrides.map((entry) => ({
+    id: entry.id,
+    tone: 'warning',
+    title: (
+      <span className="arrow-flow">
+        <span className="tabular">{entry.previousScore ?? '—'}</span>
+        <ArrowLeft aria-label="إلى" />
+        <span className="tabular">{entry.newScore}</span>
+      </span>
+    ),
+    body: entry.reason,
+    meta: (
+      <>
+        {entry.staff?.displayName && <span>{entry.staff.displayName}</span>}
+        <time dateTime={entry.createdAt}>
+          {formatDateTime(entry.createdAt)}
+        </time>
+      </>
+    ),
+  }));
+
+  const reasonConfig = reasonDialogs[dialog];
+  const reasonMethods = {
+    reject: api.rejectRequest,
+    cancel: api.cancelRequest,
+    reopen: api.reopenRequest,
+  };
+
   return (
-    <section className="staff-panel">
-      <h2>{title}</h2>
-      {entries.length === 0 ? (
-        <p>لا توجد أحداث.</p>
-      ) : (
-        <ol>
-          {entries.map((entry) => (
-            <li key={entry.id}>
-              {render(entry)}{' '}
-              <small>{new Date(entry.createdAt).toLocaleString('ar-EG')}</small>
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
+    <>
+      <StaffPageHeader
+        breadcrumbs={breadcrumbs}
+        title={`طلب #${shortId(item.id)}`}
+        meta={
+          <>
+            <RequestStatusBadge status={item.status} />
+            <PriorityBadge score={item.priority?.score} />
+            <span className="meta-item">
+              <CalendarClock aria-hidden="true" />
+              {formatDateTime(item.createdAt)}
+            </span>
+          </>
+        }
+      />
+
+      <div className="detail-layout">
+        <div className="detail-main">
+          <Card
+            title="نص الطلب"
+            actions={
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={revealed ? EyeOff : Eye}
+                onClick={() => setRevealed((current) => !current)}
+                aria-pressed={!revealed}
+              >
+                {revealed ? 'إخفاء' : 'إظهار'}
+              </Button>
+            }
+          >
+            <div style={{ display: 'grid', gap: 10 }}>
+              <span className="sensitive-label">
+                <ShieldAlert aria-hidden="true" />
+                معلومات حساسة — لا تنسخها خارج المنصة
+              </span>
+              {revealed ? (
+                <p className="sensitive-text">{item.requestText}</p>
+              ) : (
+                <p className="sensitive-text text-subtle">النص مخفي.</p>
+              )}
+            </div>
+          </Card>
+
+          <Card
+            title="التقييم"
+            description="التصنيف والأولوية توصيات آلية يمكن للفريق تعديلها."
+          >
+            <DescriptionList
+              items={[
+                {
+                  term: 'نوع الاحتياج',
+                  icon: PackageCheck,
+                  value: labelFor(needTypeLabels, item.needType, 'غير مصنّف'),
+                },
+                {
+                  term: 'عدد الأفراد',
+                  icon: Users,
+                  value: item.peopleCount ?? 'غير محدد',
+                },
+                {
+                  term: 'الأولوية الفعلية',
+                  icon: Gauge,
+                  value: (
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        gap: 8,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <PriorityBadge score={item.priority?.score} />
+                      <span className="text-subtle" style={{ fontWeight: 500 }}>
+                        {labelFor(
+                          prioritySourceLabels,
+                          item.priority?.source,
+                          '',
+                        )}
+                      </span>
+                    </span>
+                  ),
+                },
+                {
+                  term: 'محافظة المصدر',
+                  icon: MapPin,
+                  value: item.sourceGovernorate ?? 'غير محددة',
+                },
+                item.priorityReason && {
+                  term: 'سبب الأولوية',
+                  value: item.priorityReason,
+                  full: true,
+                },
+              ]}
+            />
+          </Card>
+
+          <section className="card" aria-label="سجل الطلب">
+            <Tabs
+              label="سجل الطلب"
+              tabs={[
+                {
+                  id: 'status',
+                  label: 'سجل الحالة',
+                  count: statusItems.length,
+                  content: (
+                    <Timeline items={statusItems} empty="لا توجد أحداث." />
+                  ),
+                },
+                {
+                  id: 'assignment',
+                  label: 'سجل الإسناد',
+                  count: assignmentItems.length,
+                  content: (
+                    <Timeline items={assignmentItems} empty="لا توجد أحداث." />
+                  ),
+                },
+                {
+                  id: 'priority',
+                  label: 'تعديلات الأولوية',
+                  count: priorityItems.length,
+                  content: (
+                    <Timeline items={priorityItems} empty="لا توجد أحداث." />
+                  ),
+                },
+              ]}
+            />
+          </section>
+        </div>
+
+        <aside className="detail-side">
+          <Card title="إجراءات الطلب">
+            {anyAction ? (
+              <div className="action-list">
+                {available.accept && (
+                  <Button
+                    variant="primary"
+                    icon={CircleCheck}
+                    onClick={() => openDialog('accept')}
+                  >
+                    قبول ومراجعة
+                  </Button>
+                )}
+                {available.deliver && (
+                  <Button
+                    variant="primary"
+                    icon={PackageCheck}
+                    onClick={() => openDialog('deliver')}
+                  >
+                    تأكيد التسليم
+                  </Button>
+                )}
+                {available.reopen && (
+                  <Button icon={RotateCcw} onClick={() => openDialog('reopen')}>
+                    إعادة الفتح
+                  </Button>
+                )}
+                {available.reassign && (
+                  <Button
+                    icon={ArrowLeftRight}
+                    onClick={() => openDialog('reassign')}
+                  >
+                    إعادة الإسناد لمركز آخر
+                  </Button>
+                )}
+                {available.priority && (
+                  <Button icon={Gauge} onClick={() => openDialog('priority')}>
+                    تعديل الأولوية
+                  </Button>
+                )}
+                {(available.reject || available.cancel) && (
+                  <span className="action-list-divider" aria-hidden="true" />
+                )}
+                {available.reject && (
+                  <Button
+                    variant="danger-outline"
+                    icon={XCircle}
+                    onClick={() => openDialog('reject')}
+                  >
+                    رفض الطلب
+                  </Button>
+                )}
+                {available.cancel && (
+                  <Button
+                    variant="danger-outline"
+                    icon={Ban}
+                    onClick={() => openDialog('cancel')}
+                  >
+                    إلغاء الطلب
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <EmptyState
+                compact
+                headingLevel={3}
+                title="لا توجد إجراءات متاحة"
+                description="لا يملك دورك إجراءات على الطلب في حالته الحالية."
+              />
+            )}
+          </Card>
+          <Card title="المركز المسؤول">
+            <DescriptionList
+              columns={1}
+              items={[
+                { term: 'المركز', icon: Building2, value: item.center.name },
+                {
+                  term: 'الموقع',
+                  icon: MapPin,
+                  value: `${item.center.city}، ${item.center.governorate}`,
+                },
+                item.center.organization && {
+                  term: 'المنظمة',
+                  value: item.center.organization.name,
+                },
+                { term: 'آخر تحديث', value: formatDateTime(item.updatedAt) },
+                {
+                  term: 'المعرّف الكامل',
+                  value: <span className="id-chip">{item.id}</span>,
+                },
+              ]}
+            />
+          </Card>
+        </aside>
+      </div>
+
+      <ConfirmDialog
+        open={dialog === 'accept'}
+        onClose={closeDialog}
+        tone="default"
+        title="قبول الطلب للمراجعة؟"
+        description="ستتغير حالة الطلب إلى «قيد المراجعة» ويظهر ذلك للمواطن عند المتابعة."
+        confirmLabel="قبول الطلب"
+        loading={mutation.isPending}
+        onConfirm={() =>
+          run(() => api.changeRequestStatus(id, 'in_review'), 'تم قبول الطلب')
+        }
+      >
+        {errorMessage && (
+          <Alert tone="danger" role="alert">
+            {errorMessage}
+          </Alert>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={dialog === 'deliver'}
+        onClose={closeDialog}
+        tone="default"
+        title="تأكيد تسليم المساعدة؟"
+        description="سيُسجّل الطلب على أنه «تم التسليم». تأكد من وصول المساعدة فعليًا."
+        confirmLabel="تأكيد التسليم"
+        loading={mutation.isPending}
+        onConfirm={() =>
+          run(
+            () => api.changeRequestStatus(id, 'delivered'),
+            'تم تسجيل التسليم',
+          )
+        }
+      >
+        {errorMessage && (
+          <Alert tone="danger" role="alert">
+            {errorMessage}
+          </Alert>
+        )}
+      </ConfirmDialog>
+
+      <FormDialog
+        open={Boolean(reasonConfig)}
+        onClose={closeDialog}
+        title={reasonConfig?.title}
+        description={reasonConfig?.description}
+        submitLabel={reasonConfig?.submit}
+        tone={reasonConfig?.tone}
+        loading={mutation.isPending}
+        error={errorMessage}
+        onSubmit={(form) => {
+          const value = String(form.get('reason') ?? '').trim();
+          if (!value) return;
+          const method = reasonMethods[dialog];
+          run(() => method(id, value), reasonConfig.success);
+        }}
+      >
+        <ReasonField />
+      </FormDialog>
+
+      <FormDialog
+        open={dialog === 'reassign'}
+        onClose={closeDialog}
+        title="إعادة إسناد الطلب"
+        description={`المركز الحالي: ${item.center.name}. سينتقل الطلب إلى المركز الجديد وفريقه.`}
+        submitLabel="إعادة الإسناد"
+        loading={mutation.isPending}
+        error={
+          errorMessage ??
+          (eligibleCenters.isError ? eligibleCenters.error.message : undefined)
+        }
+        onSubmit={(form) => {
+          const centerId = String(form.get('centerId') ?? '').trim();
+          const value = String(form.get('reason') ?? '').trim();
+          if (!centerId || !value) return;
+          run(
+            () => api.reassignRequest(id, centerId, value),
+            'تمت إعادة إسناد الطلب',
+          );
+        }}
+      >
+        <Field label="المركز الجديد" htmlFor="reassign-center" required>
+          <select
+            id="reassign-center"
+            name="centerId"
+            required
+            disabled={eligibleCenters.isLoading}
+            autoFocus
+          >
+            <option value="">
+              {eligibleCenters.isLoading
+                ? 'جارٍ تحميل المراكز المؤهلة…'
+                : 'اختر مركزًا'}
+            </option>
+            {eligibleCenters.data?.map((center) => (
+              <option key={center.id} value={center.id}>
+                {center.name}
+                {center.city ? ` — ${center.city}` : ''}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <ReasonField />
+      </FormDialog>
+
+      <FormDialog
+        open={dialog === 'priority'}
+        onClose={closeDialog}
+        title="تعديل درجة الأولوية"
+        description={`الدرجة الحالية: ${item.priority?.score ?? 'غير متاحة'}. يُسجّل التعديل باسمك ويحل محل التوصية الآلية.`}
+        submitLabel="حفظ الأولوية"
+        loading={mutation.isPending}
+        error={errorMessage}
+        onSubmit={(form) => {
+          const score = String(form.get('score') ?? '').trim();
+          const value = String(form.get('reason') ?? '').trim();
+          if (!score || !/^-?\d+$/.test(score) || !value) return;
+          run(
+            () => api.overrideRequestPriority(id, Number(score), value),
+            'تم تعديل الأولوية',
+          );
+        }}
+      >
+        <Field
+          label="درجة الأولوية الجديدة"
+          htmlFor="priority-score"
+          required
+          hint="عدد صحيح. الدرجات 70 فأكثر تُعرض كأولوية عالية."
+        >
+          <input
+            id="priority-score"
+            name="score"
+            type="number"
+            inputMode="numeric"
+            step="1"
+            required
+            pattern="-?\d+"
+            dir="ltr"
+            defaultValue={item.priority?.score ?? ''}
+            aria-describedby="priority-score-hint"
+            autoFocus
+          />
+        </Field>
+        <ReasonField autoFocus={false} />
+      </FormDialog>
+    </>
   );
 }

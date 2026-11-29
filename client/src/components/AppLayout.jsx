@@ -1,28 +1,78 @@
-import { NavLink, Outlet } from 'react-router';
+import {
+  BookOpen,
+  CloudUpload,
+  HandHeart,
+  House,
+  MapPin,
+  RefreshCw,
+  SearchCheck,
+  ShieldCheck,
+  WifiOff,
+} from 'lucide-react';
+import { useEffect } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 
 import { useOffline } from '../offline/OfflineProvider.jsx';
+import { buttonClass } from './ui/Button.jsx';
 
-const navigation = [
-  ['/', 'الرئيسية'],
-  ['/request', 'طلب مساعدة'],
-  ['/track', 'متابعة طلب'],
-  ['/centers', 'مراكز المساعدة'],
-  ['/guide', 'دليل الطوارئ'],
+const primaryNavigation = [
+  { to: '/', label: 'الرئيسية', icon: House },
+  { to: '/centers', label: 'مراكز المساعدة', icon: MapPin },
+  { to: '/track', label: 'متابعة طلب', icon: SearchCheck },
+  { to: '/guide', label: 'دليل الطوارئ', icon: BookOpen },
 ];
 
-function NavigationLinks({ mobile = false }) {
-  return navigation.map(([to, label]) => (
-    <NavLink
-      key={to}
-      to={to}
-      end={to === '/'}
-      className={({ isActive }) =>
-        `${mobile ? 'mobile-nav-link' : 'nav-link'} ${isActive ? 'active' : ''}`
-      }
+const mobileNavigation = [
+  { to: '/', label: 'الرئيسية', icon: House },
+  { to: '/centers', label: 'المراكز', icon: MapPin },
+  { to: '/request', label: 'اطلب', icon: HandHeart, primary: true },
+  { to: '/track', label: 'متابعة', icon: SearchCheck },
+  { to: '/guide', label: 'الدليل', icon: BookOpen },
+];
+
+export function BrandMark({ subtitle = 'MALAZ' }) {
+  return (
+    <span className="brand">
+      <img className="brand-logo" src="/icons/malaz.svg" alt="" />
+      <span className="brand-text">
+        <strong>ملاذ</strong>
+        <small>{subtitle}</small>
+      </span>
+    </span>
+  );
+}
+
+function ConnectionStatus({ online, pendingCount, offlineReady }) {
+  if (online && pendingCount === 0) return null;
+  return (
+    <div
+      className={`connection-banner ${online ? 'is-online' : 'is-offline'}`}
+      role="status"
     >
-      {label}
-    </NavLink>
-  ));
+      <div className="container connection-banner-inner">
+        {online ? (
+          <CloudUpload aria-hidden="true" />
+        ) : (
+          <WifiOff aria-hidden="true" />
+        )}
+        <span>
+          {online
+            ? 'متصل — توجد طلبات محفوظة على هذا الجهاز لم تُرسل بعد.'
+            : 'غير متصل — المحتوى المعروض قد يكون محفوظًا'}
+        </span>
+        {pendingCount > 0 && (
+          <NavLink to="/offline-requests" className="connection-banner-link">
+            {pendingCount} {pendingCount === 1 ? 'طلب محفوظ' : 'طلبات محفوظة'}
+          </NavLink>
+        )}
+        {!online && offlineReady && (
+          <small className="connection-banner-note">
+            التطبيق جاهز للعمل دون اتصال
+          </small>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function AppLayout() {
@@ -33,77 +83,126 @@ export function AppLayout() {
     updateAvailable,
     activateUpdate,
   } = useOffline();
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+  }, [pathname]);
+
   return (
     <div className="site-shell">
-      <div
-        className={`connection-banner ${online ? 'online' : 'offline'}`}
-        role="status"
-      >
-        <span>
-          {online ? 'متصل' : 'غير متصل — المحتوى المعروض قد يكون محفوظًا'}
-        </span>
-        {pendingCount > 0 && (
-          <NavLink to="/offline-requests">
-            {pendingCount} {pendingCount === 1 ? 'طلب محفوظ' : 'طلبات محفوظة'}
-          </NavLink>
-        )}
-        {online && offlineReady && <small>التطبيق جاهز للعمل دون اتصال</small>}
-      </div>
+      <a className="skip-link" href="#main-content">
+        انتقل إلى المحتوى
+      </a>
+      <ConnectionStatus
+        online={online}
+        pendingCount={pendingCount}
+        offlineReady={offlineReady}
+      />
       {updateAvailable && (
         <div className="update-banner" role="status">
-          <span>يتوفر تحديث آمن لملاذ.</span>
-          <button type="button" onClick={activateUpdate}>
-            تحديث الآن
-          </button>
+          <div className="container update-banner-inner">
+            <RefreshCw aria-hidden="true" />
+            <span>يتوفر تحديث آمن لملاذ.</span>
+            <button
+              type="button"
+              className={buttonClass({ variant: 'secondary', size: 'sm' })}
+              onClick={activateUpdate}
+            >
+              تحديث الآن
+            </button>
+          </div>
         </div>
       )}
       <header className="site-header">
         <div className="container header-inner">
-          <NavLink to="/" className="brand" aria-label="ملاذ - الرئيسية">
-            <span className="brand-mark" aria-hidden="true">
-              م
-            </span>
-            <span>
-              <strong>ملاذ</strong>
-              <small>MALAZ</small>
-            </span>
+          <NavLink to="/" className="brand-link" aria-label="ملاذ - الرئيسية">
+            <BrandMark />
           </NavLink>
           <nav className="desktop-nav" aria-label="التنقل الرئيسي">
-            <NavigationLinks />
+            {primaryNavigation.map(({ to, label }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `nav-link ${isActive ? 'active' : ''}`
+                }
+              >
+                {label}
+              </NavLink>
+            ))}
           </nav>
-          <details className="mobile-menu">
-            <summary aria-label="فتح القائمة">القائمة</summary>
-            <nav aria-label="التنقل على الهاتف">
-              <NavigationLinks mobile />
-            </nav>
-          </details>
-          <NavLink
-            to="/offline-requests"
-            className="queue-chip"
-            aria-label={`الطلبات المحفوظة: ${pendingCount}`}
-          >
-            محفوظة {pendingCount}
-          </NavLink>
+          <div className="header-actions">
+            <NavLink
+              to="/offline-requests"
+              className={({ isActive }) =>
+                `queue-chip ${pendingCount > 0 ? 'has-items' : ''} ${isActive ? 'active' : ''}`
+              }
+              aria-label={`الطلبات المحفوظة: ${pendingCount}`}
+              title="الطلبات المحفوظة على هذا الجهاز"
+            >
+              <CloudUpload aria-hidden="true" />
+              <span className="queue-chip-label">محفوظة</span>
+              <span className="queue-chip-count tabular">{pendingCount}</span>
+            </NavLink>
+            <NavLink
+              to="/request"
+              className={buttonClass({
+                variant: 'primary',
+                className: 'header-cta',
+              })}
+            >
+              <HandHeart className="btn-glyph" aria-hidden="true" />
+              طلب مساعدة
+            </NavLink>
+          </div>
         </div>
       </header>
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Outlet />
       </main>
       <footer className="site-footer">
         <div className="container footer-grid">
-          <div>
-            <strong>ملاذ</strong>
+          <div className="footer-brand">
+            <BrandMark />
             <p>وصول أوضح للمساعدة وقت الأزمات.</p>
           </div>
-          <div>
-            <span>خصوصيتك أولًا</span>
-            <p>لا نطلب اسمًا أو رقم هاتف أو نرسل موقعك للخادم.</p>
+          <div className="footer-privacy">
+            <ShieldCheck aria-hidden="true" />
+            <div>
+              <strong>خصوصيتك أولًا</strong>
+              <p>لا نطلب اسمًا أو رقم هاتف أو نرسل موقعك للخادم.</p>
+            </div>
           </div>
-          <NavLink to="/guide" className="text-link">
-            افتح دليل الطوارئ
-          </NavLink>
+          <nav className="footer-links" aria-label="روابط مفيدة">
+            <Link to="/guide">افتح دليل الطوارئ</Link>
+            <Link to="/offline-requests">الطلبات المحفوظة على الجهاز</Link>
+            <Link to="/staff/login">دخول فريق العمل</Link>
+          </nav>
+        </div>
+        <div className="container footer-meta">
+          <span>© ملاذ — منصة مساعدة إنسانية</span>
+          {online && offlineReady && <span>التطبيق جاهز للعمل دون اتصال</span>}
         </div>
       </footer>
+      <nav className="mobile-tabbar" aria-label="التنقل على الهاتف">
+        {mobileNavigation.map(({ to, label, icon: Icon, primary }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/'}
+            className={({ isActive }) =>
+              `tabbar-link ${primary ? 'is-primary' : ''} ${isActive ? 'active' : ''}`
+            }
+          >
+            <span className="tabbar-icon">
+              <Icon aria-hidden="true" />
+            </span>
+            <span>{label}</span>
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }

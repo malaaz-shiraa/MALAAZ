@@ -1,9 +1,32 @@
 import { useQuery } from '@tanstack/react-query';
+import {
+  Building2,
+  ChevronRight,
+  Clock,
+  HandHeart,
+  Info,
+  MapPin,
+  Phone,
+} from 'lucide-react';
 import { Link, useParams } from 'react-router';
 
 import { api } from '../api/client.js';
-import { statusLabels, typeLabels } from '../components/CenterCard.jsx';
-import { ErrorState, LoadingState } from '../components/Feedback.jsx';
+import { CenterTypeIcon } from '../components/CenterCard.jsx';
+import { Alert, ErrorState, Skeleton } from '../components/Feedback.jsx';
+import { CenterStatusBadge } from '../components/ui/Badge.jsx';
+import { buttonClass } from '../components/ui/Button.jsx';
+import { DescriptionList } from '../components/ui/DataDisplay.jsx';
+import { formatDateTime } from '../lib/format.js';
+import { centerTypeLabels } from '../lib/labels.js';
+
+function BackLink() {
+  return (
+    <Link to="/centers" className="back-link">
+      <ChevronRight aria-hidden="true" />
+      العودة إلى المراكز
+    </Link>
+  );
+}
 
 export function CenterDetailPage() {
   const { id } = useParams();
@@ -14,8 +37,28 @@ export function CenterDetailPage() {
   if (center.isLoading)
     return (
       <section className="section">
-        <div className="container">
-          <LoadingState />
+        <div
+          className="container narrow"
+          role="status"
+          aria-label="جارٍ التحميل"
+        >
+          <BackLink />
+          <div className="detail-card">
+            <div className="detail-hero">
+              <Skeleton width={56} height={56} radius={12} />
+              <div
+                className="detail-hero-copy"
+                style={{ display: 'grid', gap: 10 }}
+              >
+                <Skeleton width="30%" />
+                <Skeleton width="70%" height={26} />
+                <Skeleton width={90} height={22} radius={999} />
+              </div>
+            </div>
+            <div className="detail-card-body">
+              <Skeleton width="100%" height={80} />
+            </div>
+          </div>
         </div>
       </section>
     );
@@ -23,47 +66,88 @@ export function CenterDetailPage() {
     return (
       <section className="section">
         <div className="container narrow">
-          <ErrorState error={center.error} />
-          <Link to="/centers" className="text-link">
-            العودة إلى المراكز
-          </Link>
+          <BackLink />
+          <ErrorState error={center.error} onRetry={() => center.refetch()} />
         </div>
       </section>
     );
   const data = center.data.data;
+  const canRequest =
+    data.type === 'aid_center' && data.operationalStatus === 'active';
   return (
     <section className="section">
       <div className="container narrow">
-        <Link to="/centers" className="back-link">
-          → العودة إلى المراكز
-        </Link>
+        <BackLink />
         <article className="detail-card">
-          <span className="eyebrow">{typeLabels[data.type]}</span>
-          <h1>{data.name}</h1>
-          <span className={`status-badge ${data.operationalStatus}`}>
-            {statusLabels[data.operationalStatus]}
-          </span>
-          <dl className="details-list">
-            <div>
-              <dt>الموقع</dt>
-              <dd>
-                {data.location.city}، {data.location.governorate}
-              </dd>
+          <header className="detail-hero">
+            <CenterTypeIcon type={data.type} size="lg" />
+            <div className="detail-hero-copy">
+              <span className="eyebrow">{centerTypeLabels[data.type]}</span>
+              <h1>{data.name}</h1>
+              <CenterStatusBadge status={data.operationalStatus} />
             </div>
-            <div>
-              <dt>الإدارة</dt>
-              <dd>{data.managedBy ?? 'غير محدد'}</dd>
-            </div>
-            <div>
-              <dt>الهاتف</dt>
-              <dd dir="ltr">{data.phone ?? 'غير متاح'}</dd>
-            </div>
-            <div>
-              <dt>آخر تحديث للحالة</dt>
-              <dd>{new Date(data.statusUpdatedAt).toLocaleString('ar-EG')}</dd>
-            </div>
-          </dl>
-          {data.statusNote && <div className="alert">{data.statusNote}</div>}
+          </header>
+          <div className="detail-card-body">
+            <DescriptionList
+              items={[
+                {
+                  term: 'الموقع',
+                  icon: MapPin,
+                  value: `${data.location.city}، ${data.location.governorate}`,
+                },
+                {
+                  term: 'الإدارة',
+                  icon: Building2,
+                  value: data.managedBy ?? 'غير محدد',
+                },
+                {
+                  term: 'الهاتف',
+                  icon: Phone,
+                  value: data.phone ? (
+                    <a
+                      className="text-link"
+                      href={`tel:${data.phone}`}
+                      dir="ltr"
+                    >
+                      {data.phone}
+                    </a>
+                  ) : (
+                    'غير متاح'
+                  ),
+                },
+                {
+                  term: 'آخر تحديث للحالة',
+                  icon: Clock,
+                  value: formatDateTime(data.statusUpdatedAt),
+                },
+              ]}
+            />
+            {data.statusNote && (
+              <Alert tone="info" icon={Info} title="ملاحظة حول الحالة">
+                {data.statusNote}
+              </Alert>
+            )}
+          </div>
+          <footer className="detail-actions">
+            {canRequest && (
+              <Link
+                className={buttonClass({ variant: 'primary' })}
+                to={`/request?center=${encodeURIComponent(data.id)}`}
+              >
+                <HandHeart className="btn-glyph" aria-hidden="true" />
+                اطلب مساعدة من هذا المركز
+              </Link>
+            )}
+            {data.phone && (
+              <a className={buttonClass()} href={`tel:${data.phone}`}>
+                <Phone className="btn-glyph" aria-hidden="true" />
+                اتصال
+              </a>
+            )}
+            <Link className={buttonClass({ variant: 'ghost' })} to="/centers">
+              عرض على الخريطة
+            </Link>
+          </footer>
         </article>
       </div>
     </section>

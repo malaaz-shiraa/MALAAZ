@@ -24,44 +24,47 @@ import { OrganizationDetailPage } from './pages/OrganizationDetailPage.jsx';
 import { StaffUsersPage } from './pages/StaffUsersPage.jsx';
 import { StaffUserDetailPage } from './pages/StaffUserDetailPage.jsx';
 import { CenterOwnershipPage } from './pages/CenterOwnershipPage.jsx';
+import { ToastProvider } from './components/ui/Toast.jsx';
 
 function App() {
   return (
     <OfflineProvider>
       <AuthProvider>
-        <Routes>
-          <Route path="staff/login" element={<StaffLoginPage />} />
-          <Route path="staff" element={<StaffLayout />}>
-            <Route index element={<StaffDashboardPage />} />
-            <Route path="requests" element={<StaffRequestsPage />} />
-            <Route path="requests/:id" element={<StaffRequestDetailPage />} />
-            <Route path="access-denied" element={<AccessDeniedPage />} />
-            <Route element={<PlatformAdminRoute />}>
-              <Route path="organizations" element={<OrganizationsPage />} />
-              <Route
-                path="organizations/:id"
-                element={<OrganizationDetailPage />}
-              />
-              <Route path="users" element={<StaffUsersPage />} />
-              <Route path="users/:id" element={<StaffUserDetailPage />} />
-              <Route
-                path="centers/:id/ownership"
-                element={<CenterOwnershipPage />}
-              />
+        <ToastProvider>
+          <Routes>
+            <Route path="staff/login" element={<StaffLoginPage />} />
+            <Route path="staff" element={<StaffLayout />}>
+              <Route index element={<StaffDashboardPage />} />
+              <Route path="requests" element={<StaffRequestsPage />} />
+              <Route path="requests/:id" element={<StaffRequestDetailPage />} />
+              <Route path="access-denied" element={<AccessDeniedPage />} />
+              <Route element={<PlatformAdminRoute />}>
+                <Route path="organizations" element={<OrganizationsPage />} />
+                <Route
+                  path="organizations/:id"
+                  element={<OrganizationDetailPage />}
+                />
+                <Route path="users" element={<StaffUsersPage />} />
+                <Route path="users/:id" element={<StaffUserDetailPage />} />
+                <Route
+                  path="centers/:id/ownership"
+                  element={<CenterOwnershipPage />}
+                />
+              </Route>
             </Route>
-          </Route>
-          <Route element={<AppLayout />}>
-            <Route index element={<HomePage />} />
-            <Route path="request" element={<RequestPage />} />
-            <Route path="offline-requests" element={<OfflineQueuePage />} />
-            <Route path="track" element={<TrackingPage />} />
-            <Route path="centers" element={<CentersPage />} />
-            <Route path="centers/:id" element={<CenterDetailPage />} />
-            <Route path="guide" element={<GuidePage />} />
-            <Route path="guide/:id" element={<GuideArticlePage />} />
-            <Route path="*" element={<NotFoundPage />} />
-          </Route>
-        </Routes>
+            <Route element={<AppLayout />}>
+              <Route index element={<HomePage />} />
+              <Route path="request" element={<RequestPage />} />
+              <Route path="offline-requests" element={<OfflineQueuePage />} />
+              <Route path="track" element={<TrackingPage />} />
+              <Route path="centers" element={<CentersPage />} />
+              <Route path="centers/:id" element={<CenterDetailPage />} />
+              <Route path="guide" element={<GuidePage />} />
+              <Route path="guide/:id" element={<GuideArticlePage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Route>
+          </Routes>
+        </ToastProvider>
       </AuthProvider>
     </OfflineProvider>
   );

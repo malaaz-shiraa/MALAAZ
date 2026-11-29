@@ -1,10 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
+import { ArrowLeft, Building2, MapPin } from 'lucide-react';
+import { useState } from 'react';
+import { useParams } from 'react-router';
+
 import { api } from '../api/client.js';
+import { Alert, ErrorState, SkeletonRows } from '../components/Feedback.jsx';
+import { StaffPageHeader } from '../components/PageHeader.jsx';
+import { Badge } from '../components/ui/Badge.jsx';
+import { Button } from '../components/ui/Button.jsx';
+import { Card, Timeline } from '../components/ui/DataDisplay.jsx';
+import { ConfirmDialog } from '../components/ui/Dialog.jsx';
+import { Field } from '../components/ui/Field.jsx';
+import { useToast } from '../components/ui/Toast.jsx';
+import { formatDateTime } from '../lib/format.js';
 
 export function CenterOwnershipPage() {
   const { id } = useParams();
   const client = useQueryClient();
+  const toast = useToast();
+  const [pending, setPending] = useState(null);
+  const [formKey, setFormKey] = useState(0);
   const center = useQuery({
     queryKey: ['center-ownership', id],
     queryFn: () => api.getCenterOwnership(id).then((result) => result.data),
@@ -19,74 +34,205 @@ export function CenterOwnershipPage() {
   const change = useMutation({
     mutationFn: (body) => api.changeCenterOwnership(id, body),
     onSuccess: () => {
+      setPending(null);
+      setFormKey((key) => key + 1);
+      toast.success('تم تغيير ملكية المركز');
       client.invalidateQueries({ queryKey: ['center-ownership', id] });
       client.invalidateQueries({ queryKey: ['organization-centers'] });
     },
   });
+
+  const breadcrumbs = [
+    { label: 'إدارة المنصة' },
+    { label: 'المنظمات', to: '/staff/organizations' },
+  ];
+
   if (center.isLoading)
-    return <main className="staff-page">جاري التحميل…</main>;
+    return (
+      <>
+        <StaffPageHeader breadcrumbs={breadcrumbs} title="ملكية المركز" />
+        <div className="card">
+          <SkeletonRows rows={4} label="جاري التحميل…" />
+        </div>
+      </>
+    );
   if (center.isError)
-    return <main className="staff-page">المركز غير موجود.</main>;
+    return (
+      <>
+        <StaffPageHeader breadcrumbs={breadcrumbs} title="المركز غير موجود." />
+        <ErrorState error={center.error} onRetry={() => center.refetch()} />
+      </>
+    );
+
   const item = center.data;
+  const currentOwnerId = item.organization?.id ?? '';
+  const organizationName = (organizationId) =>
+    organizations.data?.find(
+      (organization) => organization.id === organizationId,
+    )?.name ?? 'بدون منظمة';
+
   const submit = (event) => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    change.mutate({
+    change.reset();
+    setPending({
       organizationId: data.get('organizationId') || null,
       reason: data.get('reason'),
     });
   };
+
   return (
-    <main className="staff-page">
-      <Link to="/staff/organizations">العودة إلى المنظمات</Link>
-      <h1>ملكية المركز</h1>
-      <section className="staff-panel">
-        <h2>{item.name}</h2>
-        <p>
-          {item.governorate} — {item.city}
-        </p>
-        <p>المالك الحالي: {item.organization?.name ?? 'غير مسند'}</p>
-        <form className="admin-create" onSubmit={submit}>
-          <label>
-            المنظمة
-            <select
-              name="organizationId"
-              defaultValue={item.organization?.id ?? ''}
+    <>
+      <StaffPageHeader
+        breadcrumbs={[...breadcrumbs, { label: 'ملكية المركز' }]}
+        title={item.name}
+        description="حدد المنظمة المسؤولة عن هذا المركز. ترى المنظمة المالكة طلبات المركز وتديرها."
+        meta={
+          <>
+            <span className="meta-item">
+              <MapPin aria-hidden="true" />
+              {item.governorate} — {item.city}
+            </span>
+            <Badge tone={item.organization ? 'brand' : 'neutral'} dot>
+              {item.organization
+                ? `المالك: ${item.organization.name}`
+                : 'غير مسند'}
+            </Badge>
+          </>
+        }
+      />
+
+      <div className="two-col">
+        <Card
+          title="تغيير الملكية"
+          description="يُسجّل كل تغيير مع سببه في سجل الملكية."
+        >
+          <form key={formKey} className="form-stack" onSubmit={submit}>
+            <Field label="المنظمة" htmlFor="ownership-organization">
+              <select
+                id="ownership-organization"
+                name="organizationId"
+                defaultValue={currentOwnerId}
+              >
+                <option value="">بدون منظمة</option>
+                {organizations.data?.map((organization) => (
+                  <option key={organization.id} value={organization.id}>
+                    {organization.name}
+                    {organization.isActive ? '' : ' (غير نشطة)'}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="سبب التغيير"
+              htmlFor="ownership-reason"
+              required
+              hint="مثال: اتفاقية تشغيل جديدة مع المنظمة."
             >
-              <option value="">بدون منظمة</option>
-              {organizations.data?.map((organization) => (
-                <option key={organization.id} value={organization.id}>
-                  {organization.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            سبب التغيير
-            <input name="reason" required maxLength="1000" />
-          </label>
-          <button disabled={change.isPending}>حفظ الملكية</button>
-        </form>
-        {change.isError && (
-          <p role="alert">تعذر تغيير الملكية. أعد تحميل الصفحة وحاول مجددًا.</p>
+              <textarea
+                id="ownership-reason"
+                name="reason"
+                required
+                maxLength="1000"
+                rows={3}
+                aria-describedby="ownership-reason-hint"
+              />
+            </Field>
+            {change.isError && !pending && (
+              <Alert tone="danger" role="alert">
+                تعذر تغيير الملكية. أعد تحميل الصفحة وحاول مجددًا.
+              </Alert>
+            )}
+            <div>
+              <Button type="submit" variant="primary">
+                مراجعة التغيير
+              </Button>
+            </div>
+          </form>
+        </Card>
+
+        <Card title="سجل الملكية">
+          <Timeline
+            empty="لا توجد تغييرات ملكية مسجلة."
+            items={item.history.map((entry) => ({
+              id: entry.id,
+              tone: 'info',
+              title: (
+                <span className="arrow-flow">
+                  <span>{entry.previousOrganization?.name ?? 'غير مسند'}</span>
+                  <ArrowLeft aria-label="إلى" />
+                  <span>{entry.newOrganization?.name ?? 'غير مسند'}</span>
+                </span>
+              ),
+              body: entry.reason,
+              meta: (
+                <time dateTime={entry.createdAt}>
+                  {formatDateTime(entry.createdAt)}
+                </time>
+              ),
+            }))}
+          />
+        </Card>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(pending)}
+        onClose={() => !change.isPending && setPending(null)}
+        tone={pending && !pending.organizationId ? 'danger' : 'default'}
+        title="تأكيد تغيير الملكية"
+        description={item.name}
+        confirmLabel="حفظ الملكية"
+        loading={change.isPending}
+        onConfirm={() => change.mutate(pending)}
+      >
+        {pending && (
+          <div className="form-stack">
+            <div className="ownership-flow">
+              <div className="ownership-node">
+                <span>المالك الحالي</span>
+                <strong>{item.organization?.name ?? 'غير مسند'}</strong>
+              </div>
+              <ArrowLeft aria-label="إلى" />
+              <div className="ownership-node">
+                <span>المالك الجديد</span>
+                <strong>
+                  <Building2
+                    aria-hidden="true"
+                    style={{
+                      display: 'inline',
+                      inlineSize: 14,
+                      marginInlineEnd: 4,
+                    }}
+                  />
+                  {organizationName(pending.organizationId)}
+                </strong>
+              </div>
+            </div>
+            <ul className="consequence-list">
+              {pending.organizationId ? (
+                <li>ستنتقل رؤية طلبات المركز وإدارتها إلى المنظمة الجديدة.</li>
+              ) : (
+                <li>
+                  لن تتمكن أي منظمة من رؤية طلبات المركز حتى يُسند مجددًا (يبقى
+                  متاحًا لمديري المنصة).
+                </li>
+              )}
+              {item.organization && (
+                <li>
+                  يفقد أعضاء «{item.organization.name}» الوصول إلى طلبات هذا
+                  المركز.
+                </li>
+              )}
+              <li>السبب: {pending.reason}</li>
+            </ul>
+            {change.isError && (
+              <Alert tone="danger" role="alert">
+                تعذر تغيير الملكية. أعد تحميل الصفحة وحاول مجددًا.
+              </Alert>
+            )}
+          </div>
         )}
-      </section>
-      <section className="staff-panel">
-        <h2>سجل الملكية</h2>
-        {item.history.length ? (
-          <ul>
-            {item.history.map((entry) => (
-              <li key={entry.id}>
-                {entry.previousOrganization?.name ?? 'غير مسند'} ←{' '}
-                {entry.newOrganization?.name ?? 'غير مسند'} — {entry.reason} —{' '}
-                {new Date(entry.createdAt).toLocaleString('ar-EG')}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>لا توجد تغييرات ملكية مسجلة.</p>
-        )}
-      </section>
-    </main>
+      </ConfirmDialog>
+    </>
   );
 }
