@@ -1,41 +1,97 @@
+const DAILY_WINDOW_DAYS = 14;
+
+function dailyCounts(prisma, scope) {
+  // Calendar days in Cairo, matching the crisis region in the dataset.
+  return scope.platformAdmin
+    ? prisma.$queryRaw`
+        SELECT to_char(date_trunc('day', r.created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM-DD') AS day,
+               count(*)::int AS count
+        FROM assistance_requests r
+        WHERE r.created_at >= now() - make_interval(days => ${DAILY_WINDOW_DAYS})
+        GROUP BY 1 ORDER BY 1`
+    : prisma.$queryRaw`
+        SELECT to_char(date_trunc('day', r.created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM-DD') AS day,
+               count(*)::int AS count
+        FROM assistance_requests r
+        JOIN centers c ON c.id = r.center_id
+        WHERE r.created_at >= now() - make_interval(days => ${DAILY_WINDOW_DAYS})
+          AND c.organization_id = ANY(${scope.organizationIds}::uuid[])
+        GROUP BY 1 ORDER BY 1`;
+}
+
+// Region is taken from the assigned center: citizen submissions carry no
+// location by design, so the request's own governorate is often empty.
+function governorateCounts(prisma, scope) {
+  return scope.platformAdmin
+    ? prisma.$queryRaw`
+        SELECT c.governorate, count(*)::int AS count
+        FROM assistance_requests r
+        JOIN centers c ON c.id = r.center_id
+        GROUP BY 1 ORDER BY 2 DESC`
+    : prisma.$queryRaw`
+        SELECT c.governorate, count(*)::int AS count
+        FROM assistance_requests r
+        JOIN centers c ON c.id = r.center_id
+        WHERE c.organization_id = ANY(${scope.organizationIds}::uuid[])
+        GROUP BY 1 ORDER BY 2 DESC`;
+}
+
 export function createDashboardService(prisma) {
   return {
     async summary(scope) {
       const where = scope.platformAdmin
         ? {}
         : { center: { organizationId: { in: scope.organizationIds } } };
-      const [total, statuses, needs, priorities, recent] =
-        await prisma.$transaction([
-          prisma.assistanceRequest.count({ where }),
-          prisma.assistanceRequest.groupBy({
-            by: ['status'],
-            where,
-            _count: { _all: true },
-          }),
-          prisma.assistanceRequest.groupBy({
-            by: ['aiNeedType'],
-            where,
-            _count: { _all: true },
-          }),
-          prisma.assistanceRequest.groupBy({
-            by: ['aiPriorityScore'],
-            where,
-            _count: { _all: true },
-            orderBy: { aiPriorityScore: 'desc' },
-          }),
-          prisma.requestStatusHistory.findMany({
-            where: { request: where },
-            select: {
-              id: true,
-              toStatus: true,
-              actorType: true,
-              createdAt: true,
-              request: { select: { id: true } },
-            },
-            orderBy: { createdAt: 'desc' },
-            take: 10,
-          }),
-        ]);
+      const openAtUnavailableWhere = {
+        AND: [
+          where,
+          { status: { in: ['new', 'in_review'] } },
+          { center: { operationalStatus: { not: 'active' } } },
+        ],
+      };
+      const [
+        total,
+        statuses,
+        needs,
+        priorities,
+        recent,
+        governorates,
+        openAtUnavailableCenters,
+        daily,
+      ] = await prisma.$transaction([
+        prisma.assistanceRequest.count({ where }),
+        prisma.assistanceRequest.groupBy({
+          by: ['status'],
+          where,
+          _count: { _all: true },
+        }),
+        prisma.assistanceRequest.groupBy({
+          by: ['aiNeedType'],
+          where,
+          _count: { _all: true },
+        }),
+        prisma.assistanceRequest.groupBy({
+          by: ['aiPriorityScore'],
+          where,
+          _count: { _all: true },
+          orderBy: { aiPriorityScore: 'desc' },
+        }),
+        prisma.requestStatusHistory.findMany({
+          where: { request: where },
+          select: {
+            id: true,
+            toStatus: true,
+            actorType: true,
+            createdAt: true,
+            request: { select: { id: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        governorateCounts(prisma, scope),
+        prisma.assistanceRequest.count({ where: openAtUnavailableWhere }),
+        dailyCounts(prisma, scope),
+      ]);
       return {
         total,
         byStatus: Object.fromEntries(
@@ -49,6 +105,13 @@ export function createDashboardService(prisma) {
           score: row.aiPriorityScore,
           count: row._count._all,
         })),
+        byGovernorate: governorates.map((row) => ({
+          governorate: row.governorate,
+          count: Number(row.count),
+        })),
+        byDay: daily.map((row) => ({ day: row.day, count: Number(row.count) })),
+        dailyWindowDays: DAILY_WINDOW_DAYS,
+        openAtUnavailableCenters,
         recentActivity: recent.map((row) => ({
           id: row.id,
           requestId: row.request.id,

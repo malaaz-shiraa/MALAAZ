@@ -1,5 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ClipboardList, RotateCcw, SearchX } from 'lucide-react';
+import {
+  ChevronLeft,
+  ClipboardList,
+  RotateCcw,
+  SearchX,
+  TriangleAlert,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
@@ -21,6 +27,7 @@ import {
   shortId,
 } from '../lib/format.js';
 import {
+  centerStatusLabels,
   labelFor,
   needTypeLabels,
   requestStatusLabels,
@@ -33,8 +40,10 @@ const initialFilters = {
   pageSize: 20,
   status: '',
   needType: '',
+  centerId: '',
   prioritySort: 'desc',
 };
+const OPEN_STATUSES = ['new', 'in_review'];
 
 export function StaffRequestsPage() {
   const navigate = useNavigate();
@@ -46,11 +55,21 @@ export function StaffRequestsPage() {
     queryFn: () => api.listStaffRequests(filters),
     placeholderData: keepPreviousData,
   });
+  // Requests are only ever assigned to aid centers; this is public data and
+  // the server still scopes results to the staff member's organizations.
+  const aidCenters = useQuery({
+    queryKey: ['aid-centers-filter'],
+    queryFn: () =>
+      api
+        .listCenters({ type: 'aid_center', pageSize: 100 })
+        .then((result) => result.data),
+    staleTime: 5 * 60 * 1000,
+  });
 
   const update = (patch) =>
     setFilters((current) => ({ ...current, page: 1, ...patch }));
   const filtered = Boolean(
-    filters.status || filters.needType || filters.search,
+    filters.status || filters.needType || filters.centerId || filters.search,
   );
 
   // The API accepts a full request UUID only; partial input is not sent.
@@ -164,6 +183,20 @@ export function StaffRequestsPage() {
               ))}
             </select>
           </Field>
+          <Field label="المركز" htmlFor="filter-center">
+            <select
+              id="filter-center"
+              value={filters.centerId}
+              onChange={(event) => update({ centerId: event.target.value })}
+            >
+              <option value="">كل المراكز</option>
+              {(aidCenters.data ?? []).map((center) => (
+                <option key={center.id} value={center.id}>
+                  {center.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="ترتيب الأولوية" htmlFor="filter-sort">
             <select
               id="filter-sort"
@@ -184,7 +217,7 @@ export function StaffRequestsPage() {
         {query.isLoading ? (
           <SkeletonRows rows={8} label="جاري التحميل…" />
         ) : query.isError ? (
-          <div style={{ padding: 20 }}>
+          <div className="card-pad">
             <ErrorState
               title="تعذر تحميل الطلبات."
               error={query.error}
@@ -192,7 +225,7 @@ export function StaffRequestsPage() {
             />
           </div>
         ) : query.data.data.length === 0 ? (
-          <div style={{ padding: 20 }}>
+          <div className="card-pad">
             <EmptyState
               compact
               icon={filtered ? SearchX : ClipboardList}
@@ -263,12 +296,32 @@ export function StaffRequestsPage() {
                         ) : null}
                       </td>
                       <td data-label="الأولوية">
-                        <PriorityBadge score={item.priority?.score} />
+                        <div className="cell-primary">
+                          <PriorityBadge score={item.priority?.score} />
+                          <small className="priority-reason">
+                            {item.priority?.source === 'staff_override'
+                              ? 'عدّلها فريق المنظمة'
+                              : item.priorityReason}
+                          </small>
+                        </div>
                       </td>
                       <td data-label="المركز">
                         <div className="cell-primary">
                           <span>{item.center.name}</span>
-                          <small>{item.center.city}</small>
+                          {item.center.operationalStatus !== 'active' &&
+                          OPEN_STATUSES.includes(item.status) ? (
+                            <small className="center-warning">
+                              <TriangleAlert aria-hidden="true" />
+                              المركز{' '}
+                              {labelFor(
+                                centerStatusLabels,
+                                item.center.operationalStatus,
+                              )}{' '}
+                              — يحتاج قرارًا
+                            </small>
+                          ) : (
+                            <small>{item.center.city}</small>
+                          )}
                         </div>
                       </td>
                       <td data-label="التاريخ">

@@ -25,10 +25,12 @@ Reasons are mandatory for rejection and cancellation. AI assessments remain immu
 | Reassign `new` or `in_review`        | Global         | Same organization | Disabled          | Disabled          | Active aid centers only      |
 | Priority override                    | Global         | Own organization  | Disabled          | Disabled          | Append-only                  |
 | Manage center ownership              | Enabled        | Disabled          | Disabled          | Disabled          | Platform administration only |
+| Change center operational status     | Enabled        | Pending decision  | Pending decision  | Disabled          | Note required when closing   |
 
 All mutations require an authenticated active staff session and CSRF proof. The backend derives the tenant from the request's current center and checks the actor's role for that exact organization. Status, assignment, and priority changes append their matching history in the same serializable transaction. The UI capability list is advisory only; server authorization remains authoritative.
 
 ## Decisions still required
 
 1. Whether an initial unassigned-request intake workflow is needed in a future version (current citizen submissions always select an eligible center).
-2. Whether status and assignment history should receive database-level immutability triggers in addition to the append-only application API.
+2. Whether NGO administrators or operators may change the operational status of centers their organization owns (currently platform administrators only).
+3. Whether status and assignment history should receive database-level immutability triggers in addition to the append-only application API.

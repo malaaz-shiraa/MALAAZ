@@ -18,6 +18,7 @@ import { StaffDashboardPage } from './pages/StaffDashboardPage.jsx';
 import { StaffRequestsPage } from './pages/StaffRequestsPage.jsx';
 import { StaffRequestDetailPage } from './pages/StaffRequestDetailPage.jsx';
 import { AccessDeniedPage } from './pages/AccessDeniedPage.jsx';
+import { AdminCentersPage } from './pages/AdminCentersPage.jsx';
 import { PlatformAdminRoute } from './auth/PlatformAdminRoute.jsx';
 import { OrganizationsPage } from './pages/OrganizationsPage.jsx';
 import { OrganizationDetailPage } from './pages/OrganizationDetailPage.jsx';
@@ -46,6 +47,7 @@ function App() {
                 />
                 <Route path="users" element={<StaffUsersPage />} />
                 <Route path="users/:id" element={<StaffUserDetailPage />} />
+                <Route path="centers" element={<AdminCentersPage />} />
                 <Route
                   path="centers/:id/ownership"
                   element={<CenterOwnershipPage />}

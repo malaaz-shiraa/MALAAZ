@@ -67,6 +67,14 @@ export function RequestPage() {
         throw error;
       }
     },
+    onError(error) {
+      // The center closed after the list was loaded: clear the stale choice
+      // and refresh the list so the citizen can pick an open center.
+      if (error?.code === 'CENTER_NOT_ELIGIBLE') {
+        setCenterId('');
+        centers.refetch();
+      }
+    },
   });
 
   const centerList = centers.data?.data;
@@ -331,7 +339,15 @@ export function RequestPage() {
                 {formError}
               </Alert>
             )}
-            {submission.isError && <ErrorState error={submission.error} />}
+            {submission.isError &&
+              (submission.error?.code === 'CENTER_NOT_ELIGIBLE' ? (
+                <Alert tone="warning" role="alert">
+                  المركز الذي اخترته توقف عن استقبال الطلبات قبل قليل. حدّثنا
+                  قائمة المراكز؛ اختر مركزًا آخر ثم أرسل الطلب مرة أخرى.
+                </Alert>
+              ) : (
+                <ErrorState error={submission.error} />
+              ))}
 
             <div className="form-submit">
               <Button

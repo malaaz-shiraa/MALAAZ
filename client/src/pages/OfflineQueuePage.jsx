@@ -151,12 +151,24 @@ export function OfflineQueuePage() {
                       </Button>
                     </div>
                   )}
-                  {['needs_review', 'conflict'].includes(entry.status) && (
-                    <p className="inline-feedback warning-text">
-                      <TriangleAlert aria-hidden="true" />
-                      لم نعد المحاولة تلقائيًا لأن الخادم رفض الطلب بشكل نهائي.
-                    </p>
-                  )}
+                  {['needs_review', 'conflict'].includes(entry.status) &&
+                    (entry.lastError?.code === 'CENTER_NOT_ELIGIBLE' ? (
+                      <div className="expiration-warning">
+                        <Alert tone="warning">
+                          لم يُرسل هذا الطلب لأن المركز الذي اخترته توقف عن
+                          استقبال الطلبات. أنشئ طلبًا جديدًا واختر مركزًا متاحًا.
+                        </Alert>
+                        <Link className={buttonClass()} to="/request">
+                          <HandHeart className="btn-glyph" aria-hidden="true" />
+                          طلب جديد لمركز آخر
+                        </Link>
+                      </div>
+                    ) : (
+                      <p className="inline-feedback warning-text">
+                        <TriangleAlert aria-hidden="true" />
+                        لم نعد المحاولة تلقائيًا لأن الخادم رفض الطلب بشكل نهائي.
+                      </p>
+                    ))}
                 </article>
               ))}
             </div>

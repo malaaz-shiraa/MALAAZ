@@ -9,6 +9,7 @@ import {
   centerOwnershipIdParamsSchema,
   centerOwnershipListSchema,
   changeCenterOwnershipSchema,
+  changeCenterStatusSchema,
 } from './center-ownership.schemas.js';
 export function createCenterOwnershipRouter(controller) {
   const router = Router();
@@ -31,6 +32,15 @@ export function createCenterOwnershipRouter(controller) {
       body: changeCenterOwnershipSchema,
     }),
     controller.change,
+  );
+  router.patch(
+    '/:id/status',
+    requireCsrf,
+    validate({
+      params: centerOwnershipIdParamsSchema,
+      body: changeCenterStatusSchema,
+    }),
+    controller.changeStatus,
   );
   return router;
 }

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
+  MapPinned,
   ClipboardList,
   LayoutDashboard,
   LogOut,
@@ -34,6 +35,7 @@ const operations = [
 ];
 const administration = [
   { to: '/staff/organizations', label: 'المنظمات', icon: Building2 },
+  { to: '/staff/centers', label: 'المراكز', icon: MapPinned },
   { to: '/staff/users', label: 'حسابات الفريق', icon: UsersRound },
 ];
 

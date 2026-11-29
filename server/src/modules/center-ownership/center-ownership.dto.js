@@ -26,3 +26,17 @@ export const centerOwnershipHistoryDto = (item) => ({
     displayName: item.changedByStaff.displayName,
   },
 });
+export const centerStatusHistoryDto = (item) => ({
+  id: item.id,
+  fromStatus: item.fromStatus,
+  toStatus: item.toStatus,
+  note: item.statusNote,
+  actorType: item.actorType,
+  createdAt: item.createdAt.toISOString(),
+  changedBy: item.changedByStaff
+    ? {
+        id: item.changedByStaff.id,
+        displayName: item.changedByStaff.displayName,
+      }
+    : null,
+});

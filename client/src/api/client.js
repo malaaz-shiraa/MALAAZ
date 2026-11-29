@@ -121,6 +121,8 @@ export const api = {
   getCenterOwnership: (id) => apiRequest(`/admin/centers/${id}/ownership`),
   changeCenterOwnership: (id, body) =>
     staffMutation(`/admin/centers/${id}/ownership`, 'PUT', body),
+  changeCenterStatus: (id, body) =>
+    staffMutation(`/admin/centers/${id}/status`, 'PATCH', body),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
   async listAllCenters() {

@@ -41,6 +41,7 @@ import { useToast } from '../components/ui/Toast.jsx';
 import { formatDateTime, shortId } from '../lib/format.js';
 import {
   actorTypeLabels,
+  centerStatusLabels,
   labelFor,
   needTypeLabels,
   prioritySourceLabels,
@@ -291,6 +292,18 @@ export function StaffRequestDetailPage() {
         }
       />
 
+      {item.center.operationalStatus !== 'active' &&
+        ['new', 'in_review'].includes(item.status) && (
+          <Alert
+            tone="warning"
+            role="alert"
+            className="gap-bottom"
+            title={`المركز المسند ${labelFor(centerStatusLabels, item.center.operationalStatus)}`}
+          >
+            لن يُنقل هذا الطلب تلقائيًا. قرّر صراحةً: متابعة التنفيذ إن أمكن، أو
+            إعادة إسناده إلى مركز نشط، أو رفضه أو إلغاؤه مع ذكر السبب.
+          </Alert>
+        )}
       <div className="detail-layout">
         <div className="detail-main">
           <Card

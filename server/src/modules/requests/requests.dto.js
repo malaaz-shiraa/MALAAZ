@@ -23,6 +23,7 @@ export function toRequestListDto(request) {
     needType: request.aiNeedType,
     peopleCount: request.aiPeopleCount,
     priority: effectivePriority(request),
+    priorityReason: request.aiPriorityReason ?? null,
     center: centerSummary(request.center),
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
@@ -33,7 +34,6 @@ export function toRequestDetailDto(request) {
   return {
     ...toRequestListDto(request),
     requestText: request.requestText,
-    priorityReason: request.aiPriorityReason,
     sourceGovernorate: request.sourceGovernorate,
     statusHistory: (request.statusHistory ?? []).map((entry) => ({
       id: entry.id,

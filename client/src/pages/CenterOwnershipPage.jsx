@@ -4,9 +4,13 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 
 import { api } from '../api/client.js';
+import {
+  CenterStatusCard,
+  CenterStatusHistory,
+} from '../components/CenterStatusPanel.jsx';
 import { Alert, ErrorState, SkeletonRows } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
-import { Badge } from '../components/ui/Badge.jsx';
+import { Badge, CenterStatusBadge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Card, Timeline } from '../components/ui/DataDisplay.jsx';
 import { ConfirmDialog } from '../components/ui/Dialog.jsx';
@@ -44,13 +48,13 @@ export function CenterOwnershipPage() {
 
   const breadcrumbs = [
     { label: 'إدارة المنصة' },
-    { label: 'المنظمات', to: '/staff/organizations' },
+    { label: 'المراكز', to: '/staff/centers' },
   ];
 
   if (center.isLoading)
     return (
       <>
-        <StaffPageHeader breadcrumbs={breadcrumbs} title="ملكية المركز" />
+        <StaffPageHeader breadcrumbs={breadcrumbs} title="إدارة المركز" />
         <div className="card">
           <SkeletonRows rows={4} label="جاري التحميل…" />
         </div>
@@ -84,15 +88,16 @@ export function CenterOwnershipPage() {
   return (
     <>
       <StaffPageHeader
-        breadcrumbs={[...breadcrumbs, { label: 'ملكية المركز' }]}
+        breadcrumbs={[...breadcrumbs, { label: item.name }]}
         title={item.name}
-        description="حدد المنظمة المسؤولة عن هذا المركز. ترى المنظمة المالكة طلبات المركز وتديرها."
+        description="حالة تشغيل المركز والمنظمة المسؤولة عنه. ترى المنظمة المالكة طلبات المركز وتديرها."
         meta={
           <>
             <span className="meta-item">
               <MapPin aria-hidden="true" />
               {item.governorate} — {item.city}
             </span>
+            <CenterStatusBadge status={item.operationalStatus} />
             <Badge tone={item.organization ? 'brand' : 'neutral'} dot>
               {item.organization
                 ? `المالك: ${item.organization.name}`
@@ -103,6 +108,7 @@ export function CenterOwnershipPage() {
       />
 
       <div className="two-col">
+        <CenterStatusCard center={item} />
         <Card
           title="تغيير الملكية"
           description="يُسجّل كل تغيير مع سببه في سجل الملكية."
@@ -150,7 +156,10 @@ export function CenterOwnershipPage() {
             </div>
           </form>
         </Card>
+      </div>
 
+      <div className="two-col gap-top">
+        <CenterStatusHistory history={item.statusHistory} />
         <Card title="سجل الملكية">
           <Timeline
             empty="لا توجد تغييرات ملكية مسجلة."

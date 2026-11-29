@@ -2,7 +2,16 @@ import { conflict, notFound } from '../../lib/api-error.js';
 import {
   centerOwnershipHistoryDto,
   centerOwnershipListDto,
+  centerStatusHistoryDto,
 } from './center-ownership.dto.js';
+
+// Approved center lifecycle (docs/database/business-rules.md). Every state
+// may move to any other state except `permanently_unavailable`, which is
+// terminal outside a separately authorized data-correction operation.
+export function isAllowedCenterTransition(from, to) {
+  if (from === to) return false;
+  return from !== 'permanently_unavailable';
+}
 
 const centerSelect = {
   id: true,
@@ -25,6 +34,7 @@ function listWhere(filters) {
   if (filters.unassigned !== undefined)
     where.organizationId = filters.unassigned ? null : { not: null };
   if (filters.type) where.centerType = filters.type;
+  if (filters.status) where.operationalStatus = filters.status;
   return where;
 }
 export function createCenterOwnershipService(prisma) {
@@ -33,6 +43,21 @@ export function createCenterOwnershipService(prisma) {
       where: { id },
       select: {
         ...centerSelect,
+        statusNote: true,
+        statusUpdatedAt: true,
+        statusHistory: {
+          select: {
+            id: true,
+            fromStatus: true,
+            toStatus: true,
+            statusNote: true,
+            actorType: true,
+            createdAt: true,
+            changedByStaff: { select: { id: true, displayName: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 25,
+        },
         ownershipHistory: {
           select: {
             id: true,
@@ -53,7 +78,10 @@ export function createCenterOwnershipService(prisma) {
     if (!center) throw notFound('Center not found');
     return {
       ...centerOwnershipListDto(center),
+      statusNote: center.statusNote,
+      statusUpdatedAt: center.statusUpdatedAt.toISOString(),
       history: center.ownershipHistory.map(centerOwnershipHistoryDto),
+      statusHistory: center.statusHistory.map(centerStatusHistoryDto),
     };
   }
   return {
@@ -137,6 +165,56 @@ export function createCenterOwnershipService(prisma) {
                 newOrganizationId: organizationId,
                 reason,
               },
+            },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      );
+      return get(centerId);
+    },
+    async changeStatus({ centerId, status, note, actor }) {
+      const statusNote = note?.trim() || null;
+      await prisma.$transaction(
+        async (tx) => {
+          const current = await tx.center.findUnique({
+            where: { id: centerId },
+            select: { id: true, operationalStatus: true },
+          });
+          if (!current) throw notFound('Center not found');
+          if (current.operationalStatus === status)
+            throw conflict(
+              'CENTER_STATUS_UNCHANGED',
+              'Center already has the requested status',
+            );
+          if (!isAllowedCenterTransition(current.operationalStatus, status))
+            throw conflict(
+              'CENTER_STATUS_TRANSITION_NOT_ALLOWED',
+              'This center status transition is not allowed',
+            );
+          const updated = await tx.center.updateMany({
+            where: {
+              id: centerId,
+              operationalStatus: current.operationalStatus,
+            },
+            data: {
+              operationalStatus: status,
+              statusNote,
+              statusUpdatedAt: new Date(),
+            },
+          });
+          if (updated.count !== 1)
+            throw conflict(
+              'CONCURRENT_CENTER_STATUS_CHANGE',
+              'Center status changed concurrently; reload and retry',
+            );
+          await tx.centerStatusHistory.create({
+            data: {
+              centerId,
+              fromStatus: current.operationalStatus,
+              toStatus: status,
+              statusNote,
+              changedByStaffId: actor.staffUserId,
+              actorType: 'staff',
             },
           });
         },

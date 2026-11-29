@@ -10,11 +10,12 @@ import {
 import { useState } from 'react';
 
 import { api } from '../api/client.js';
-import { ErrorState } from '../components/Feedback.jsx';
+import { Alert, ErrorState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { RequestStatusBadge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { formatDateTime } from '../lib/format.js';
+import { centerStatusLabels, labelFor } from '../lib/labels.js';
 
 const statusCopy = {
   new: ['طلب جديد', 'تم استلام الطلب وسيظهر لفريق المنظمة.'],
@@ -135,6 +136,18 @@ export function TrackingPage() {
                   <p>{statusCopy[result.status]?.[1]}</p>
                 </div>
                 <StatusProgress status={result.status} />
+                {result.center.operationalStatus !== 'active' &&
+                  ['new', 'in_review'].includes(result.status) && (
+                    <Alert tone="warning">
+                      المركز المسند إلى طلبك غير متاح حاليًا (
+                      {labelFor(
+                        centerStatusLabels,
+                        result.center.operationalStatus,
+                      )}
+                      ). لا تتوجه إليه الآن؛ قد يُسند فريق الاستجابة طلبك إلى
+                      مركز آخر. تابع هذه الصفحة بالكود نفسه.
+                    </Alert>
+                  )}
                 <div className="pickup-card">
                   <span className="pickup-card-icon" aria-hidden="true">
                     <MapPin />

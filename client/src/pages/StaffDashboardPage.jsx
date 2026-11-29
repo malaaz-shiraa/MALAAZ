@@ -15,14 +15,21 @@ import { Link } from 'react-router';
 
 import { api } from '../api/client.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
-import { EmptyState, ErrorState, Skeleton } from '../components/Feedback.jsx';
+import {
+  Alert,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+} from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
-import { RequestStatusBadge } from '../components/ui/Badge.jsx';
+import { PriorityBadge, RequestStatusBadge } from '../components/ui/Badge.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { BarList, Card, StatCard } from '../components/ui/DataDisplay.jsx';
 import {
+  formatDate,
   formatDateTime,
   formatLongDay,
+  formatNumber,
   formatRelative,
   percent,
   shortId,
@@ -114,6 +121,77 @@ function priorityDistribution(rows = []) {
   ];
 }
 
+function UrgentQueue() {
+  // Highest-priority requests still waiting for a first decision.
+  const urgent = useQuery({
+    queryKey: ['dashboard-urgent'],
+    queryFn: () =>
+      api.listStaffRequests({
+        status: 'new',
+        prioritySort: 'desc',
+        page: 1,
+        pageSize: 5,
+      }),
+  });
+  const items = urgent.data?.data ?? [];
+  return (
+    <Card
+      title="بانتظار القرار الأول"
+      description="أعلى الطلبات الجديدة أولوية. الأولوية توصية آلية، والقرار لفريقك."
+      actions={
+        <Link
+          className={buttonClass({ size: 'sm', variant: 'ghost' })}
+          to="/staff/requests"
+        >
+          كل الطلبات
+        </Link>
+      }
+    >
+      {urgent.isLoading ? (
+        <div className="stack">
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} width="100%" height={40} />
+          ))}
+        </div>
+      ) : urgent.isError ? (
+        <ErrorState
+          error={urgent.error}
+          onRetry={() => urgent.refetch()}
+          title="تعذر تحميل الطلبات العاجلة"
+        />
+      ) : items.length === 0 ? (
+        <EmptyState
+          compact
+          icon={CircleCheck}
+          headingLevel={3}
+          title="لا توجد طلبات جديدة"
+          description="كل الطلبات الواردة حصلت على قرار أول."
+        />
+      ) : (
+        <ul className="urgent-list">
+          {items.map((item) => (
+            <li key={item.id}>
+              <Link className="urgent-item" to={`/staff/requests/${item.id}`}>
+                <PriorityBadge score={item.priority?.score} />
+                <span className="urgent-copy">
+                  <strong>
+                    {labelFor(needTypeLabels, item.needType ?? 'unknown')}
+                    {item.peopleCount ? ` · ${item.peopleCount} أفراد` : ''}
+                  </strong>
+                  <small>
+                    {item.center.name} · {formatRelative(item.createdAt)}
+                  </small>
+                </span>
+                <ChevronLeft className="row-chevron" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export function StaffDashboardPage() {
   const { user } = useAuth();
   const query = useQuery({
@@ -190,6 +268,17 @@ export function StaffDashboardPage() {
       value: item.count,
     }));
   const priorities = priorityDistribution(data.byPriorityScore);
+  const governorates = (data.byGovernorate ?? []).map((item) => ({
+    key: item.governorate,
+    label: item.governorate,
+    value: item.count,
+  }));
+  const days = [...(data.byDay ?? [])].reverse().map((item) => ({
+    key: item.day,
+    label: formatDate(`${item.day}T12:00:00`),
+    value: item.count,
+  }));
+  const daysTotal = days.reduce((sum, item) => sum + item.value, 0);
   const open = (data.byStatus.new ?? 0) + (data.byStatus.in_review ?? 0);
 
   return (
@@ -217,60 +306,76 @@ export function StaffDashboardPage() {
         ))}
       </section>
 
-      <div className="dashboard-grid">
-        <Card
-          title="آخر النشاطات"
-          description="آخر تغييرات الحالة المسجلة على الطلبات."
+      {data.openAtUnavailableCenters > 0 && (
+        <Alert
+          tone="warning"
+          role="alert"
+          className="gap-bottom"
+          title={`${formatNumber(data.openAtUnavailableCenters)} طلبًا مفتوحًا في مراكز متوقفة`}
         >
-          {data.recentActivity.length === 0 ? (
-            <EmptyState
-              compact
-              title="لا يوجد نشاط بعد"
-              icon={Inbox}
-              headingLevel={3}
-            />
-          ) : (
-            <ul className="activity-list">
-              {data.recentActivity.map((item) => (
-                <li className="activity-item" key={item.id}>
-                  <div className="activity-copy">
-                    <span className="activity-title">
-                      <RequestStatusBadge status={item.status} />
-                      {item.requestId && (
-                        <span className="id-chip" dir="ltr">
-                          #{shortId(item.requestId)}
-                        </span>
-                      )}
-                    </span>
-                    <small>
-                      بواسطة {labelFor(actorTypeLabels, item.actorType)} ·{' '}
-                      <time
-                        dateTime={item.createdAt}
-                        title={formatDateTime(item.createdAt)}
+          هذه الطلبات لن تُنقل تلقائيًا. افتح كل طلب وقرّر: متابعة التنفيذ، أو
+          إعادة الإسناد لمركز نشط، أو الرفض أو الإلغاء مع ذكر السبب.{' '}
+          <Link to="/staff/requests">عرض الطلبات</Link>
+        </Alert>
+      )}
+
+      <div className="dashboard-grid">
+        <div className="stack">
+          <UrgentQueue />
+          <Card
+            title="آخر النشاطات"
+            description="آخر تغييرات الحالة المسجلة على الطلبات."
+          >
+            {data.recentActivity.length === 0 ? (
+              <EmptyState
+                compact
+                title="لا يوجد نشاط بعد"
+                icon={Inbox}
+                headingLevel={3}
+              />
+            ) : (
+              <ul className="activity-list">
+                {data.recentActivity.map((item) => (
+                  <li className="activity-item" key={item.id}>
+                    <div className="activity-copy">
+                      <span className="activity-title">
+                        <RequestStatusBadge status={item.status} />
+                        {item.requestId && (
+                          <span className="id-chip" dir="ltr">
+                            #{shortId(item.requestId)}
+                          </span>
+                        )}
+                      </span>
+                      <small>
+                        بواسطة {labelFor(actorTypeLabels, item.actorType)} ·{' '}
+                        <time
+                          dateTime={item.createdAt}
+                          title={formatDateTime(item.createdAt)}
+                        >
+                          {formatRelative(item.createdAt)}
+                        </time>
+                      </small>
+                    </div>
+                    {item.requestId && (
+                      <Link
+                        to={`/staff/requests/${item.requestId}`}
+                        aria-label={`عرض الطلب ${shortId(item.requestId)}`}
+                        className={buttonClass({
+                          variant: 'ghost',
+                          size: 'sm',
+                          iconOnly: true,
+                        })}
                       >
-                        {formatRelative(item.createdAt)}
-                      </time>
-                    </small>
-                  </div>
-                  {item.requestId && (
-                    <Link
-                      to={`/staff/requests/${item.requestId}`}
-                      aria-label={`عرض الطلب ${shortId(item.requestId)}`}
-                      className={buttonClass({
-                        variant: 'ghost',
-                        size: 'sm',
-                        iconOnly: true,
-                      })}
-                    >
-                      <ChevronLeft className="btn-glyph" aria-hidden="true" />
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
-        <div style={{ display: 'grid', gap: 16, alignContent: 'start' }}>
+                        <ChevronLeft className="btn-glyph" aria-hidden="true" />
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+        <div className="stack">
           <Card title="حسب نوع الاحتياج" description="تصنيف آلي قابل للمراجعة.">
             {needs.length ? (
               <BarList items={needs} total={data.total} />
@@ -280,6 +385,23 @@ export function StaffDashboardPage() {
           </Card>
           <Card title="توزيع الأولوية">
             <BarList items={priorities} total={data.total} />
+          </Card>
+          <Card title="حسب المحافظة" description="بحسب موقع المركز المسند.">
+            {governorates.length ? (
+              <BarList items={governorates} total={data.total} />
+            ) : (
+              <p className="text-subtle">لا توجد بيانات.</p>
+            )}
+          </Card>
+          <Card
+            title="الطلبات الواردة يوميًا"
+            description={`آخر ${data.dailyWindowDays} يومًا · ${formatNumber(daysTotal)} طلبًا.`}
+          >
+            {days.length ? (
+              <BarList items={days} total={daysTotal} />
+            ) : (
+              <p className="text-subtle">لا توجد طلبات في هذه الفترة.</p>
+            )}
           </Card>
         </div>
       </div>

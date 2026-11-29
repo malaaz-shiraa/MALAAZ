@@ -2,6 +2,7 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { digestSecret } from '../src/middleware/authorization.js';
+import { isAllowedCenterTransition } from '../src/modules/center-ownership/center-ownership.service.js';
 
 const actorId = '11111111-1111-4111-8111-111111111111';
 const organizationId = '22222222-2222-4222-8222-222222222222';
@@ -49,6 +50,7 @@ function services() {
       list: vi.fn().mockResolvedValue({ data: [], meta: { page: 1 } }),
       get: vi.fn(),
       change: vi.fn().mockResolvedValue({ id: organizationId }),
+      changeStatus: vi.fn().mockResolvedValue({ id: organizationId }),
     },
   };
 }
@@ -151,5 +153,68 @@ describe('platform administration API', () => {
       `/api/v1/admin/centers?organizationId=${organizationId}&unassigned=false`,
     );
     expect(response.status).toBe(400);
+  });
+  it('protects center status changes with platform permission and CSRF', async () => {
+    const value = services();
+    const app = createApp({ ...value, staffAuthenticator: authenticator() });
+    const centerId = '33333333-3333-4333-8333-333333333333';
+    const path = `/api/v1/admin/centers/${centerId}/status`;
+    const body = { status: 'damaged', note: 'تضرر المبنى' };
+    expect((await request(app).patch(path).send(body)).status).toBe(403);
+    const accepted = await request(app)
+      .patch(path)
+      .set('Cookie', `malaz_staff_csrf=${csrf}`)
+      .set('X-CSRF-Token', csrf)
+      .send(body);
+    expect(accepted.status).toBe(200);
+    expect(value.centerOwnershipService.changeStatus).toHaveBeenCalledWith({
+      centerId,
+      status: 'damaged',
+      note: 'تضرر المبنى',
+      actor: expect.objectContaining({ staffUserId: actorId }),
+    });
+  });
+  it('requires a note when a center becomes unavailable', async () => {
+    const value = services();
+    const app = createApp({ ...value, staffAuthenticator: authenticator() });
+    const response = await request(app)
+      .patch(
+        '/api/v1/admin/centers/33333333-3333-4333-8333-333333333333/status',
+      )
+      .set('Cookie', `malaz_staff_csrf=${csrf}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'temporarily_closed', note: '   ' });
+    expect(response.status).toBe(400);
+    expect(value.centerOwnershipService.changeStatus).not.toHaveBeenCalled();
+  });
+  it('does not allow NGO administrators to change center status', async () => {
+    const value = services();
+    const app = createApp({
+      ...value,
+      staffAuthenticator: authenticator('ngo_admin'),
+    });
+    const response = await request(app)
+      .patch(
+        '/api/v1/admin/centers/33333333-3333-4333-8333-333333333333/status',
+      )
+      .set('Cookie', `malaz_staff_csrf=${csrf}`)
+      .set('X-CSRF-Token', csrf)
+      .send({ status: 'active' });
+    expect(response.status).toBe(403);
+    expect(value.centerOwnershipService.changeStatus).not.toHaveBeenCalled();
+  });
+  it('follows the approved center lifecycle', () => {
+    expect(isAllowedCenterTransition('active', 'damaged')).toBe(true);
+    expect(isAllowedCenterTransition('damaged', 'active')).toBe(true);
+    expect(
+      isAllowedCenterTransition(
+        'temporarily_closed',
+        'permanently_unavailable',
+      ),
+    ).toBe(true);
+    expect(isAllowedCenterTransition('permanently_unavailable', 'active')).toBe(
+      false,
+    );
+    expect(isAllowedCenterTransition('active', 'active')).toBe(false);
   });
 });

@@ -23,5 +23,16 @@ export function createCenterOwnershipController(service) {
         }),
       });
     },
+    async changeStatus(request, response) {
+      response.json({
+        success: true,
+        data: await service.changeStatus({
+          centerId: request.validated.params.id,
+          status: request.validated.body.status,
+          note: request.validated.body.note,
+          actor: request.auth,
+        }),
+      });
+    },
   };
 }
