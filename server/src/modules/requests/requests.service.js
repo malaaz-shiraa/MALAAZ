@@ -42,7 +42,7 @@ export function createRequestsService(
   async function changeStatus({ id, nextStatus, reason, actor }) {
     return repository.transaction(async (transaction) => {
       await requireStaffRecord(transaction, actor.staffUserId);
-      const current = await transaction.findMutationState(id);
+      const current = await transaction.findMutationState(id, actor);
       requireRequest(current);
       const operation = {
         in_review: 'request.accept',
@@ -256,7 +256,7 @@ export function createRequestsService(
     },
 
     async listEligibleCenters(id, actor) {
-      const current = await repository.findMutationState(id);
+      const current = await repository.findMutationState(id, actor);
       requireRequest(current);
       await authorize({
         operation: 'request.reassign',
@@ -289,7 +289,7 @@ export function createRequestsService(
       }
       return repository.transaction(async (transaction) => {
         await requireStaffRecord(transaction, actor.staffUserId);
-        const current = await transaction.findMutationState(id);
+        const current = await transaction.findMutationState(id, actor);
         requireRequest(current);
         if (!['delivered', 'rejected', 'cancelled'].includes(current.status)) {
           throw conflict(
@@ -322,7 +322,7 @@ export function createRequestsService(
     async reassign({ id, centerId, reason, actor }) {
       return repository.transaction(async (transaction) => {
         await requireStaffRecord(transaction, actor.staffUserId);
-        const current = await transaction.findMutationState(id);
+        const current = await transaction.findMutationState(id, actor);
         requireRequest(current);
         await authorize({
           operation: 'request.reassign',
@@ -383,7 +383,7 @@ export function createRequestsService(
     async overridePriority({ id, score, reason, actor }) {
       return repository.transaction(async (transaction) => {
         await requireStaffRecord(transaction, actor.staffUserId);
-        const current = await transaction.findMutationState(id);
+        const current = await transaction.findMutationState(id, actor);
         requireRequest(current);
         await authorize({
           operation: 'request.priority.override',

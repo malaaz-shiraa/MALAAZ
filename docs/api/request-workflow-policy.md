@@ -33,3 +33,20 @@ All mutations require an authenticated active staff session and CSRF proof. The 
 
 1. Whether an initial unassigned-request intake workflow is needed in a future version (current citizen submissions always select an eligible center).
 2. Whether status and assignment history should receive database-level immutability triggers in addition to the append-only application API.
+
+## Scope and history guarantees
+
+- **Scope.** Every request read and every request operation looks the
+  request up within the caller's organizations, taken from the session. A
+  request in another organization, or at a center owned by no organization,
+  is answered exactly like a missing request (`404 NOT_FOUND`). Reopening is
+  decided by role before any lookup, so it reveals nothing either. Platform
+  administrators reach every request.
+- **History.** `request_status_history`, `request_assignment_history` and
+  `request_priority_overrides` are append-only. The database rejects
+  `UPDATE`, `DELETE` and `TRUNCATE` on them (migration
+  `20261201090000_immutable_request_history`). As a consequence, a request
+  with history cannot be deleted.
+- **Coverage.** `server/test/rbac-matrix.api.test.js` covers every role
+  against its own organization, another organization, unowned data and
+  missing records.

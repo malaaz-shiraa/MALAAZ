@@ -127,32 +127,54 @@ export function requirePrivilegedStaff(_request, _response, next) {
     ),
   );
 }
-export function requireOrganizationAccess(request, _response, next) {
-  const id = request.params.organizationId ?? request.body?.organizationId;
-  if (
-    request.auth?.platformAdmin ||
-    request.auth?.organizationIds?.includes(id)
-  )
+const organizationAccessDenied = () =>
+  new ApiError(403, 'ORGANIZATION_ACCESS_DENIED', 'Organization access denied');
+
+// Authorizes the organization named in the route path (:organizationId)
+// against the organizations of the authenticated session. Nothing the client
+// sends in the body or query is used for the decision:
+// - a route without :organizationId is refused (fail closed);
+// - a body organizationId that differs from the path is rejected, so no
+//   handler can act on an organization other than the authorized one.
+export function requireOrganizationAccess(request, response, next) {
+  if (!request.auth?.staffUserId)
+    return requireAuthenticatedStaff(request, response, next);
+  const id = request.params?.organizationId;
+  if (typeof id !== 'string' || id.length === 0)
+    return next(organizationAccessDenied());
+  const bodyId = request.body?.organizationId;
+  if (bodyId !== undefined && bodyId !== id)
+    return next(
+      new ApiError(
+        400,
+        'ORGANIZATION_MISMATCH',
+        'organizationId in the body does not match the URL',
+      ),
+    );
+  if (request.auth.platformAdmin || request.auth.organizationIds?.includes(id))
     return next();
-  return next(
-    new ApiError(
-      403,
-      'ORGANIZATION_ACCESS_DENIED',
-      'Organization access denied',
-    ),
-  );
+  return next(organizationAccessDenied());
 }
+
+// Resolves the center's owner from the database (never from the request) and
+// answers 404 for centers outside the caller's organizations.
 export function requireCenterAccess(prisma) {
-  return async (request, _response, next) => {
+  return async (request, response, next) => {
+    if (!request.auth?.staffUserId)
+      return requireAuthenticatedStaff(request, response, next);
     try {
+      const centerId = request.params?.centerId;
+      if (typeof centerId !== 'string' || centerId.length === 0)
+        return next(new ApiError(404, 'CENTER_NOT_FOUND', 'Center not found'));
       const center = await prisma.center.findUnique({
-        where: { id: request.params.centerId },
+        where: { id: centerId },
         select: { organizationId: true },
       });
       if (
         center &&
-        (request.auth?.platformAdmin ||
-          request.auth?.organizationIds?.includes(center.organizationId))
+        (request.auth.platformAdmin ||
+          (center.organizationId !== null &&
+            request.auth.organizationIds?.includes(center.organizationId)))
       )
         return next();
       return next(new ApiError(404, 'CENTER_NOT_FOUND', 'Center not found'));

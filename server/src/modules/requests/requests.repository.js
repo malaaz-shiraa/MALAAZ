@@ -79,6 +79,14 @@ const requestDetailSelect = {
   },
 };
 
+// Organization scope for single-request lookups. Derived only from the
+// authenticated session; fails closed when no scope is supplied.
+export function requestScopeWhere(scope) {
+  if (!scope) throw new Error('request lookups require an authorization scope');
+  if (scope.platformAdmin) return {};
+  return { center: { organizationId: { in: scope.organizationIds ?? [] } } };
+}
+
 function buildWhere(filters, scope) {
   const where = {};
   if (!scope.platformAdmin)
@@ -182,19 +190,16 @@ function methods(client) {
 
     findById(id, scope) {
       return client.assistanceRequest.findFirst({
-        where: {
-          id,
-          ...(scope.platformAdmin
-            ? {}
-            : { center: { organizationId: { in: scope.organizationIds } } }),
-        },
+        where: { id, ...requestScopeWhere(scope) },
         select: requestDetailSelect,
       });
     },
 
-    findMutationState(id) {
-      return client.assistanceRequest.findUnique({
-        where: { id },
+    // Scoped like findById: a request outside the caller's organizations is
+    // indistinguishable from a missing one (both resolve to null -> 404).
+    findMutationState(id, scope) {
+      return client.assistanceRequest.findFirst({
+        where: { id, ...requestScopeWhere(scope) },
         select: {
           id: true,
           status: true,

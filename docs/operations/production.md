@@ -94,8 +94,9 @@ exit. Each line carries `requestId`.
 
 PostgreSQL integration tests run sequentially against an isolated database
 named `malaz_migration_rehearsal`. Set `MALAZ_RUN_IDEMPOTENCY_DATABASE_TESTS=1`,
-`MALAZ_RUN_OWNERSHIP_DATABASE_TESTS=1` and `MALAZ_RUN_CENTER_STATUS_DATABASE_TESTS=1`,
-then run `npm run test:database --workspace server`.
+`MALAZ_RUN_OWNERSHIP_DATABASE_TESTS=1`, `MALAZ_RUN_CENTER_STATUS_DATABASE_TESTS=1`
+and `MALAZ_RUN_REQUEST_HISTORY_DATABASE_TESTS=1`, then run
+`npm run test:database --workspace server`.
 
 Never edit an applied migration, because checksums are verified by Prisma and by the restore check.
 Rehearse any new migration on a restored copy before applying it to production.

@@ -74,6 +74,109 @@ describe('staff authorization boundaries', () => {
     expect((await request(app).get('/resource/other')).status).toBe(403);
   });
 
+  describe('organization access is decided from the URL and the session only', () => {
+    const appWith = (auth, path = '/org/:organizationId') => {
+      const app = express();
+      app.use(express.json());
+      app.use((req, _res, next) => {
+        if (auth) req.auth = auth;
+        req.log = { error: vi.fn() };
+        next();
+      });
+      app.post(path, requireOrganizationAccess, (_req, res) =>
+        res.json({ ok: true }),
+      );
+      app.use(errorHandler);
+      return app;
+    };
+    const member = {
+      staffUserId: 'staff',
+      platformAdmin: false,
+      organizationIds: ['owned'],
+    };
+
+    it('allows a member of the organization in the URL', async () => {
+      expect((await request(appWith(member)).post('/org/owned')).status).toBe(
+        200,
+      );
+    });
+
+    it('ignores a body organizationId the caller belongs to', async () => {
+      const response = await request(appWith(member))
+        .post('/org/other')
+        .send({ organizationId: 'owned' });
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('ORGANIZATION_MISMATCH');
+    });
+
+    it('never authorizes from the body when the route has no organization', async () => {
+      const response = await request(appWith(member, '/org'))
+        .post('/org')
+        .send({ organizationId: 'owned' });
+      expect(response.status).toBe(403);
+      expect(response.body.error.code).toBe('ORGANIZATION_ACCESS_DENIED');
+    });
+
+    it('rejects a matching body for a foreign organization', async () => {
+      const response = await request(appWith(member))
+        .post('/org/other')
+        .send({ organizationId: 'other' });
+      expect(response.status).toBe(403);
+    });
+
+    it('requires an authenticated session', async () => {
+      expect(
+        (
+          await request(appWith({ organizationIds: ['owned'] })).post(
+            '/org/owned',
+          )
+        ).status,
+      ).toBe(401);
+      expect((await request(appWith(null)).post('/org/owned')).status).toBe(
+        401,
+      );
+    });
+
+    it('lets a platform administrator reach any organization', async () => {
+      const admin = {
+        staffUserId: 'a',
+        platformAdmin: true,
+        organizationIds: [],
+      };
+      expect((await request(appWith(admin)).post('/org/any')).status).toBe(200);
+    });
+  });
+
+  it('treats an unowned center as outside every organization', async () => {
+    const prisma = {
+      center: {
+        findUnique: vi.fn().mockResolvedValue({ organizationId: null }),
+      },
+    };
+    const app = express();
+    app.use((req, _res, next) => {
+      req.auth = { staffUserId: 'staff', organizationIds: [null] };
+      req.log = { error: vi.fn() };
+      next();
+    });
+    app.get('/center/:centerId', requireCenterAccess(prisma), (_req, res) =>
+      res.end(),
+    );
+    app.use(errorHandler);
+    expect((await request(app).get('/center/c')).status).toBe(404);
+  });
+
+  it('requires a session before looking up a center', async () => {
+    const prisma = { center: { findUnique: vi.fn() } };
+    const app = express();
+    app.get('/center/:centerId', requireCenterAccess(prisma), (_req, res) =>
+      res.end(),
+    );
+    app.use(errorHandler);
+    expect((await request(app).get('/center/c')).status).toBe(401);
+    expect(prisma.center.findUnique).not.toHaveBeenCalled();
+  });
+
   it('returns not found for a center outside the organization scope', async () => {
     const prisma = {
       center: {
@@ -82,7 +185,7 @@ describe('staff authorization boundaries', () => {
     };
     const app = express();
     app.use((req, _res, next) => {
-      req.auth = { organizationIds: ['owned'] };
+      req.auth = { staffUserId: 'staff', organizationIds: ['owned'] };
       req.log = { error: vi.fn() };
       next();
     });

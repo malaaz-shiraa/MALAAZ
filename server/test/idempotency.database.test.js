@@ -5,6 +5,10 @@ import { createDefaultAiService } from '../src/modules/ai/index.js';
 import { createIdempotencyService } from '../src/modules/idempotency/index.js';
 import { createRequestsRepository } from '../src/modules/requests/requests.repository.js';
 import { createRequestsService } from '../src/modules/requests/requests.service.js';
+import {
+  REQUEST_HISTORY_TRIGGERS,
+  withTriggersDisabled,
+} from './helpers/database-triggers.js';
 
 const runDatabaseTests =
   process.env.MALAZ_RUN_IDEMPOTENCY_DATABASE_TESTS === '1';
@@ -41,9 +45,12 @@ async function removeTestRequests() {
     await prisma.idempotencyRecord.deleteMany({
       where: { requestId: { in: requestIds } },
     });
-    await prisma.assistanceRequest.deleteMany({
-      where: { id: { in: requestIds } },
-    });
+    // Deleting a request cascades to its (append-only) status history.
+    await withTriggersDisabled(prisma, REQUEST_HISTORY_TRIGGERS, () =>
+      prisma.assistanceRequest.deleteMany({
+        where: { id: { in: requestIds } },
+      }),
+    );
   }
 }
 
