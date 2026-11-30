@@ -1,9 +1,24 @@
 # Team preview (Cloudflare Tunnel)
 
-A temporary HTTPS preview for the team, protected by Cloudflare Access. The
-developer's computer stays the only host: nothing is deployed, and neither
-PostgreSQL nor the API is published. The preview runs on its **own isolated QA
-database** and can never read or write `malaz_dev`.
+A temporary HTTPS preview of MALAZ served from the developer's computer.
+Nothing is deployed, and neither PostgreSQL nor the API is published. The
+preview runs on its **own isolated QA database** and can never read or write
+`malaz_dev`.
+
+There are two ways to expose it:
+
+| Mode                                     | Command                              | Who can open it                                     | Needs                                                  |
+| ---------------------------------------- | ------------------------------------ | --------------------------------------------------- | ------------------------------------------------------ |
+| **Quick tunnel**: temporary public demo  | `scripts/preview/tunnel.sh --quick`  | anyone who has the random `*.trycloudflare.com` URL | nothing (no account, no domain)                        |
+| **Named tunnel, public**: fixed hostname | `scripts/preview/tunnel.sh --public` | anyone (e.g. `https://malaz.0xcode7.xyz`)           | Cloudflare account, domain on Cloudflare, tunnel token |
+| **Named tunnel + Access**: team-only     | `scripts/preview/tunnel.sh`          | only e-mail addresses allowed in Cloudflare Access  | Cloudflare account, domain, Access application         |
+
+In both modes:
+
+- Staff routes still require a staff session (Argon2id passwords, CSRF,
+  roles).
+- HMAC secrets stay server-side.
+- Rate limits stay active.
 
 ## Architecture
 
@@ -68,13 +83,86 @@ Vite on :5173, and `malaz_dev` with the configuration in `server/.env`.
   - The API trusts exactly one hop (`TRUST_PROXY=1`).
 - **Not indexed.** Every page carries `X-Robots-Tag: noindex` and a robots
   meta tag, and `/robots.txt` disallows everything.
-- **Visibly not production.** A banner on every page says this is an internal
-  team preview. Production builds compile it away.
+- **Visibly not production.** A banner on every page says this is a temporary
+  preview, that submissions are test records visible to the preview team, and
+  that no real personal data should be entered. Production builds compile it
+  away.
 
-### Cloudflare Access is mandatory
+### Quick tunnel (temporary public demo)
 
-[`tunnel.sh`](../../scripts/preview/tunnel.sh) supports only a named tunnel
-and fails closed:
+`scripts/preview/tunnel.sh --quick` runs
+`cloudflared tunnel --url http://127.0.0.1:4173` and prints a random
+`https://….trycloudflare.com` URL. It has **no Cloudflare Access**, so anyone
+with the URL can open the citizen pages and the staff login page. Treat the
+URL as semi-public and stop the tunnel when the demonstration ends.
+
+The tunnel starts only after every one of these checks passes:
+
+- no other `cloudflared` or tunnel process is running;
+- the database guard passes (isolated `malaz_qa`, its own server, its own
+  HMAC keys);
+- the preview API's liveness and readiness checks pass;
+- the HMAC configuration works (a seeded tracking code resolves);
+- staff and admin routes answer 401 without a session;
+- the database, API and web server are bound to 127.0.0.1 only;
+- the production build contains the service worker and noindex;
+- an unknown `Host` header is rejected.
+
+After that, the web server is restarted to accept `*.trycloudflare.com`, the
+tunnel starts, and the public URL is checked:
+
+- `/` must answer 200 with `X-Robots-Tag: noindex`;
+- staff and admin APIs must answer 401.
+
+If any of these fails, the tunnel is stopped. The tunnel always targets the
+preview web server; the developer servers on :3000 and :5173 are never
+exposed.
+
+- **Test records.** Every page shows a banner saying that requests submitted
+  there are test records visible to the preview team, and that no real
+  personal data should be entered. Submissions are stored in `malaz_qa` only.
+- **Rate limits.** Forging `X-Forwarded-For` does not bypass them: Cloudflare
+  appends the real visitor address, and the API trusts exactly one hop.
+- **URL lifetime.** The quick-tunnel URL changes every time the tunnel
+  restarts. Cloudflare offers quick tunnels without an uptime guarantee, for
+  testing only.
+
+### Named tunnel, public (`--public`)
+
+`scripts/preview/tunnel.sh --public` connects the dashboard-managed tunnel for
+the hostname in `~/.config/malaz-preview/hostname` **without Cloudflare
+Access**. After the safety checks above, it runs in this order and stops the
+connector on any failure:
+
+1. **Token.** The token must be well-formed and mode 600. Only its tunnel ID,
+   which is not secret, is read out.
+2. **Connector first.** `cloudflared tunnel run --token-file …` starts. The
+   token never appears in arguments, the environment, the process list,
+   shell history or logs.
+3. **Connection.** The connector must register with Cloudflare for the tunnel
+   ID in the token.
+4. **No token in the log.** If any token material appears in the log, the log
+   is wiped and the connector stopped.
+5. **Route.** Every rule in the dashboard configuration pushed to the
+   connector must map to `http://127.0.0.1:4173` (or `localhost:4173`) or to
+   a fixed HTTP status, and the hostname must be routed. A rule pointing at
+   any other port, such as 3000, 5173, 3001 or the database, stops the
+   connector.
+6. **Public check.** The public hostname must serve this preview build:
+   - the noindex header and robots meta;
+   - the preview API's health answer;
+   - staff and admin APIs answering 401.
+
+   HTTPS is tried first. Some networks block TLS for certain domains; this
+   one does for `.xyz`. If TLS cannot be established from this machine at
+   all, the same checks run over plain HTTP through the same Cloudflare edge
+   and tunnel. The script then prints a warning asking you to confirm HTTPS
+   from another network.
+
+### Named tunnel with Cloudflare Access
+
+Without arguments, [`tunnel.sh`](../../scripts/preview/tunnel.sh) requires
+Access and fails closed:
 
 - **Before starting:** it checks that the public hostname already redirects
   anonymous visitors to the Cloudflare Access login. Access answers at the
@@ -83,10 +171,10 @@ and fails closed:
   `/robots.txt` again, and stops the tunnel at once if any of them answers
   without Access.
 
-Unauthenticated quick tunnels (`trycloudflare.com`) are deliberately not
-supported, because they cannot be protected by Access.
-
 ## One-time setup
+
+For the quick tunnel, steps 1 and 2 are enough. The public named tunnel needs
+steps 1–4 and 6. Step 5 is only for the Access mode.
 
 1. **Create the preview database** (local, idempotent):
 
@@ -106,12 +194,16 @@ supported, because they cannot be protected by Access.
 
 3. **Create the tunnel** in Cloudflare Zero Trust
    (_Networks → Tunnels → Create a tunnel → Cloudflared_), named for example
-   `malaz-preview`. Copy only the token. Do not run the install command the
+   `malaz-team-preview`. Copy only the token. Do not run the install command the
    dashboard suggests, because it installs a system service.
 
 4. **Add a public hostname** to the tunnel, for example
-   `malaz-preview.<your-domain>`, with service `HTTP` → `127.0.0.1:4173`.
-   This needs a domain on Cloudflare.
+   `malaz.0xcode7.xyz`, with service `HTTP` → `127.0.0.1:4173`.
+   - This needs a domain on Cloudflare.
+   - Cloudflare creates the proxied DNS record (a CNAME to
+     `<tunnel-id>.cfargotunnel.com`).
+   - Use a hostname that has no DNS record yet. Check first with
+     `dig malaz.0xcode7.xyz`: NXDOMAIN means it is free.
 
 5. **Create the Access application before connecting the tunnel**
    (_Access → Applications → Add → Self-hosted_):
@@ -121,19 +213,24 @@ supported, because they cannot be protected by Access.
      e-mail domain, with a one-time PIN or your identity provider.
    - Session duration: 24 hours or less.
 
-6. **Store the token and hostname** outside the repository. The token is
-   typed at a prompt, so it never reaches shell history:
+6. **Store the token and hostname** outside the repository:
 
    ```bash
-   (umask 077; read -rsp 'Tunnel token: ' t && printf '%s' "$t" > ~/.config/malaz-preview/tunnel-token; echo)
-   echo 'malaz-preview.<your-domain>' > ~/.config/malaz-preview/hostname
+   scripts/preview/store-token.sh       # hidden prompt; prints only the tunnel ID
+   echo 'malaz.0xcode7.xyz' > ~/.config/malaz-preview/hostname
    ```
+
+   `store-token.sh` reads the token at a hidden prompt. It is never echoed,
+   passed as an argument, or written to shell history or logs. The script
+   checks that the input is a tunnel token and saves it with mode 600.
 
 ## Daily use
 
 ```bash
 scripts/preview/start.sh            # database + API + build (first time) + web, loopback only
-scripts/preview/tunnel.sh           # verify Access, connect, verify again
+scripts/preview/tunnel.sh --quick   # public demo URL (safety checks first)
+scripts/preview/tunnel.sh --public  # named tunnel, public, fixed hostname
+scripts/preview/tunnel.sh           # named tunnel: verify Access, connect, verify again
 scripts/preview/status.sh           # isolation, local and public checks
 scripts/preview/stop.sh --tunnel    # take the preview offline, keep it local
 scripts/preview/stop.sh             # stop tunnel, web and API (in that order)

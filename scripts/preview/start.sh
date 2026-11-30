@@ -16,8 +16,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 rebuild=false
 [[ "${1:-}" == "--rebuild" ]] && rebuild=true
 
-hosts=""
-[[ -f "$HOSTNAME_FILE" ]] && hosts="$(tr -d '[:space:]' <"$HOSTNAME_FILE")"
+# Public hostnames the web server accepts: the named-tunnel hostname, plus
+# ".trycloudflare.com" when tunnel.sh --quick (re)starts the web server.
+hosts="$(tr -d '[:space:]' <"$HOSTNAME_FILE" 2>/dev/null || true)"
+if [[ -n "${MALAZ_PREVIEW_HOSTS_OVERRIDE:-}" && ",$hosts," != *",$MALAZ_PREVIEW_HOSTS_OVERRIDE,"* ]]; then
+  hosts="${hosts:+$hosts,}$MALAZ_PREVIEW_HOSTS_OVERRIDE"
+fi
 [[ -n "$hosts" ]] || log "no public hostname configured; the preview answers on localhost only"
 
 # 1. Isolated database, verified before anything connects to it.
@@ -58,6 +62,7 @@ else
       npx vite preview --config vite.preview.config.js
   )
   wait_for "$WEB_URL/api/v1/health" "preview web"
+  printf '%s' "$hosts" >"$STATE_DIR/web.hosts"
   log "web: ready on $WEB_URL"
 fi
 assert_loopback "$WEB_PORT"

@@ -37,18 +37,36 @@ check "unknown Host header rejected" "[[ \$(code -H 'Host: unknown.invalid' $WEB
 check "noindex header" "curl -sI $WEB_URL/ | grep -qi '^x-robots-tag: noindex'"
 check "robots.txt disallows all" "curl -s $WEB_URL/robots.txt | grep -qx 'Disallow: /'"
 
-if [[ -f "$HOSTNAME_FILE" ]]; then
-  host="$(tr -d '[:space:]' <"$HOSTNAME_FILE")"
-  echo "public (https://$host)"
-  read -r status location < <(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{redirect_url}\n' "https://$host/" || echo "000 -")
+mode="$(cat "$STATE_DIR/tunnel.mode" 2>/dev/null || true)"
+public_url=""
+if pid_of tunnel >/dev/null; then
+  case "$mode" in
+  quick) public_url="$(cat "$STATE_DIR/quick-url")" ;;
+  public | access) public_url="https://$(tr -d '[:space:]' <"$HOSTNAME_FILE")" ;;
+  esac
+fi
+if [[ "$mode" == access && -n "$public_url" ]]; then
+  echo "public ($public_url) - Cloudflare Access"
+  read -r status location < <(curl -s -o /dev/null --max-time 15 -w '%{http_code} %{redirect_url}\n' "$public_url/" || echo "000 -")
   if [[ "$status" =~ ^30[23]$ && "$location" == *".cloudflareaccess.com/"* ]]; then
     printf '  ok    anonymous visitors are sent to Cloudflare Access\n'
-  elif [[ "$status" == 200 ]]; then
-    printf '  FAIL  reachable WITHOUT Cloudflare Access; run scripts/preview/stop.sh --tunnel now\n'
-    problems=$((problems + 1))
   else
-    printf '  --    public hostname answered %s (tunnel down or Access not configured)\n' "$status"
+    printf '  FAIL  answered %s without Access; run scripts/preview/stop.sh --tunnel now\n' "$status"
+    problems=$((problems + 1))
   fi
+elif [[ -n "$public_url" ]]; then
+  echo "public ($public_url) - $mode, NO Cloudflare Access"
+  if [[ "$mode" == public && "$(code --max-time 10 "$public_url/")" == 000 ]]; then
+    printf '  WARN  TLS to %s fails from this network; checking over http:// through the same edge\n' "${public_url#https://}"
+    public_url="http://${public_url#https://}"
+  fi
+  check "public page is this preview build (noindex)" "curl -s --max-time 15 $public_url/ | grep -q 'name=\"robots\" content=\"noindex'"
+  check "public API health" "[[ \$(code --max-time 15 $public_url/api/v1/health) == 200 ]]"
+  check "public staff routes require a session" "[[ \$(code --max-time 15 $public_url/api/v1/dashboard/centers) == 401 ]]"
+  check "public admin routes require a session" "[[ \$(code --max-time 15 $public_url/api/v1/admin/staff) == 401 ]]"
+  echo "  stop with: scripts/preview/stop.sh --tunnel"
+else
+  echo "public: no tunnel running"
 fi
 
 ((problems == 0)) && echo "all checks passed" || echo "$problems problem(s); logs in $STATE_DIR"

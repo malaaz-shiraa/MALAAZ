@@ -11,10 +11,11 @@
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 case "${1:-}" in
---tunnel) stop_service tunnel ;;
+--tunnel) stop_service tunnel && rm -f "$STATE_DIR/quick-url" "$STATE_DIR/tunnel.mode" ;;
 --web) stop_service web ;;
 "" | --all)
   stop_service tunnel
+  rm -f "$STATE_DIR/quick-url" "$STATE_DIR/tunnel.mode"
   stop_service web
   stop_service api
   if [[ "${1:-}" == "--all" ]]; then stop_postgres; fi
