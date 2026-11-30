@@ -35,6 +35,7 @@ import { createAdminRouter } from './modules/admin/admin.routes.js';
 import { createAdminService } from './modules/admin/admin.service.js';
 import { createCenterOwnershipController } from './modules/center-ownership/center-ownership.controller.js';
 import { createCenterOwnershipRouter } from './modules/center-ownership/center-ownership.routes.js';
+import { createCenterStatusRouter } from './modules/center-ownership/center-status.routes.js';
 import { createCenterOwnershipService } from './modules/center-ownership/center-ownership.service.js';
 
 const logger = pino(
@@ -140,6 +141,12 @@ export function createApp({
   application.use(
     '/api/v1/admin/centers',
     createCenterOwnershipRouter(
+      createCenterOwnershipController(resolvedCenterOwnershipService),
+    ),
+  );
+  application.use(
+    '/api/v1/centers',
+    createCenterStatusRouter(
       createCenterOwnershipController(resolvedCenterOwnershipService),
     ),
   );

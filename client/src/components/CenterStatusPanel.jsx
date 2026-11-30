@@ -46,7 +46,7 @@ function useOpenRequestCount(centerId, enabled) {
   });
 }
 
-export function CenterStatusCard({ center }) {
+export function CenterStatusCard({ center, canChange = true }) {
   const client = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -62,6 +62,9 @@ export function CenterStatusCard({ center }) {
         labelFor(centerStatusLabels, body.status),
       );
       client.invalidateQueries({ queryKey: ['center-ownership', center.id] });
+      client.invalidateQueries({ queryKey: ['center-status', center.id] });
+      client.invalidateQueries({ queryKey: ['dashboard-centers'] });
+      client.invalidateQueries({ queryKey: ['dashboard-summary'] });
       client.invalidateQueries({ queryKey: ['admin-centers'] });
       client.invalidateQueries({ queryKey: ['active-aid-centers'] });
     },
@@ -76,6 +79,7 @@ export function CenterStatusCard({ center }) {
       title="حالة التشغيل"
       description="المراكز غير النشطة لا تستقبل طلبات جديدة وتظهر رمادية على خريطة المواطنين."
       actions={
+        canChange &&
         !terminal && (
           <Button
             size="sm"
@@ -125,14 +129,18 @@ export function CenterStatusCard({ center }) {
         error={
           change.isError
             ? change.error?.code === 'CONCURRENT_CENTER_STATUS_CHANGE'
-              ? 'تغيّرت حالة المركز من مكان آخر. أعد تحميل الصفحة.'
-              : 'تعذر تحديث الحالة. حاول مرة أخرى.'
+              ? 'تغيّرت حالة المركز من مكان آخر للتو. أعد تحميل الصفحة ثم حاول مجددًا.'
+              : change.error?.code === 'CENTER_STATUS_FORBIDDEN'
+                ? 'لا تملك صلاحية تغيير حالة هذا المركز.'
+                : 'تعذر تحديث الحالة. حاول مرة أخرى.'
             : undefined
         }
         onSubmit={(form) =>
           change.mutate({
             status: form.get('status'),
-            note: form.get('note')?.trim() || undefined,
+            reason: form.get('reason')?.trim(),
+            // The status the user saw; the server rejects stale decisions.
+            expectedStatus: center.operationalStatus,
           })
         }
       >
@@ -152,22 +160,18 @@ export function CenterStatusCard({ center }) {
           </select>
         </Field>
         <Field
-          label="ملاحظة الحالة"
-          htmlFor="center-status-note"
-          required={Boolean(closing)}
-          hint={
-            closing
-              ? 'مطلوبة عند إيقاف المركز. تظهر للفريق في سجل الحالة.'
-              : 'اختيارية عند إعادة التشغيل.'
-          }
+          label="سبب التغيير"
+          htmlFor="center-status-reason"
+          required
+          hint="مطلوب لكل تغيير. يظهر للمواطنين كملاحظة على حالة المركز، ويُحفظ في سجل لا يمكن تعديله؛ لا تكتب بيانات شخصية."
         >
           <textarea
-            id="center-status-note"
-            name="note"
+            id="center-status-reason"
+            name="reason"
             rows={3}
             maxLength="1000"
-            required={Boolean(closing)}
-            aria-describedby="center-status-note-hint"
+            required
+            aria-describedby="center-status-reason-hint"
           />
         </Field>
         <ul className="consequence-list">

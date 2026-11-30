@@ -36,6 +36,8 @@ function governorateCounts(prisma, scope) {
         GROUP BY 1 ORDER BY 2 DESC`;
 }
 
+import { canChangeCenterStatus } from '../center-ownership/center-status.policy.js';
+
 const REQUEST_STATUSES = [
   'new',
   'in_review',
@@ -112,6 +114,9 @@ export function createDashboardService(prisma) {
             longitude: Number(center.longitude),
           },
           organization: center.organization,
+          canChangeStatus: canChangeCenterStatus(scope, {
+            organizationId: center.organization?.id ?? null,
+          }),
           requests: {
             total,
             open: byStatus.new + byStatus.in_review,

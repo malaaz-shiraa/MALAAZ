@@ -175,6 +175,31 @@ export function TrackingTimeline({ status, history, submittedAt }) {
           .
         </p>
       )}
+      {history?.length > 0 && (
+        <section className="tracking-log" aria-labelledby="tracking-log-title">
+          <h3 id="tracking-log-title">ما سُجّل على طلبك</h3>
+          <p className="text-subtle">
+            تغييرات الحالة المسجلة فعلًا، بالترتيب الزمني. المراحل القادمة لا
+            تظهر هنا.
+          </p>
+          <ol>
+            {history.map((entry, index) => (
+              <li key={`${entry.status}-${entry.at ?? 'none'}-${index}`}>
+                <span>
+                  {trackingStages[entry.status]?.title ?? 'حالة غير معروفة'}
+                </span>
+                {entry.imported ? (
+                  <small>منقولة من سجل سابق، دون وقت محدد</small>
+                ) : entry.at ? (
+                  <time dateTime={entry.at}>{formatDateTime(entry.at)}</time>
+                ) : (
+                  <small>وقت غير متوفر</small>
+                )}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       <div className="tracking-next">
         <strong>ماذا بعد؟</strong>
         <p>{trackingStages[status].next}</p>

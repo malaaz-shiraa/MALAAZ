@@ -23,15 +23,40 @@ export function createCenterOwnershipController(service) {
         }),
       });
     },
+    // Platform administration route: responds with the admin center view.
     async changeStatus(request, response) {
+      const centerId = request.validated.params.id;
+      await service.changeStatus({
+        centerId,
+        status: request.validated.body.status,
+        expectedStatus: request.validated.body.expectedStatus,
+        reason: request.validated.body.reason,
+        actor: request.auth,
+      });
+      response.json({ success: true, data: await service.get(centerId) });
+    },
+    // Staff route: responds only with the scoped status view.
+    async statusDetail(request, response) {
       response.json({
         success: true,
-        data: await service.changeStatus({
-          centerId: request.validated.params.id,
-          status: request.validated.body.status,
-          note: request.validated.body.note,
-          actor: request.auth,
-        }),
+        data: await service.statusDetail(
+          request.validated.params.id,
+          request.auth,
+        ),
+      });
+    },
+    async changeOwnStatus(request, response) {
+      const centerId = request.validated.params.id;
+      await service.changeStatus({
+        centerId,
+        status: request.validated.body.status,
+        expectedStatus: request.validated.body.expectedStatus,
+        reason: request.validated.body.reason,
+        actor: request.auth,
+      });
+      response.json({
+        success: true,
+        data: await service.statusDetail(centerId, request.auth),
       });
     },
   };

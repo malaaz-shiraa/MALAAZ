@@ -108,7 +108,7 @@ export function CenterOwnershipPage() {
       />
 
       <div className="two-col">
-        <CenterStatusCard center={item} />
+        <CenterStatusCard center={item} canChange />
         <Card
           title="تغيير الملكية"
           description="يُسجّل كل تغيير مع سببه في سجل الملكية."

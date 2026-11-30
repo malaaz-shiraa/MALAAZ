@@ -12,6 +12,36 @@ export function supportedTrackingKeyProvider() {
   ];
 }
 
+const timeOf = (entry) =>
+  entry.createdAt ? entry.createdAt.getTime() : Number.POSITIVE_INFINITY;
+
+// Chronological order. Entries recorded at the same instant are ordered by
+// following the status chain (an entry whose fromStatus is the previous
+// status comes next), falling back to the stable repository order. Entries
+// without a timestamp keep their relative order at the end.
+export function orderStatusHistory(entries) {
+  const sorted = entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => timeOf(a.entry) - timeOf(b.entry) || a.index - b.index)
+    .map(({ entry }) => entry);
+  const ordered = [];
+  let previous = null;
+  for (let start = 0; start < sorted.length;) {
+    let end = start + 1;
+    while (end < sorted.length && timeOf(sorted[end]) === timeOf(sorted[start]))
+      end += 1;
+    const group = sorted.slice(start, end);
+    while (group.length) {
+      const next = group.findIndex((entry) => entry.fromStatus === previous);
+      const [entry] = group.splice(next === -1 ? 0 : next, 1);
+      ordered.push(entry);
+      previous = entry.toStatus;
+    }
+    start = end;
+  }
+  return ordered;
+}
+
 export function createTrackingService(
   repository,
   { keyProvider = supportedTrackingKeyProvider } = {},
@@ -65,11 +95,13 @@ export function createTrackingService(
         // Imported rows record the state a legacy request was migrated in,
         // stamped with its creation time; that is not when the state was
         // reached, so it is flagged and never shown as a stage time.
-        history: (request.statusHistory ?? []).map((entry) => ({
-          status: entry.toStatus,
-          at: entry.createdAt.toISOString(),
-          ...(entry.actorType === 'import' ? { imported: true } : {}),
-        })),
+        history: orderStatusHistory(request.statusHistory ?? []).map(
+          (entry) => ({
+            status: entry.toStatus,
+            at: entry.createdAt ? entry.createdAt.toISOString() : null,
+            ...(entry.actorType === 'import' ? { imported: true } : {}),
+          }),
+        ),
         center: {
           id: request.center.id,
           name: request.center.name,

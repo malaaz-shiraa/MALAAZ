@@ -111,4 +111,37 @@ describe('tracking timeline', () => {
       screen.getByText('ستظهر هنا عند تسجيل تسليم المساعدة.'),
     ).toBeInTheDocument();
   });
+
+  it('lists every recorded event separately from future stages', () => {
+    render(
+      <TrackingTimeline
+        status="in_review"
+        history={[
+          { status: 'new', at: t(20) },
+          { status: 'cancelled', at: t(21) },
+          { status: 'in_review', at: t(23) },
+        ]}
+        submittedAt={t(20)}
+      />,
+    );
+    const log = screen.getByRole('region', { name: 'ما سُجّل على طلبك' });
+    const items = log.querySelectorAll('li');
+    expect(items).toHaveLength(3);
+    expect(items[1]).toHaveTextContent('أُلغي الطلب');
+    // Future stages never appear among recorded events.
+    expect(log).not.toHaveTextContent('تسليم المساعدة');
+  });
+
+  it('marks imported legacy events without showing their technical time', () => {
+    render(
+      <TrackingTimeline
+        status="delivered"
+        history={[{ status: 'delivered', at: t(14), imported: true }]}
+        submittedAt={t(14)}
+      />,
+    );
+    const log = screen.getByRole('region', { name: 'ما سُجّل على طلبك' });
+    expect(log).toHaveTextContent('منقولة من سجل سابق');
+    expect(log.querySelector('time')).toBeNull();
+  });
 });

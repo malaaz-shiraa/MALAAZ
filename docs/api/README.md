@@ -196,6 +196,10 @@ Each item has `id`, `name`, `type`, `operationalStatus`, `statusNote`,
 `organization`, and `requests` (`total`, `open` = new + in review, and
 `byStatus`). Query parameters are ignored; scope comes only from the session.
 
+## Staff center status
+
+See `center-status-policy.md` for `GET`/`PATCH /centers/:id/status`.
+
 ## Public tracking
 
 ### `POST /tracking/lookup`
@@ -207,21 +211,43 @@ Each item has `id`, `name`, `type`, `operationalStatus`, `statusNote`,
 Input is normalized without logging and rate-limited per process/IP. The current
 contract supports imported legacy format version 1 and new Crockford Base32
 format version 2 with HMAC key version 1.
-Successful responses contain status, submission time (`submittedAt`), update
-time, safe center display information, and a status-only `history`: an ordered
-list of `{ "status", "at" }` entries, at most 50. Entries created by the
-initial dataset import carry `"imported": true`. Their time is the record's
-creation time, not when the status was reached, so clients must not present it
-as a stage time.
+Successful responses contain the approved citizen-tracking contract
+(owner-approved policy):
 
-Responses never contain request text, priority/AI data, staff identity, staff
-reasons or notes, actor type, a tracking digest, or HMAC metadata.
+```json
+{
+  "status": "in_review",
+  "submittedAt": "2026-11-20T08:00:00.000Z",
+  "updatedAt": "2026-11-21T09:00:00.000Z",
+  "history": [
+    { "status": "new", "at": "2026-11-20T08:00:00.000Z" },
+    { "status": "in_review", "at": "2026-11-21T09:00:00.000Z" }
+  ],
+  "center": {
+    "id": "…",
+    "name": "…",
+    "city": "…",
+    "governorate": "…",
+    "operationalStatus": "active"
+  }
+}
+```
 
-> Contract change (IMPROVE round 2): status-only history was added for the
-> citizen timeline. Before this change, responses contained no history at all.
-> The exposure is the time of each status change to the holder of the tracking
-> code. Revert by removing `statusHistory` from `tracking.repository.js` if this
-> is not acceptable.
+- `history` holds recorded status changes only: at most 50, oldest first.
+  Entries with the same timestamp follow the status chain (`from → to`), with a
+  stable fallback. An entry without a timestamp has `"at": null` and is listed
+  last; times are never invented.
+- Entries created by the initial dataset import carry `"imported": true`. Their
+  time is the record's creation time, not when the status was reached, so
+  clients must not present it as the time of that stage.
+- Unknown or legacy status values are passed through unchanged for safe display.
+
+The response never contains request text, staff names or IDs, staff notes,
+rejection or cancellation reasons, assignment history, organization data, AI
+or priority data, audit events, actor types, a tracking digest, or HMAC
+metadata. Tests in `server/test/tracking-contract.test.js` enforce the exact
+field list. HMAC lookup, timing-safe comparison and rate limiting are
+unchanged.
 
 The current in-memory limiter is suitable for the single-process competition
 demo. A shared limiter is required before multi-instance deployment. A retained

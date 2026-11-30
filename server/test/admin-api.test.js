@@ -48,9 +48,9 @@ function services() {
     },
     centerOwnershipService: {
       list: vi.fn().mockResolvedValue({ data: [], meta: { page: 1 } }),
-      get: vi.fn(),
+      get: vi.fn().mockResolvedValue({ id: organizationId }),
       change: vi.fn().mockResolvedValue({ id: organizationId }),
-      changeStatus: vi.fn().mockResolvedValue({ id: organizationId }),
+      changeStatus: vi.fn().mockResolvedValue(undefined),
     },
   };
 }
@@ -159,7 +159,11 @@ describe('platform administration API', () => {
     const app = createApp({ ...value, staffAuthenticator: authenticator() });
     const centerId = '33333333-3333-4333-8333-333333333333';
     const path = `/api/v1/admin/centers/${centerId}/status`;
-    const body = { status: 'damaged', note: 'تضرر المبنى' };
+    const body = {
+      status: 'damaged',
+      expectedStatus: 'active',
+      reason: 'تضرر المبنى',
+    };
     expect((await request(app).patch(path).send(body)).status).toBe(403);
     const accepted = await request(app)
       .patch(path)
@@ -170,11 +174,12 @@ describe('platform administration API', () => {
     expect(value.centerOwnershipService.changeStatus).toHaveBeenCalledWith({
       centerId,
       status: 'damaged',
-      note: 'تضرر المبنى',
+      expectedStatus: 'active',
+      reason: 'تضرر المبنى',
       actor: expect.objectContaining({ staffUserId: actorId }),
     });
   });
-  it('requires a note when a center becomes unavailable', async () => {
+  it('requires a reason for every status change', async () => {
     const value = services();
     const app = createApp({ ...value, staffAuthenticator: authenticator() });
     const response = await request(app)
@@ -183,7 +188,7 @@ describe('platform administration API', () => {
       )
       .set('Cookie', `malaz_staff_csrf=${csrf}`)
       .set('X-CSRF-Token', csrf)
-      .send({ status: 'temporarily_closed', note: '   ' });
+      .send({ status: 'active', expectedStatus: 'damaged', reason: '   ' });
     expect(response.status).toBe(400);
     expect(value.centerOwnershipService.changeStatus).not.toHaveBeenCalled();
   });

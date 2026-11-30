@@ -409,7 +409,15 @@ export function StaffRequestDetailPage() {
             <DescriptionList
               columns={1}
               items={[
-                { term: 'المركز', icon: Building2, value: item.center.name },
+                {
+                  term: 'المركز',
+                  icon: Building2,
+                  value: (
+                    <Link to={`/staff/centers/${item.center.id}`}>
+                      {item.center.name}
+                    </Link>
+                  ),
+                },
                 {
                   term: 'الموقع',
                   icon: MapPin,

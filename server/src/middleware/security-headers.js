@@ -23,8 +23,10 @@ export function createSecurityHeaders({ production = false } = {}) {
         'Strict-Transport-Security',
         'max-age=31536000; includeSubDomains',
       );
+    // Staff center-status views live under /centers too and stay no-store.
     const revalidate =
       request.method === 'GET' &&
+      !/\/status$/.test(request.path) &&
       REVALIDATE_PATHS.some((pattern) => pattern.test(request.path));
     response.setHeader('Cache-Control', revalidate ? 'no-cache' : 'no-store');
     next();

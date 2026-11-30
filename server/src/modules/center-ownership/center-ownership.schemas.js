@@ -47,19 +47,14 @@ export const centerOperationalStatuses = [
   'damaged',
   'permanently_unavailable',
 ];
-// docs/database/business-rules.md: a note is required for every transition
-// away from `active`.
+// Approved policy: a non-empty reason is required for every status change,
+// including reactivation. It becomes the center's public status note.
+// `expectedStatus` is the status the user saw. If the center no longer has
+// it, the change is rejected instead of silently overwriting someone else's.
 export const changeCenterStatusSchema = z
   .object({
     status: z.enum(centerOperationalStatuses),
-    note: z.string().trim().max(1000).optional(),
+    expectedStatus: z.enum(centerOperationalStatuses),
+    reason: z.string().trim().min(1).max(1000),
   })
-  .strict()
-  .superRefine((body, context) => {
-    if (body.status !== 'active' && !body.note)
-      context.addIssue({
-        code: 'custom',
-        path: ['note'],
-        message: 'note is required when a center becomes unavailable',
-      });
-  });
+  .strict();

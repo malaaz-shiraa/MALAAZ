@@ -121,8 +121,11 @@ export const api = {
   getCenterOwnership: (id) => apiRequest(`/admin/centers/${id}/ownership`),
   changeCenterOwnership: (id, body) =>
     staffMutation(`/admin/centers/${id}/ownership`, 'PUT', body),
+  // Unified staff route: platform admins (any center) and NGO admins (own
+  // centers). The server decides per center.
+  centerStatus: (id) => apiRequest(`/centers/${id}/status`),
   changeCenterStatus: (id, body) =>
-    staffMutation(`/admin/centers/${id}/status`, 'PATCH', body),
+    staffMutation(`/centers/${id}/status`, 'PATCH', body),
   dashboardCenters: () => apiRequest('/dashboard/centers'),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),

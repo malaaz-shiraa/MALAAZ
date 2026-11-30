@@ -45,6 +45,10 @@ const AccessDeniedPage = named(
   () => import('./pages/AccessDeniedPage.jsx'),
   'AccessDeniedPage',
 );
+const StaffCenterPage = named(
+  () => import('./pages/StaffCenterPage.jsx'),
+  'StaffCenterPage',
+);
 const AdminCentersPage = named(
   () => import('./pages/AdminCentersPage.jsx'),
   'AdminCentersPage',
@@ -91,6 +95,7 @@ function App() {
                   path="requests/:id"
                   element={<StaffRequestDetailPage />}
                 />
+                <Route path="centers/:id" element={<StaffCenterPage />} />
                 <Route path="access-denied" element={<AccessDeniedPage />} />
                 <Route element={<PlatformAdminRoute />}>
                   <Route path="organizations" element={<OrganizationsPage />} />

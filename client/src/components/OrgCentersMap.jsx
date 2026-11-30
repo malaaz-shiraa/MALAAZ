@@ -119,6 +119,12 @@ export function OrgCentersMap({ platformAdmin }) {
                     كل طلبات المركز (
                     {countLabel(selected.requests.total, nouns.requests)})
                   </Link>
+                  <Link
+                    className={buttonClass({ size: 'sm' })}
+                    to={`/staff/centers/${selected.id}`}
+                  >
+                    {selected.canChangeStatus ? 'إدارة الحالة' : 'سجل الحالة'}
+                  </Link>
                   {selected.requests.byStatus.new > 0 && (
                     <Link
                       className={buttonClass({ size: 'sm' })}

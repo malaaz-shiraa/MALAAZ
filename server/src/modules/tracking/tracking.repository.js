@@ -18,7 +18,12 @@ export function createTrackingRepository(prismaClient) {
           // Citizen-safe history: status and time only. Staff reasons and
           // actors are internal and never returned to the public.
           statusHistory: {
-            select: { toStatus: true, createdAt: true, actorType: true },
+            select: {
+              fromStatus: true,
+              toStatus: true,
+              createdAt: true,
+              actorType: true,
+            },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: 50,
           },
