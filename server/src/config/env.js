@@ -1,6 +1,11 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+import {
+  previewDatabaseIssue,
+  protectedDatabasesFrom,
+} from './preview-guard.js';
+
 const databaseUrlSchema = z.string().superRefine((value, context) => {
   try {
     const url = new URL(value);
@@ -56,6 +61,16 @@ export const envSchema = z
       .enum(['development', 'test', 'production'])
       .default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    // Interface to listen on. Unset keeps the Node default (all interfaces);
+    // the team preview binds the API to 127.0.0.1 so only the local proxy
+    // can reach it.
+    HOST: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .regex(/^[A-Za-z0-9.:-]+$/, 'must be a hostname or IP address')
+        .optional(),
+    ),
     DATABASE_URL: databaseUrlSchema,
     // Number of trusted reverse-proxy hops in front of the API (0 = none).
     // Rate limits are keyed by client IP, so this must match the deployment.
@@ -66,6 +81,10 @@ export const envSchema = z
       .min(1000)
       .max(120_000)
       .default(10_000),
+    // Team preview mode: the API refuses to start unless DATABASE_URL names
+    // an isolated QA database (see preview-guard.js).
+    MALAZ_PREVIEW_MODE: z.enum(['0', '1']).default('0'),
+    MALAZ_PROTECTED_DATABASES: z.string().optional(),
     MALAZ_IDEMPOTENCY_HMAC_SECRET: optionalStrongHmacSecretSchema,
     MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION: optionalKeyVersionSchema,
     MALAZ_TRACKING_DERIVATION_HMAC_SECRET: optionalStrongHmacSecretSchema,
@@ -81,6 +100,18 @@ export const envSchema = z
     ),
   })
   .superRefine((value, context) => {
+    if (value.MALAZ_PREVIEW_MODE === '1') {
+      const issue = previewDatabaseIssue(
+        value.DATABASE_URL,
+        protectedDatabasesFrom(value.MALAZ_PROTECTED_DATABASES),
+      );
+      if (issue)
+        context.addIssue({
+          code: 'custom',
+          path: ['DATABASE_URL'],
+          message: issue,
+        });
+    }
     // Development may run without keys (submissions then return 503);
     // production must fail at startup instead of at the first request.
     if (value.NODE_ENV !== 'production') return;

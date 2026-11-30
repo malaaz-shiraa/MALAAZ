@@ -162,6 +162,40 @@ describe('environment validation', () => {
     expect(result.data.TRUST_PROXY).toBe(1);
   });
 
+  it.each([
+    'postgresql://u:p@127.0.0.1:5432/malaz_dev',
+    'postgresql://u:p@127.0.0.1:5432/malaz',
+    'postgresql://u:p@127.0.0.1:5432/postgres',
+    'postgresql://u:p@127.0.0.1:5432/malaz_test',
+    'postgresql://u:p@127.0.0.1:5432/malaz_qa_dev?x=1',
+  ])('refuses to start the preview against %s', (url) => {
+    const result = envSchema.safeParse({
+      DATABASE_URL: url,
+      MALAZ_PREVIEW_MODE: '1',
+      MALAZ_PROTECTED_DATABASES: 'malaz_qa_dev',
+    });
+    expect(result.success).toBe(false);
+    expect(result.error.issues[0].path).toEqual(['DATABASE_URL']);
+  });
+
+  it('allows the preview against an isolated QA database', () => {
+    for (const name of ['malaz_qa', 'malaz_preview', 'malaz_qa_e2e'])
+      expect(
+        envSchema.safeParse({
+          DATABASE_URL: `postgresql://u:p@127.0.0.1:55433/${name}`,
+          MALAZ_PREVIEW_MODE: '1',
+        }).success,
+      ).toBe(true);
+  });
+
+  it('does not restrict the database outside preview mode', () => {
+    expect(
+      envSchema.safeParse({
+        DATABASE_URL: 'postgresql://u:p@127.0.0.1:5432/malaz_dev',
+      }).success,
+    ).toBe(true);
+  });
+
   it('rejects short secrets', () => {
     const result = envSchema.safeParse({
       ...baseEnv,

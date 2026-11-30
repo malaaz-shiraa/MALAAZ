@@ -5,6 +5,7 @@ export default [
   {
     ignores: [
       '**/dist/**',
+      '**/dist-preview/**',
       '**/coverage/**',
       '**/node_modules/**',
       'server/src/generated/prisma/**',
@@ -12,7 +13,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ['**/*.{js,jsx}'],
+    files: ['**/*.{js,jsx,mjs}'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

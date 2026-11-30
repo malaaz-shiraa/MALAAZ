@@ -15,6 +15,7 @@ import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 
 import App from './App.jsx';
+import { PreviewNotice } from './components/PreviewNotice.jsx';
 import './styles.css';
 
 const queryClient = new QueryClient({
@@ -28,6 +29,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
+        {import.meta.env.VITE_PREVIEW_NOTICE === 'true' && <PreviewNotice />}
         <App />
       </BrowserRouter>
     </QueryClientProvider>

@@ -8,6 +8,7 @@ node_modules/
 
 # Build and test output
 dist/
+dist-preview/
 build/
 coverage/
 server/src/generated/prisma/

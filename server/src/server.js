@@ -2,8 +2,8 @@ import { app, logger } from './app.js';
 import { env } from './config/env.js';
 import { disconnectDatabase } from './database/prisma.js';
 
-const server = app.listen(env.PORT, () => {
-  logger.info({ port: env.PORT }, 'MALAZ API is listening');
+const server = app.listen(env.PORT, env.HOST, () => {
+  logger.info({ port: env.PORT, host: env.HOST }, 'MALAZ API is listening');
 });
 
 let shuttingDown = false;

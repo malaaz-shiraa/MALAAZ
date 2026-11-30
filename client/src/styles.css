@@ -5354,3 +5354,23 @@ input[dir='ltr'] {
     grid-template-rows: auto;
   }
 }
+
+/* Team preview notice (preview build only). */
+.preview-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1rem;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  border-bottom: 1px solid var(--warning-border);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: center;
+}
+.preview-notice svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
