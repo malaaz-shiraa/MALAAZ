@@ -1,29 +1,324 @@
-const patterns = [
-  ['medical', /(?:دواء|علاج|طبيب|مستشفى|إصاب|مريض|نزيف|إسعاف)/u],
-  ['water', /(?:مياه|ماء|عطش|شرب)/u],
-  ['shelter', /(?:مأوى|سكن|منزل|بيت|إيواء|نازح)/u],
-  ['food', /(?:طعام|غذاء|أكل|وجبة|خبز|جوع)/u],
-];
+import { normalizeArabic, tokensOf } from './arabic-text.js';
 
-function inferPeopleCount(text) {
-  const match = text.match(
-    /(?:عددنا|نحن|لـ|لعدد)?\s*([1-9]\d?)\s*(?:أشخاص|افراد|أفراد|شخص)/u,
+// Deterministic Arabic classifier (AI 1): need_type + people_count.
+// Version 2 understands Egyptian dialect, Arabic-Indic digits and common
+// Franco-Arabic spellings. It is a transparent stand-in for a real model:
+// same input, same output, no network.
+
+// Stems are matched against normalized tokens (see arabic-text.js):
+// "stem*" matches any token starting with the stem, a bare word matches
+// that exact token only (short words that would otherwise over-match).
+const LEXICON = {
+  medical: [
+    'دوا',
+    'دواء*',
+    'ادويه',
+    'علاج*',
+    'مرهم',
+    'مضاد*',
+    'مسكن*',
+    'باراسيتامول',
+    'بخاخ*',
+    'انسولين',
+    'حقن*',
+    'ربو',
+    'جلطه',
+    'حساسيه',
+    'التهاب*',
+    'جرح*',
+    'جروح',
+    'متعور*',
+    'نزيف',
+    'بينزف',
+    'حروق',
+    'كسر',
+    'مكسور*',
+    'اصاب*',
+    'مصاب*',
+    'اسعاف*',
+    'دكتور*',
+    'طبيب*',
+    'مستشفي*',
+    'مستشفيات',
+    'عياده',
+    'حراره',
+    'سخونيه',
+    'اسهال',
+    'ترجيع',
+    'حامل',
+    'ولاده',
+    'بتولد',
+    'صديد',
+    'يورم',
+    'وارم',
+    'مريض',
+    'مرضي',
+    'تعبان*',
+    'غسيل',
+    'كلي',
+    'ضغط',
+    'لقاح*',
+    'تطعيم*',
+    'شاش',
+    'قطن',
+    'مطهر',
+    'الم',
+    'وجع*',
+    'اكسجين',
+    'سرطان',
+    'كانسر',
+    'كيماوي',
+    'جرب',
+    'محلول',
+    'جفاف',
+    'يكشف',
+    'كشف',
+    'قلب',
+    'كحه',
+    'اتعور*',
+    'dawa',
+    'doctor',
+    '3elag',
+    'elag',
+    'daght',
+  ],
+  water: [
+    'ميه',
+    'مياه',
+    'ماء',
+    'مايه',
+    'شرب',
+    'نشرب*',
+    'اشرب',
+    'يشرب*',
+    'عطش*',
+    'جركن*',
+    'حنفيه',
+    'فلتر',
+    'mayya',
+    'maya',
+    'mayah',
+    'water',
+  ],
+  shelter: [
+    'خيمه',
+    'خيم',
+    'ماوي',
+    'ملجا',
+    'ملاجي',
+    'ايواء',
+    'سكن',
+    'بطانيه',
+    'بطاطين',
+    'بطانيات',
+    'نايلون',
+    'غطا',
+    'مرتبه',
+    'مراتب',
+    'ننام',
+    'نبات',
+    'نقعد',
+    'قاعدين',
+    'اتهد*',
+    'اتشرخ*',
+    'اتكسر*',
+    'مكان',
+    'الشارع',
+    'شارع',
+    'برد',
+    'شقه',
+    'بيوت*',
+    'تهدم*',
+    'خيام',
+    'هدوم',
+    'ملابس',
+    'سقف',
+    'مبيت',
+    'makan',
+    'nnam',
+    'shelter',
+  ],
+  food: [
+    'اكل',
+    'ناكل',
+    'ياكل*',
+    'مكلوش',
+    'اكلنا',
+    'طعام',
+    'غذا*',
+    'وجبه',
+    'وجبات',
+    'عيش',
+    'خبز',
+    'رز',
+    'مكرونه',
+    'عدس',
+    'لحمه',
+    'لحوم',
+    'فراخ',
+    'خضار',
+    'فاكهه',
+    'كرتونه',
+    'كراتين',
+    'جعان*',
+    'جوع*',
+    'لبن',
+    'حليب',
+    'تموين',
+    'معلبات',
+    'تمر',
+    'زيت',
+    'شاي',
+    'فطار',
+    'غدا',
+    'عشا',
+    'سيريلاك',
+    'akl',
+    'food',
+  ],
+};
+
+// Fixed tie-break order: the more time-critical need wins a tie.
+const ORDER = ['medical', 'water', 'food', 'shelter'];
+
+function matches(token, entry) {
+  return entry.endsWith('*')
+    ? token.startsWith(entry.slice(0, -1))
+    : token === entry;
+}
+
+// The need with the most distinct keyword hits wins; a tie goes to the need
+// mentioned first (people usually lead with their main need), then to the
+// more time-critical need.
+export function classifyNeed(text) {
+  const { words } = tokensOf(text);
+  let best = { needType: 'other', hits: 0, first: Infinity };
+  for (const needType of ORDER) {
+    let hits = 0;
+    let first = Infinity;
+    for (const entry of LEXICON[needType]) {
+      const index = words.findIndex((word) =>
+        tokensOf(word).tokens.some((token) => matches(token, entry)),
+      );
+      if (index !== -1) {
+        hits += 1;
+        first = Math.min(first, index);
+      }
+    }
+    if (
+      hits > best.hits ||
+      (hits === best.hits && hits > 0 && first < best.first)
+    )
+      best = { needType, hits, first };
+  }
+  return best.needType;
+}
+
+// ------------------------------------------------------------ people_count
+const NUMBER_WORDS = {
+  واحد: 1,
+  اتنين: 2,
+  اثنين: 2,
+  تلات: 3,
+  تلاته: 3,
+  ثلاث: 3,
+  ثلاثه: 3,
+  اربع: 4,
+  اربعه: 4,
+  خمس: 5,
+  خمسه: 5,
+  سته: 6,
+  ستة: 6,
+  سبع: 7,
+  سبعه: 7,
+  تمن: 8,
+  تمانيه: 8,
+  ثمانيه: 8,
+  تسع: 9,
+  تسعه: 9,
+  عشر: 10,
+  عشره: 10,
+};
+const PEOPLE_NOUNS =
+  '(?:افراد|فرد|نفر|انفار|اشخاص|شخص|اطفال|طفل|عيال|عيل|كبار|ستات|رجاله|بني ادم)';
+const GROUP_LEAD =
+  '(?:احنا|نحن|e7na|ehna|عددنا|عددهم|عيلتي|عيلتنا|اسرتي|اسرتنا|اسره من|اسره مكونه من|عيله من)';
+const NUMBER = '(\\d{1,3}|[\\u0621-\\u064A]+)';
+// "12 اسره" counts families, not people: never read it as a head count.
+const NOT_PEOPLE =
+  /^\s*(?:اسر|عائلات|عيلات|بيوت|شقق|سنه|سنين|شهر|شهور|يوم|ايام|درجه)/;
+const KIN =
+  /^(?:ابويا|ابوي|والدي|امي|ماما|والدتي|ابني|ابنى|بنتي|مراتي|زوجتي|جوزي|زوجي|جدتي|جدي|اختي|اخويا|اخوي|حماتي|خالتي|عمتي|طفلي|طفل|رضيع|بيبي|abuya|omy)$/;
+const PLURAL_GROUP =
+  /(?:^|\s)(?:احنا|نحن|عيال|ولاد|ولادي|اولادي|اطفال|ناس|اسره|عيله|اهلي|اهالي|جيران|نازحين|كلنا)(?:\s|$)/;
+
+function toNumber(raw) {
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return (
+    NUMBER_WORDS[raw] ?? NUMBER_WORDS[raw.replace(/^(?:ل|و|ب)/, '')] ?? null
   );
-  return match ? Number(match[1]) : null;
+}
+
+const plausible = (count) =>
+  Number.isInteger(count) && count >= 1 && count <= 500 ? count : null;
+
+export function inferPeopleCount(text) {
+  const normalized = normalizeArabic(text).replace(/\s+/g, ' ').trim();
+
+  // "عندنا 2 اطفال و2 كبار": add up several counted groups.
+  const counted = [
+    ...normalized.matchAll(
+      new RegExp(`(?:^|\\s|و|ل)${NUMBER} ${PEOPLE_NOUNS}`, 'g'),
+    ),
+  ]
+    .map((match) => toNumber(match[1]))
+    .filter((value) => value !== null);
+  if (counted.length > 1) return plausible(counted.reduce((a, b) => a + b, 0));
+
+  // "احنا 9", "وعددنا 20", "عيلتي 6", "احنا حوالي 40 فرد"
+  for (const match of normalized.matchAll(
+    new RegExp(`${GROUP_LEAD} (?:حوالي |تقريبا |نحو )?${NUMBER}`, 'g'),
+  )) {
+    const value = toNumber(match[1]);
+    const rest = normalized.slice(match.index + match[0].length);
+    if (value !== null && !NOT_PEOPLE.test(rest)) return plausible(value);
+  }
+  if (counted.length === 1) return plausible(counted[0]);
+  if (/(?:^|\s)(?:انا|وانا) لوحدي/.test(normalized)) return 1;
+
+  // "انا ومراتي وبنتي": an enumeration of single people.
+  const { words } = tokensOf(text);
+  if (words.includes('انا')) {
+    const members = words.filter(
+      (word) =>
+        KIN.test(word) || (word.startsWith('و') && KIN.test(word.slice(1))),
+    );
+    const pluralMember = words.some((word) =>
+      /^و?(?:ولادي|اولادي|عيالي|اهلي)$/.test(word),
+    );
+    if (members.length > 0 && !pluralMember) return members.length + 1;
+  }
+
+  // One named family member and no group words: the request is for one person.
+  const kin = words.filter((word) =>
+    tokensOf(word).tokens.some((token) => KIN.test(token)),
+  );
+  if (kin.length === 1 && !PLURAL_GROUP.test(` ${normalized} `)) return 1;
+  return null;
 }
 
 export function createMockClassificationProvider() {
   return {
     metadata: {
       provider: 'malaz_deterministic_mock',
-      providerVersion: '1',
+      providerVersion: '2',
       providerMode: 'mock',
     },
     classify(text) {
-      const needType =
-        patterns.find(([, expression]) => expression.test(text))?.[0] ??
-        'other';
-      return { needType, peopleCount: inferPeopleCount(text) };
+      return {
+        needType: classifyNeed(text),
+        peopleCount: inferPeopleCount(text),
+      };
     },
   };
 }

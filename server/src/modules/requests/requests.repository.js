@@ -69,6 +69,9 @@ const requestDetailSelect = {
     select: {
       id: true,
       assessmentKind: true,
+      provider: true,
+      providerVersion: true,
+      providerMode: true,
       needType: true,
       peopleCount: true,
       priorityScore: true,

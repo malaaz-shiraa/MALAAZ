@@ -63,6 +63,9 @@ export function toRequestDetailDto(request) {
     aiAssessments: (request.aiAssessments ?? []).map((entry) => ({
       id: entry.id,
       kind: entry.assessmentKind,
+      provider: entry.provider,
+      providerVersion: entry.providerVersion ?? null,
+      providerMode: entry.providerMode,
       needType: entry.needType,
       peopleCount: entry.peopleCount,
       priorityScore: entry.priorityScore,

@@ -8,3 +8,5 @@ export function createDefaultAiService() {
     priorityProvider: createMockPriorityProvider(),
   });
 }
+
+export { createAiRouter } from './ai.routes.js';

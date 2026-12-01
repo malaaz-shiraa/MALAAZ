@@ -41,6 +41,8 @@ import { useToast } from '../components/ui/Toast.jsx';
 import { formatDateTime, formatPeople, shortId } from '../lib/format.js';
 import {
   actorTypeLabels,
+  aiAssessmentKindLabels,
+  aiProviderModeLabels,
   centerStatusLabels,
   labelFor,
   needTypeLabels,
@@ -261,6 +263,37 @@ export function StaffRequestDetailPage() {
     meta: (
       <>
         {entry.staff?.displayName && <span>{entry.staff.displayName}</span>}
+        <time dateTime={entry.createdAt}>
+          {formatDateTime(entry.createdAt)}
+        </time>
+      </>
+    ),
+  }));
+
+  // AI provenance: every stored assessment, oldest first, with its provider,
+  // version and mode, so staff can see where each suggestion came from.
+  const assessmentItems = (item.aiAssessments ?? []).map((entry) => ({
+    id: entry.id,
+    tone: 'info',
+    title: labelFor(aiAssessmentKindLabels, entry.kind, entry.kind),
+    body:
+      entry.kind === 'classification'
+        ? `${labelFor(needTypeLabels, entry.needType, 'غير مصنّف')} · ${
+            entry.peopleCount ? formatPeople(entry.peopleCount) : 'عدد غير محدد'
+          }`
+        : `الدرجة ${entry.priorityScore ?? '—'}${
+            entry.priorityReason ? ` · ${entry.priorityReason}` : ''
+          }`,
+    meta: (
+      <>
+        <span>
+          {labelFor(
+            aiProviderModeLabels,
+            entry.providerMode,
+            entry.providerMode,
+          )}
+          {entry.providerVersion ? ` · الإصدار ${entry.providerVersion}` : ''}
+        </span>
         <time dateTime={entry.createdAt}>
           {formatDateTime(entry.createdAt)}
         </time>
@@ -519,6 +552,17 @@ export function StaffRequestDetailPage() {
                   count: priorityItems.length,
                   content: (
                     <Timeline items={priorityItems} empty="لا توجد أحداث." />
+                  ),
+                },
+                {
+                  id: 'assessments',
+                  label: 'تقييمات الذكاء الاصطناعي',
+                  count: assessmentItems.length,
+                  content: (
+                    <Timeline
+                      items={assessmentItems}
+                      empty="لا توجد تقييمات محفوظة."
+                    />
                   ),
                 },
               ]}

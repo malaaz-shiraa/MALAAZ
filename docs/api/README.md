@@ -290,3 +290,34 @@ is used. Clients must display a persistent expert-review warning whenever
 
 - Retained HMAC-key configuration, lookup expiry, and compromised-key response.
 - Distributed rate limiting for more than one API process.
+
+## AI (classification and priority)
+
+Every citizen submission is assessed in-process by two deterministic
+providers (`malaz_deterministic_mock`, version 2):
+
+- **AI 1, classification:** `need_type` and `people_count`.
+- **AI 2, priority:** `priority_score` and an Arabic `priority_reason` that
+  lists each factor in the seed-data style: `احتياج غذاء + 9 أفراد + حالة عاجلة`.
+
+The providers understand Egyptian dialect, Arabic-Indic digits and common
+Franco-Arabic. `people_count` stays `null` when the text does not state it.
+The priority is a suggestion: staff see the score and the reason, and decide
+or override.
+
+Each assessment is stored with its provider, version and mode. Request detail
+returns them as `aiAssessments[]` (`kind`, `provider`, `providerVersion`,
+`providerMode`, values, `createdAt`). Imported seed requests carry mode
+`legacy_unknown`.
+
+The plan's AI contract is also exposed for signed-in staff only. Both
+endpoints require a session and CSRF, are rate limited (30 per minute), and
+store nothing:
+
+| Method | Path                  | Body                                | Returns                                          |
+| ------ | --------------------- | ----------------------------------- | ------------------------------------------------ |
+| POST   | `/api/v1/ai/classify` | `{ text }`                          | `needType`, `peopleCount` and provenance         |
+| POST   | `/api/v1/ai/priority` | `{ needType, peopleCount?, text? }` | `priorityScore`, `priorityReason` and provenance |
+
+They are not public, because a public text-analysis endpoint would invite
+abuse. The plan does not specify access for them.

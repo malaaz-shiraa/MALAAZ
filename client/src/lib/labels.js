@@ -102,3 +102,14 @@ export function priorityBand(score) {
   if (score >= 50) return { key: 'medium', label: 'متوسطة', tone: 'warning' };
   return { key: 'low', label: 'منخفضة', tone: 'neutral' };
 }
+
+export const aiAssessmentKindLabels = {
+  classification: 'تصنيف الاحتياج',
+  priority: 'اقتراح الأولوية',
+};
+
+export const aiProviderModeLabels = {
+  mock: 'نموذج محاكاة ثابت',
+  production: 'نموذج إنتاج',
+  legacy_unknown: 'منقول من البيانات الأصلية',
+};
