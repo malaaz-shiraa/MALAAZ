@@ -101,6 +101,34 @@ and `MALAZ_RUN_REQUEST_HISTORY_DATABASE_TESTS=1`, then run
 Never edit an applied migration, because checksums are verified by Prisma and by the restore check.
 Rehearse any new migration on a restored copy before applying it to production.
 
+## Least-privilege runtime role
+
+PostgreSQL lets a table owner disable or drop triggers. The API must
+therefore connect with a role that does **not** own the tables; otherwise the
+immutability triggers protect nothing against a compromised or buggy API
+process. Migrations keep running as the owner.
+
+```bash
+# As a PostgreSQL superuser, after migrations (idempotent; re-run after each
+# migration). Example for malaz_dev:
+sudo -u postgres psql -d malaz_dev -v owner=malaz_app -v runtime=malaz_runtime \
+  -f server/scripts/sql/runtime-role.sql
+sudo -u postgres psql -d malaz_dev -c '\password malaz_runtime'   # interactive
+```
+
+Then, in the server environment (never committed):
+
+- `DATABASE_URL`: the runtime role, used by the API;
+- `MALAZ_MIGRATION_DATABASE_URL`: the owner, used only by
+  `prisma migrate deploy` (`prisma.config.js` prefers it when set).
+
+Check it with `psql "$DATABASE_URL" -c 'ALTER TABLE request_status_history
+DISABLE TRIGGER request_status_history_immutable'`; this must fail with
+"must be owner". The team preview does all of this automatically
+(`scripts/preview/setup-database.sh`), and its guard refuses to start if the
+API role is privileged. Retention and deletion implications:
+`docs/security/data-retention.md`.
+
 ## Backups and restore verification
 
 ```bash
@@ -120,8 +148,9 @@ and the restored copy. Run it against a quiet source, or expect live tables to
 differ. Credentials go to the PostgreSQL tools through the environment, never on
 the command line.
 
-This was rehearsed on an isolated cluster: all 16 tables, 7 migrations and both
-audit triggers matched.
+Verified on 1 Dec 2026 for `malaz_dev` after migration
+`20261201090000_immutable_request_history`: all tables, 9 migrations and all 9
+immutability triggers matched in the restored copy.
 
 Backup scheduling, encryption and off-site retention belong to the hosting
 platform and still need to be configured.
