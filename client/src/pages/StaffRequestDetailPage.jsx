@@ -473,7 +473,11 @@ export function StaffRequestDetailPage() {
           <Card
             className="detail-card-assessment"
             title="التقييم"
-            description="التصنيف والأولوية توصيات آلية يمكن للفريق تعديلها."
+            description={
+              (item.aiAssessments ?? []).some((a) => a.providerMode === 'mock')
+                ? 'توصيات من نموذج محاكاة ثابت (ليس ذكاءً اصطناعيًا حقيقيًا ولم تُقَس دقته بشكل مستقل). القرار للفريق ويمكنه تعديلها.'
+                : 'التصنيف والأولوية توصيات آلية؛ القرار للفريق ويمكنه تعديلها.'
+            }
           >
             <DescriptionList
               items={[
