@@ -1,116 +1,127 @@
-# MALAZ
+# MALAZ (ملاذ)
 
-MALAZ is a humanitarian assistance platform that connects citizens affected by
-disasters or conflicts with aid organizations. The current citizen portal
-includes center discovery, Arabic assistance requests, public tracking,
-emergency guidance, and an offline-first PWA experience.
+MALAZ connects citizens affected by war or disaster with the organizations
+that distribute aid:
 
-The original project requirements are preserved in `plan.pdf`.
+1. The citizen sends a request in Arabic, without an account.
+2. The AI suggests the need type, the number of people and a priority.
+3. The organization reviews and handles the request.
+4. The citizen follows it with a tracking code and collects the aid from the
+   nearest active center.
+
+An emergency guide works without internet. The original requirements are
+in `plan.pdf`.
+
+**Release:** `v1.0.0-rc.1`. See `docs/release/v1.0.0-rc.1.md` for the feature
+matrix, known limitations and verification.
 
 ## Technology stack
 
-- Frontend: React, Vite, JavaScript, React Router, TanStack Query, and Tailwind CSS
-- Backend: Node.js, Express, JavaScript ES modules, Zod, and Pino
-- Testing: Vitest, Testing Library, and Supertest
-- Tooling: npm, ESLint, Prettier, and Git
-- Data: PostgreSQL 16 and Prisma 7
-- Offline: Service Worker, Cache Storage, IndexedDB, and server idempotency
+- **Frontend:** React 19, Vite, JavaScript, React Router, TanStack Query,
+  Leaflet, a PWA (service worker and IndexedDB).
+- **Backend:** Node.js 24, Express 5, JavaScript ES modules, Zod, Pino.
+- **Data:** PostgreSQL 16, Prisma 7.
+- **Tests:** Vitest, Testing Library, Supertest, Playwright (real Chrome),
+  axe-core.
 
 ## Repository structure
 
 ```text
-.
-├── client/                 React frontend
-├── server/                 Express API
-├── data/
-│   ├── source/             Original datasets when supplied
-│   └── schemas/            Dataset schemas after the real data is reviewed
-├── docs/
-│   └── data-dictionary/    Documentation supplied with the datasets
-├── plan.pdf                Original project plan
-└── package.json            Root workspace commands
+client/            React citizen portal + staff dashboard (PWA)
+server/            Express API, Prisma schema and migrations, operator scripts
+scripts/preview/   Isolated team preview (database, API, web, Cloudflare tunnel)
+data/source/       Original datasets: 495 centers, 200 requests, 24 guide articles
+docs/              API, database, security, operations, AI and release documentation
+plan.pdf           Original project plan
 ```
 
-Canonical audited datasets are preserved unchanged under `data/source/`.
+## Local development
 
-## Prerequisites
+Prerequisites:
 
-- Node.js 24 or a newer compatible LTS release
-- npm 11 or newer
-
-PostgreSQL 16 is required for the backend request and tracking APIs.
-
-## Installation
-
-From the repository root:
+- Node.js 24+ and npm 11+;
+- PostgreSQL 16 with a database (for example `malaz_dev`);
+- `server/.env`, created from `server/.env.example`. It needs the
+  `DATABASE_URL` and the HMAC keys, and is never committed.
 
 ```bash
 npm install
+npm run db:migrate:deploy --workspace server       # apply migrations (owner role)
+npm run data:apply-initial --workspace server -- \
+  --confirm-initial-import --tracking-code-version 1 --hmac-key-version 1   # first time only
+npm run staff:bootstrap --workspace server -- <username> "<name>"           # first platform admin (hidden prompt)
+
+npm run dev:server        # API on http://localhost:3000
+npm run dev:client        # app on http://localhost:5173 (proxies /api to :3000)
 ```
 
-Copy the backend environment example if you want to override its defaults:
+Health: `curl http://localhost:3000/api/v1/health/ready` should return
+`{"success":true,"checks":{"database":"ok"}}`.
+
+Production hardening, the least-privilege database role, migrations, backups
+and restore: `docs/operations/production.md`.
+
+## Quality gates
 
 ```bash
-cp server/.env.example server/.env
-```
-
-## Run the frontend
-
-```bash
-npm run dev:client
-```
-
-Open the URL printed by Vite, normally `http://localhost:5173`.
-
-Service workers are intentionally disabled during ordinary Vite development.
-Use the production preview to test installation and offline behavior:
-
-```bash
-npm run build
-npm run preview --workspace client -- --host 127.0.0.1
-```
-
-Open the printed localhost URL once online. In browser developer tools, verify
-the manifest and registered service worker, then enable Offline mode. Cached
-guide and center content is visibly marked as stored rather than live.
-
-Offline citizen submissions are stored temporarily in IndexedDB for up to seven
-days and appear under **الطلبات المحفوظة**. They are not received by the NGO
-until a server response confirms synchronization. Never clear site data while a
-request is pending.
-
-## Run the backend
-
-In a second terminal:
-
-```bash
-npm run dev:server
-```
-
-The default API address is `http://localhost:3000`.
-
-## Test the health endpoint
-
-With the backend running:
-
-```bash
-curl http://localhost:3000/api/v1/health
-```
-
-Expected response:
-
-```json
-{ "success": true, "message": "MALAZ API is running" }
-```
-
-## Quality commands
-
-```bash
-npm test
 npm run lint
 npm run format:check
+npm test                  # server and client tests (including the RBAC matrix)
 npm run build
 ```
 
-Detailed cache, queue, retry, privacy, and browser behavior is documented in
-`docs/pwa/offline-architecture.md`.
+PostgreSQL integration tests run sequentially, and only against an isolated
+database named `malaz_migration_rehearsal`:
+
+```bash
+MALAZ_RUN_IDEMPOTENCY_DATABASE_TESTS=1 MALAZ_RUN_OWNERSHIP_DATABASE_TESTS=1 \
+MALAZ_RUN_CENTER_STATUS_DATABASE_TESTS=1 MALAZ_RUN_REQUEST_HISTORY_DATABASE_TESTS=1 \
+DATABASE_URL=postgresql://…/malaz_migration_rehearsal npm run test:database --workspace server
+```
+
+## Team preview and competition demo
+
+The preview runs a production build on its **own** PostgreSQL cluster and
+database (`malaz_qa`). It never touches `malaz_dev`.
+
+```bash
+scripts/preview/setup-database.sh               # once: isolated database, least-privilege role, seed data
+scripts/preview/start.sh --rebuild              # start (local only, 127.0.0.1)
+scripts/preview/admin.sh <username> "<name>"    # platform admin (hidden prompt)
+scripts/preview/demo-setup.sh                   # organization "ملاذ" + NGO accounts (hidden prompts)
+scripts/preview/tunnel.sh --public              # https://malaz.0xcode7.xyz
+scripts/preview/status.sh                       # health, isolation and public checks
+scripts/preview/stop.sh --tunnel                # offline again, keep it local
+scripts/preview/stop.sh --all                   # stop everything, including the preview database
+```
+
+- Details: `docs/operations/team-preview.md`.
+- Demo walkthrough: `docs/operations/demo.md`.
+
+## Documentation
+
+| Topic                             | File                                    |
+| --------------------------------- | --------------------------------------- |
+| API contracts                     | `docs/api/README.md`                    |
+| Request workflow and roles        | `docs/api/request-workflow-policy.md`   |
+| Center status policy              | `docs/api/center-status-policy.md`      |
+| Offline / PWA                     | `docs/pwa/offline-architecture.md`      |
+| Staff authentication              | `docs/security/staff-authentication.md` |
+| Data retention, deletion, privacy | `docs/security/data-retention.md`       |
+| AI integration (for the AI team)  | `docs/ai/integration.md`                |
+| Production, migrations, backups   | `docs/operations/production.md`         |
+| Team preview                      | `docs/operations/team-preview.md`       |
+| Competition demo                  | `docs/operations/demo.md`               |
+| Release notes                     | `docs/release/v1.0.0-rc.1.md`           |
+
+## Privacy at a glance
+
+- **No citizen accounts:** no name, phone number or location is asked for.
+- **Location stays on the device:** GPS is used only in the browser to rank
+  centers.
+- **Tracking codes are bearer credentials:** the server stores only a digest,
+  takes codes in a POST body, never in a URL, and keeps them out of the logs.
+- **Nothing private is cached:** private responses never enter the service
+  worker's cache.
+- **History cannot be altered:** history and audit records are immutable in
+  the database.
