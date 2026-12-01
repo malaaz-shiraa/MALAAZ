@@ -75,7 +75,9 @@
   --surface-sunken: var(--n-100);
   --text: var(--n-900);
   --text-secondary: var(--n-600);
-  --text-tertiary: var(--n-500);
+  /* Darker than --n-500 so small secondary text keeps WCAG AA (≥4.5:1) on
+     every surface, including --surface-sunken. */
+  --text-tertiary: #5f6d68;
   --text-on-brand: #ffffff;
   --border: var(--n-200);
   --border-strong: var(--n-300);
@@ -2290,7 +2292,8 @@ input[dir='ltr'] {
   margin-block-end: var(--space-5);
 }
 .step-number {
-  color: var(--n-300);
+  /* Large text: ≥3:1 on every surface (WCAG AA). */
+  color: var(--n-500);
   font-size: var(--text-2xl);
   font-weight: 700;
   font-variant-numeric: tabular-nums;

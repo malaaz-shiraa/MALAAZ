@@ -141,6 +141,10 @@ export const CenterMap = memo(function CenterMap({
   label = 'خريطة مراكز الخدمات',
 }) {
   const tileUrl = import.meta.env.VITE_MAP_TILE_URL ?? DEFAULT_TILE_URL;
+  // Out-of-service centers stay outside the clusters so they are always
+  // visible, in grey, at any zoom (the plan's "closed center turns grey").
+  const inService = centers.filter((c) => c.operationalStatus === 'active');
+  const outOfService = centers.filter((c) => c.operationalStatus !== 'active');
   return (
     <div className="map-frame" role="region" aria-label={label}>
       <MapContainer
@@ -161,7 +165,7 @@ export const CenterMap = memo(function CenterMap({
           spiderfyOnMaxZoom
           iconCreateFunction={createClusterIcon}
         >
-          {centers.map((center) => (
+          {inService.map((center) => (
             <CenterMarker
               key={center.id}
               center={center}
@@ -171,6 +175,15 @@ export const CenterMap = memo(function CenterMap({
             />
           ))}
         </MarkerClusterGroup>
+        {outOfService.map((center) => (
+          <CenterMarker
+            key={center.id}
+            center={center}
+            onSelect={onSelect}
+            selected={center.id === selectedId}
+            badge={badgeFor ? badgeFor(center) : undefined}
+          />
+        ))}
         {userPosition && (
           <Marker
             position={[userPosition.latitude, userPosition.longitude]}
