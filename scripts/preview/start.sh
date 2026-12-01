@@ -36,7 +36,7 @@ else
   assert_port_free "$API_PORT"
   (
     cd "$ROOT/server"
-    with_preview_env launch api env NODE_ENV=production MALAZ_PREVIEW_MODE=1 \
+    with_preview_env launch api env -u MALAZ_MIGRATION_DATABASE_URL NODE_ENV=production MALAZ_PREVIEW_MODE=1 \
       HOST=127.0.0.1 PORT="$API_PORT" TRUST_PROXY=1 node src/server.js
   )
   wait_for "$API_URL/api/v1/health/ready" "preview API"

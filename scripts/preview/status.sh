@@ -57,8 +57,13 @@ if [[ "$mode" == access && -n "$public_url" ]]; then
 elif [[ -n "$public_url" ]]; then
   echo "public ($public_url) - $mode, NO Cloudflare Access"
   if [[ "$mode" == public && "$(code --max-time 10 "$public_url/")" == 000 ]]; then
-    printf '  WARN  TLS to %s fails from this network; checking over http:// through the same edge\n' "${public_url#https://}"
-    public_url="http://${public_url#https://}"
+    host="${public_url#https://}"
+    printf '  PENDING  TLS to %s fails from this network; HTTPS needs an external check\n' "$host"
+    check "route reaches this preview; plain HTTP redirects to HTTPS (308)" "curl -sI --max-time 10 http://$host/ | grep -qi '^location: https://$host/' && curl -sI --max-time 10 http://$host/ | grep -qi '^x-robots-tag: noindex'"
+    check "plain HTTP POST is refused (HTTPS_REQUIRED)" "curl -s --max-time 10 -X POST -H 'content-type: application/json' --data '{}' http://$host/api/v1/requests | grep -q HTTPS_REQUIRED"
+    echo "  stop with: scripts/preview/stop.sh --tunnel"
+    ((problems == 0)) && echo "all checks passed (HTTPS pending external check)" || echo "$problems problem(s); logs in $STATE_DIR"
+    exit $((problems > 0))
   fi
   check "public page is this preview build (noindex)" "curl -s --max-time 15 $public_url/ | grep -q 'name=\"robots\" content=\"noindex'"
   check "public API health" "[[ \$(code --max-time 15 $public_url/api/v1/health) == 200 ]]"

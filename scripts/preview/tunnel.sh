@@ -93,7 +93,7 @@ check "unknown Host header rejected" http_is 403 -H 'Host: unknown.invalid' "$WE
 # ---------------------------------------------------------------- quick
 if [[ "$mode" == quick ]]; then
   web_accepts .trycloudflare.com
-  check "web accepts *.trycloudflare.com" http_is 200 -H 'Host: demo.trycloudflare.com' "$WEB_URL/"
+  check "web accepts *.trycloudflare.com" http_is 200 -H 'Host: demo.trycloudflare.com' -H 'X-Forwarded-Proto: https' "$WEB_URL/"
   : >"$STATE_DIR/tunnel.log"
   launch tunnel "$cloudflared" tunnel --no-autoupdate --url "$WEB_URL"
   url=""
@@ -145,7 +145,8 @@ token_tunnel_id() {
 check "tunnel token well-formed (mode 600)" token_ok
 tunnel_id="$(token_tunnel_id)"
 web_accepts "$host"
-check "web accepts $host" http_is 200 -H "Host: $host" "$WEB_URL/"
+check "web accepts $host (over HTTPS)" http_is 200 -H "Host: $host" -H 'X-Forwarded-Proto: https' "$WEB_URL/"
+check "web redirects plain HTTP for $host" http_is 308 -H "Host: $host" "$WEB_URL/"
 
 # Access mode only: Access answers at the edge without a connector, so the
 # hostname must already redirect to the Access login before connecting.
@@ -236,6 +237,24 @@ fi
 # complete a TLS handshake with the hostname at all (some networks filter
 # TLS by server name), the same checks run over plain HTTP through the same
 # Cloudflare edge and tunnel, and that is reported.
+# Plain HTTP must only ever redirect page loads to HTTPS (308, set by the
+# preview server itself, recognisable by its noindex header) and refuse
+# everything else, so no password or tracking code travels unencrypted.
+http_refused() {
+  local url="http://$host" status location
+  read -r status location < <(curl -s -o /dev/null -D "$STATE_DIR/http-headers" --max-time 10 \
+    -w '%{http_code} %{redirect_url}\n' "$url/" || echo "000 -")
+  local own=false
+  grep -qi '^x-robots-tag: noindex' "$STATE_DIR/http-headers" 2>/dev/null && own=true
+  rm -f "$STATE_DIR/http-headers"
+  [[ "$status" == 308 && "$location" == "https://$host/" ]] && $own &&
+    [[ "$(curl -s --max-time 10 -X POST -H 'content-type: application/json' --data '{}' "$url/api/v1/requests")" == *HTTPS_REQUIRED* ]]
+}
+
+# Verify through the public edge. HTTPS first. If this machine cannot
+# complete a TLS handshake with the hostname at all (some networks filter
+# TLS by server name), HTTPS is reported as pending an external check;
+# HTTP is used only to prove the route reaches this preview and is refused.
 scheme=""
 for _ in $(seq 1 30); do
   if http_is 200 --max-time 10 "https://$host/api/v1/health"; then
@@ -243,22 +262,25 @@ for _ in $(seq 1 30); do
     break
   fi
   if [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$host/" || true)" == 000 ]] &&
-    http_is 200 --max-time 10 "http://$host/api/v1/health"; then
-    scheme=http
+    http_refused; then
+    scheme=pending
     break
   fi
   sleep 1
 done
 [[ -n "$scheme" ]] || stop_and_fail "https://$host did not answer through the tunnel"
-if ! public_is_preview "$scheme://$host"; then
-  stop_and_fail "$scheme://$host is not serving this preview with its protections"
-fi
 if [[ "$scheme" == https ]]; then
+  public_is_preview "https://$host" ||
+    stop_and_fail "https://$host is not serving this preview with its protections"
+  http_refused || stop_and_fail "plain HTTP is not redirected/refused on $host"
   log "  ok    https://$host serves this preview; staff and admin APIs require a session"
+  log "  ok    plain HTTP is redirected to HTTPS and never carries credentials"
+  printf 'verified' >"$STATE_DIR/https-status"
 else
-  log "  ok    http://$host serves this preview; staff and admin APIs require a session"
-  log "  WARN  HTTPS could not be tested from this machine (TLS to $host times out on this network);"
-  log "        open https://$host from another network or mobile data to confirm"
+  log "  ok    the route reaches this preview; plain HTTP is redirected (308) and POST is refused"
+  log "  PENDING  HTTPS could not be tested from this machine (TLS to $host times out on"
+  log "           this network). Open https://$host from another network or mobile data."
+  printf 'pending-external-check' >"$STATE_DIR/https-status"
 fi
 printf 'public' >"$STATE_DIR/tunnel.mode"
 log ""

@@ -66,6 +66,19 @@ Vite on :5173, and `malaz_dev` with the configuration in `server/.env`.
   [`server/src/config/preview-guard.js`](../../server/src/config/preview-guard.js)),
   so a manually started preview API cannot run against `malaz_dev` either.
 
+### Least-privilege database role
+
+The preview API connects as `malaz_preview_app`. This role can only read and
+write rows: it is not a superuser, owns no table, and cannot `TRUNCATE`,
+alter or disable triggers. Migrations and grants run as the cluster owner
+(`MALAZ_MIGRATION_DATABASE_URL`); that URL is stripped from the API
+process's environment. `check-database.mjs` refuses to start if the API role
+is privileged, owns tables or can disable a trigger.
+`setup-database.sh` creates the role, keeps its password in
+`~/.config/malaz-preview/runtime-password` (mode 600) and re-applies the
+grants after every migration. Re-running setup on a used database is safe:
+seed data is imported only into an empty database.
+
 ### Web and API
 
 - **One hostname, same origin.** The client calls relative `/api/v1` URLs, so
@@ -81,6 +94,15 @@ Vite on :5173, and `malaz_dev` with the configuration in `server/.env`.
   - Cloudflare appends the visitor's IP to `X-Forwarded-For`.
   - The preview proxy forwards that header unchanged.
   - The API trusts exactly one hop (`TRUST_PROXY=1`).
+- **HTTPS only on public hostnames.**
+  - The preview server reads the visitor's scheme from Cloudflare
+    (`X-Forwarded-Proto` / `CF-Visitor`).
+  - Plain HTTP page loads get a 308 redirect to HTTPS; every other plain
+    HTTP request is refused (`403 HTTPS_REQUIRED`) before reaching the API.
+  - Passwords, sessions and tracking codes are therefore never sent
+    unencrypted.
+  - Over HTTPS the page carries `Strict-Transport-Security`.
+  - Local access on 127.0.0.1 is unaffected.
 - **Not indexed.** Every page carries `X-Robots-Tag: noindex` and a robots
   meta tag, and `/robots.txt` disallows everything.
 - **Visibly not production.** A banner on every page says this is a temporary
@@ -183,8 +205,11 @@ steps 1–4 and 6. Step 5 is only for the Access mode.
    scripts/preview/admin.sh <username> "<display name>"   # hidden password prompt
    ```
 
-   The platform administrator then creates the organizations and team
-   accounts from **إدارة المنصة**.
+   For the competition demo, `scripts/preview/demo-setup.sh` then creates
+   the organization **ملاذ**, owning exactly the 12 aid centers, and the
+   NGO accounts (hidden password prompts). See `docs/operations/demo.md`.
+   Otherwise the platform administrator manages organizations and accounts
+   from **إدارة المنصة**.
 
 2. **Install `cloudflared`** as a user binary. No system service is needed.
    Download `cloudflared-linux-amd64` from the

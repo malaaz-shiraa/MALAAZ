@@ -96,8 +96,46 @@ try {
     extraProtected,
   );
   if (liveIssue) fail(liveIssue);
+
+  // The API must not connect as a table owner or privileged role: an owner
+  // can disable or drop the immutability triggers (scripts/sql/runtime-role.sql).
+  const {
+    rows: [role],
+  } = await client.query(`
+    SELECT r.rolsuper, r.rolcreaterole, r.rolcreatedb, r.rolbypassrls,
+           (SELECT count(*) FROM pg_tables
+             WHERE schemaname = 'public' AND tableowner = r.rolname)::int AS owned,
+           (SELECT count(*) FROM pg_auth_members m WHERE m.member = r.oid)::int AS memberships
+    FROM pg_roles r WHERE r.rolname = current_user`);
+  if (
+    role.rolsuper ||
+    role.rolcreaterole ||
+    role.rolcreatedb ||
+    role.rolbypassrls ||
+    role.owned > 0 ||
+    role.memberships > 0
+  )
+    fail(
+      'the preview API role is privileged or owns tables, so it could disable the immutability triggers; run scripts/preview/setup-database.sh',
+    );
+  const { rows: tables } = await client.query(
+    "SELECT to_regclass('public.request_status_history') AS t",
+  );
+  if (tables[0].t) {
+    await client.query('BEGIN');
+    try {
+      await client.query(
+        'ALTER TABLE request_status_history DISABLE TRIGGER request_status_history_immutable',
+      );
+      await client.query('ROLLBACK');
+      fail('the preview API role can disable immutability triggers');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      if (error.code !== '42501' && error.code !== '42704') throw error;
+    }
+  }
   console.log(
-    `[malaz-preview] database ok: ${live.name} on ${endpoint(previewUrl)} (isolated)`,
+    `[malaz-preview] database ok: ${live.name} on ${endpoint(previewUrl)} (isolated, least-privilege role)`,
   );
 } catch (error) {
   fail(`cannot verify the preview database (${error.code ?? error.message})`);

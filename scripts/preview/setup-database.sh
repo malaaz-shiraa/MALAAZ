@@ -63,10 +63,49 @@ if [[ ! -f "$PREVIEW_ENV" ]]; then
 fi
 chmod 600 "$PREVIEW_ENV" "$CONFIG_DIR/postgres-password"
 
-psql_admin() {
+psql_on() {
+  local database="$1"
+  shift
   PGPASSWORD="$(cat "$CONFIG_DIR/postgres-password")" "$bin/psql" -h 127.0.0.1 -p "$PG_PORT" \
-    -U "$PG_SUPERUSER" -d postgres -qAt -v ON_ERROR_STOP=1 "$@"
+    -U "$PG_SUPERUSER" -d "$database" -qAt -v ON_ERROR_STOP=1 "$@"
 }
+psql_admin() { psql_on postgres "$@"; }
+
+# 2b. Least-privilege runtime role. The API never connects as the table
+#     owner, because an owner can disable or drop the immutability triggers.
+#     Migrations use the owner URL (MALAZ_MIGRATION_DATABASE_URL) only.
+RUNTIME_ROLE=malaz_preview_app
+RUNTIME_PW_FILE="$CONFIG_DIR/runtime-password"
+[[ -f "$RUNTIME_PW_FILE" ]] ||
+  node -e 'process.stdout.write(require("crypto").randomBytes(24).toString("hex"))' >"$RUNTIME_PW_FILE"
+chmod 600 "$RUNTIME_PW_FILE"
+if [[ "$(psql_admin -c "SELECT 1 FROM pg_roles WHERE rolname = '$RUNTIME_ROLE'")" != "1" ]]; then
+  psql_admin -c "CREATE ROLE $RUNTIME_ROLE LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE"
+  log "postgres: created least-privilege role $RUNTIME_ROLE"
+fi
+# The password reaches psql on stdin, never on a command line.
+RUNTIME_ROLE="$RUNTIME_ROLE" node -e '
+  const pw = require("fs").readFileSync(process.argv[1], "utf8").trim();
+  process.stdout.write(`ALTER ROLE ${process.env.RUNTIME_ROLE} PASSWORD \x27${pw}\x27;\n`);
+' "$RUNTIME_PW_FILE" | psql_admin
+# preview.env: DATABASE_URL -> runtime role, MALAZ_MIGRATION_DATABASE_URL ->
+# owner. Every other value (HMAC keys) is kept as it is.
+PREVIEW_ENV_PATH="$PREVIEW_ENV" OWNER_PW_FILE="$CONFIG_DIR/postgres-password" RUNTIME_PW_FILE="$RUNTIME_PW_FILE" \
+  PG_PORT="$PG_PORT" PG_SUPERUSER="$PG_SUPERUSER" PG_DATABASE="$PG_DATABASE" RUNTIME_ROLE="$RUNTIME_ROLE" node -e '
+  const fs = require("fs");
+  const e = process.env;
+  const url = (user, pwFile) =>
+    `postgresql://${user}:${fs.readFileSync(pwFile, "utf8").trim()}@127.0.0.1:${e.PG_PORT}/${e.PG_DATABASE}`;
+  const wanted = {
+    DATABASE_URL: url(e.RUNTIME_ROLE, e.RUNTIME_PW_FILE),
+    MALAZ_MIGRATION_DATABASE_URL: url(e.PG_SUPERUSER, e.OWNER_PW_FILE),
+  };
+  const lines = fs.readFileSync(e.PREVIEW_ENV_PATH, "utf8").split("\n").filter((l) => l !== "");
+  const kept = lines.filter((l) => !Object.keys(wanted).some((k) => l.startsWith(`${k}=`)));
+  const out = [...kept, ...Object.entries(wanted).map(([k, v]) => `${k}=${v}`)];
+  fs.writeFileSync(e.PREVIEW_ENV_PATH, out.join("\n") + "\n", { mode: 0o600 });
+'
+chmod 600 "$PREVIEW_ENV"
 
 # 3. Database
 if $reset; then
@@ -79,17 +118,30 @@ if [[ "$(psql_admin -c "SELECT 1 FROM pg_database WHERE datname = '$PG_DATABASE'
   log "database: created $PG_DATABASE"
 fi
 
-# 4. Guard before any write, then schema and seed data
+# 4. Guard before any write, migrations as owner, grants, then seed data
+#    through the least-privilege role.
 check_database
 (cd "$ROOT/server" && with_preview_env npx prisma migrate deploy --config prisma.config.js) >>"$STATE_DIR/setup.log" 2>&1 ||
   fail "migrations failed (see $STATE_DIR/setup.log)"
-log "database: migrations applied"
+log "database: migrations applied (as owner)"
+psql_on "$PG_DATABASE" -v owner="$PG_SUPERUSER" -v runtime="$RUNTIME_ROLE" \
+  -f "$ROOT/server/scripts/sql/runtime-role.sql" >>"$STATE_DIR/setup.log" 2>&1 ||
+  fail "runtime role grants failed (see $STATE_DIR/setup.log)"
+log "database: least-privilege grants applied to $RUNTIME_ROLE"
+check_database
 
-# The importer is idempotent: an identical completed import is a no-op.
-(cd "$ROOT/server" && with_preview_env node scripts/import-datasets.js apply-initial \
-  --confirm-initial-import --tracking-code-version 1 --hmac-key-version 1) >>"$STATE_DIR/setup.log" 2>&1 ||
-  fail "dataset import failed (see $STATE_DIR/setup.log)"
-log "database: seeded from data/source (repository datasets only)"
+# Seed only an empty database. Once the preview has been used (new
+# requests, status changes), the importer's strict "identical import" check
+# no longer applies, and re-running setup must not fail because of it.
+if [[ "$(psql_on "$PG_DATABASE" -c "SELECT count(*) FROM centers")" == 0 ]]; then
+  (cd "$ROOT/server" && with_preview_env env -u MALAZ_MIGRATION_DATABASE_URL node scripts/import-datasets.js apply-initial \
+    --confirm-initial-import --tracking-code-version 1 --hmac-key-version 1) >>"$STATE_DIR/setup.log" 2>&1 ||
+    fail "dataset import failed (see $STATE_DIR/setup.log)"
+  log "database: seeded from data/source (repository datasets only)"
+else
+  log "database: seed data already present; import skipped"
+fi
 
-log "done. Create the first platform administrator (interactive, password is not echoed):"
-log "  scripts/preview/admin.sh <username> \"<display name>\""
+log "done. Next (interactive, passwords are never echoed):"
+log "  scripts/preview/admin.sh <username> \"<display name>\"   # first platform administrator"
+log "  scripts/preview/demo-setup.sh                            # demo organization and NGO accounts"

@@ -9,4 +9,4 @@ source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 start_postgres
 check_database
 cd "$ROOT/server"
-with_preview_env node scripts/bootstrap-platform-admin.js "$1" "$2"
+with_preview_env env -u MALAZ_MIGRATION_DATABASE_URL node scripts/bootstrap-platform-admin.js "$1" "$2"

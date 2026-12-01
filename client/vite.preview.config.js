@@ -26,6 +26,49 @@ const previewOnly = {
       `<meta charset="UTF-8" />\n    <meta name="robots" content="${noIndex}" />`,
     ),
   configurePreviewServer(server) {
+    // Public hostnames are served over HTTPS only. Behind Cloudflare the
+    // visitor's scheme arrives in X-Forwarded-Proto / CF-Visitor. Plain HTTP
+    // never carries a password, a session or a tracking code: page loads are
+    // redirected (308), everything else is refused before reaching the API.
+    // Local access (127.0.0.1 / localhost) is unaffected.
+    server.middlewares.use((request, response, next) => {
+      const host = (request.headers.host ?? '').replace(/:\d+$/, '');
+      // Only the configured public hostnames; anything else falls through to
+      // Vite's own host check (403).
+      const isPublic = allowedHosts.some((allowed) =>
+        allowed.startsWith('.')
+          ? host.endsWith(allowed) && host.length > allowed.length
+          : host === allowed,
+      );
+      if (!isPublic) return next();
+      const forwarded = String(request.headers['x-forwarded-proto'] ?? '')
+        .split(',')[0]
+        .trim();
+      let scheme = forwarded;
+      try {
+        scheme ||= JSON.parse(request.headers['cf-visitor'] ?? '{}').scheme;
+      } catch {
+        scheme = '';
+      }
+      if (scheme === 'https') {
+        response.setHeader('Strict-Transport-Security', 'max-age=31536000');
+        return next();
+      }
+      response.setHeader('X-Robots-Tag', noIndex);
+      if (request.method === 'GET' || request.method === 'HEAD') {
+        response.statusCode = 308;
+        response.setHeader('Location', `https://${host}${request.url}`);
+        return response.end();
+      }
+      response.statusCode = 403;
+      response.setHeader('Content-Type', 'application/json; charset=utf-8');
+      return response.end(
+        JSON.stringify({
+          success: false,
+          error: { code: 'HTTPS_REQUIRED', message: 'Use HTTPS' },
+        }),
+      );
+    });
     server.middlewares.use('/robots.txt', (_request, response) => {
       response.setHeader('Content-Type', 'text/plain; charset=utf-8');
       response.end('User-agent: *\nDisallow: /\n');
