@@ -2,8 +2,10 @@ import {
   buildPrecacheName,
   isCacheablePublicApiUrl,
   isSensitiveApiUrl,
+  isStorableResponse,
   obsoleteMalazCaches,
   PUBLIC_API_CACHE_NAME,
+  publicApiUrls,
 } from './pwa/config.js';
 
 const PRECACHE_URLS = self.__WB_MANIFEST.map((entry) =>
@@ -11,21 +13,38 @@ const PRECACHE_URLS = self.__WB_MANIFEST.map((entry) =>
 );
 const PRECACHE_NAME = buildPrecacheName(PRECACHE_URLS);
 
-async function warmEmergencyGuide() {
-  try {
-    const request = new Request('/api/v1/guide');
-    const response = await fetch(request);
-    await cachePublicResponse(request, response);
-  } catch {
-    // Installation must still succeed when the API is temporarily unavailable.
-  }
+async function warm(url) {
+  const request = new Request(url);
+  const response = await fetch(request);
+  await cachePublicResponse(request, response);
+  return response.ok ? response.clone().json() : null;
+}
+
+// The plan: the guide, the emergency numbers (in the app bundle) and the
+// centers are stored as soon as the site first opens, so they work offline.
+// Every step is best-effort: installation succeeds even when the API is down.
+async function warmOfflineContent() {
+  const settle = (promise) => promise.catch(() => null);
+  const [guide, firstCentersPage] = await Promise.all([
+    settle(warm(publicApiUrls.guide())),
+    settle(warm(publicApiUrls.centersPage(1))),
+    settle(warm(publicApiUrls.activeAidCenters())),
+  ]);
+  const articles = (guide?.data ?? []).map((article) =>
+    settle(warm(publicApiUrls.guideArticle(article.id))),
+  );
+  const totalPages = Math.min(firstCentersPage?.meta?.totalPages ?? 1, 20);
+  const centerPages = Array.from({ length: totalPages - 1 }, (_, index) =>
+    settle(warm(publicApiUrls.centersPage(index + 2))),
+  );
+  await Promise.all([...articles, ...centerPages]);
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.all([
       caches.open(PRECACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)),
-      warmEmergencyGuide(),
+      warmOfflineContent(),
     ]),
   );
 });
@@ -48,8 +67,7 @@ self.addEventListener('activate', (event) => {
 });
 
 async function cachePublicResponse(request, response) {
-  const contentType = response.headers.get('content-type') ?? '';
-  if (response.ok && contentType.includes('application/json')) {
+  if (isStorableResponse(response)) {
     const cache = await caches.open(PUBLIC_API_CACHE_NAME);
     await cache.put(request, response.clone());
   }

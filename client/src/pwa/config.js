@@ -38,20 +38,46 @@ export const pwaManifest = {
   ],
 };
 
+// Public, non-personal API content that may be kept for offline use: the
+// guide and the center list, plus a single guide article or center. Nothing
+// deeper (e.g. /api/v1/centers/:id/status, a staff view) is ever cached.
+const PUBLIC_API_PATH = /^\/api\/v1\/(?:guide|centers)(?:\/[A-Za-z0-9_-]+)?$/;
+
 export function isCacheablePublicApiUrl(url, origin) {
+  return url.origin === origin && PUBLIC_API_PATH.test(url.pathname);
+}
+
+// Requests the service worker must never answer from or write to a cache.
+export function isSensitiveApiUrl(url) {
   return (
-    url.origin === origin &&
-    (url.pathname.startsWith('/api/v1/guide') ||
-      url.pathname.startsWith('/api/v1/centers'))
+    /^\/api\/v1\/(?:requests|tracking|auth|admin|dashboard)(?:\/|$)/.test(
+      url.pathname,
+    ) || /^\/api\/v1\/centers\/[^/]+\/.+/.test(url.pathname)
   );
 }
 
-export function isSensitiveApiUrl(url) {
+// Responses the server marks as private are never stored, whatever the URL.
+export function isStorableResponse(response) {
+  const cacheControl = response.headers.get('cache-control') ?? '';
+  const contentType = response.headers.get('content-type') ?? '';
   return (
-    url.pathname.startsWith('/api/v1/requests') ||
-    url.pathname.startsWith('/api/v1/tracking')
+    response.ok &&
+    contentType.includes('application/json') &&
+    !/(?:^|,)\s*(?:no-store|private)\b/i.test(cacheControl)
   );
 }
+
+// URLs the pages request for offline-capable public content. The service
+// worker warms exactly these at install, so the cache keys always match.
+export const CENTER_PAGE_SIZE = 100;
+export const publicApiUrls = {
+  guide: () => '/api/v1/guide',
+  guideArticle: (id) => `/api/v1/guide/${encodeURIComponent(id)}`,
+  centersPage: (page) =>
+    `/api/v1/centers?page=${page}&pageSize=${CENTER_PAGE_SIZE}`,
+  activeAidCenters: () =>
+    `/api/v1/centers?type=aid_center&status=active&pageSize=${CENTER_PAGE_SIZE}`,
+};
 
 export function obsoleteMalazCaches(keys, currentPrecacheName) {
   return keys.filter(

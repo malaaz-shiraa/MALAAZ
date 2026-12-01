@@ -1,3 +1,5 @@
+import { CENTER_PAGE_SIZE } from '../pwa/config.js';
+
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 export class ApiClientError extends Error {
@@ -129,8 +131,13 @@ export const api = {
   dashboardCenters: () => apiRequest('/dashboard/centers'),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
+  // Same URLs the service worker warms for offline use (pwa/config.js).
+  listActiveAidCenters: () =>
+    apiRequest(
+      `/centers${queryString({ type: 'aid_center', status: 'active', pageSize: CENTER_PAGE_SIZE })}`,
+    ),
   async listAllCenters() {
-    const pageSize = 100;
+    const pageSize = CENTER_PAGE_SIZE;
     const firstPage = await apiRequest(
       `/centers${queryString({ page: 1, pageSize })}`,
     );

@@ -62,8 +62,7 @@ export function RequestPage() {
   const submissionAttempt = useRef(null);
   const centers = useQuery({
     queryKey: ['active-aid-centers'],
-    queryFn: () =>
-      api.listCenters({ type: 'aid_center', status: 'active', pageSize: 100 }),
+    queryFn: api.listActiveAidCenters,
   });
   const submission = useMutation({
     async mutationFn(payload) {
