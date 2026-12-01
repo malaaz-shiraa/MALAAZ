@@ -99,7 +99,25 @@ async function fingerprint({ centerId, text }) {
     .join('');
 }
 
+const TRACKING_CODE = /^[A-Z0-9-]{4,40}$/i;
+
+// After the server confirms a submission, the device keeps only what the
+// citizen needs to follow it: the tracking code, the center and the times.
+// The request text is deleted. The record expires like a pending one.
+function validSynchronizedRecord(record) {
+  return (
+    UUID_V4.test(record.id) &&
+    UUID_V4.test(record.centerId) &&
+    typeof record.trackingCode === 'string' &&
+    TRACKING_CODE.test(record.trackingCode) &&
+    typeof record.syncedAt === 'string' &&
+    typeof record.expiresAt === 'string' &&
+    !('text' in record)
+  );
+}
+
 function validRecord(record) {
+  if (record?.status === 'synchronized') return validSynchronizedRecord(record);
   return (
     record &&
     UUID_V4.test(record.id) &&
@@ -194,6 +212,51 @@ export function createQueueRepository({
 
     async remove(id) {
       return withStore('readwrite', (store) => requestResult(store.delete(id)));
+    },
+
+    async markSynchronized(id, { trackingCode, syncedAt = now() }) {
+      if (typeof trackingCode !== 'string' || !TRACKING_CODE.test(trackingCode))
+        throw new OfflineStorageError(
+          'INVALID_TRACKING_CODE',
+          'لم يُرجع الخادم كود متابعة صالحًا.',
+        );
+      return withStore('readwrite', async (store) => {
+        const current = await requestResult(store.get(id));
+        if (!current) return null;
+        const synced = syncedAt instanceof Date ? syncedAt : new Date(syncedAt);
+        const record = {
+          id: current.id,
+          centerId: current.centerId,
+          idempotencyKey: current.idempotencyKey,
+          createdAt: current.createdAt,
+          attemptCount: current.attemptCount,
+          status: 'synchronized',
+          trackingCode,
+          syncedAt: synced.toISOString(),
+          expiresAt: new Date(
+            synced.getTime() + QUEUE_EXPIRATION_DAYS * 24 * 60 * 60 * 1000,
+          ).toISOString(),
+          nextAttemptAt: null,
+          lastError: null,
+        };
+        await requestResult(store.put(record));
+        return record;
+      });
+    },
+
+    async removeExpiredSynchronized() {
+      const cutoff = now().getTime();
+      return withStore('readwrite', async (store) => {
+        const entries = await requestResult(store.getAll());
+        const expired = entries.filter(
+          (entry) =>
+            entry.status === 'synchronized' &&
+            new Date(entry.expiresAt).getTime() <= cutoff,
+        );
+        for (const entry of expired)
+          await requestResult(store.delete(entry.id));
+        return expired.length;
+      });
     },
 
     async renewExpired(id) {

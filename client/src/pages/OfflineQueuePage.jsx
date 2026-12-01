@@ -20,6 +20,7 @@ const statusLabels = {
   pending: 'في انتظار الإرسال',
   syncing: 'جارٍ الإرسال',
   retry_wait: 'محفوظ على الجهاز — ستتم المحاولة لاحقًا',
+  synchronized: 'تم الإرسال',
   needs_review: 'يحتاج إلى مراجعة',
   conflict: 'تعارض يتطلب مراجعة',
   expired: 'انتهت الصلاحية',
@@ -28,6 +29,7 @@ const statusTones = {
   pending: 'warning',
   syncing: 'info',
   retry_wait: 'warning',
+  synchronized: 'success',
   needs_review: 'danger',
   conflict: 'danger',
   expired: 'danger',
@@ -39,9 +41,9 @@ export function OfflineQueuePage() {
     online,
     syncing,
     storageError,
-    recentSuccesses,
     sync,
     renewExpired,
+    dismiss,
   } = useOffline();
   const syncable = entries.some((entry) =>
     ['pending', 'retry_wait', 'syncing'].includes(entry.status),
@@ -52,7 +54,7 @@ export function OfflineQueuePage() {
       <PageHeader
         eyebrow="طلبات هذا الجهاز"
         title="الطلبات المحفوظة"
-        description="الطلب المحفوظ على الجهاز لم يصل إلى المنظمة بعد. لا تغلق بيانات المتصفح قبل تأكيد الإرسال."
+        description="الطلب المحفوظ على الجهاز لم يصل إلى المنظمة بعد. لا تمسح بيانات المتصفح قبل ظهور كود المتابعة."
         icon={CloudUpload}
       />
       <section className="section">
@@ -97,17 +99,6 @@ export function OfflineQueuePage() {
             </Alert>
           )}
 
-          {recentSuccesses.map(({ localId, data }) => (
-            <article className="sync-success" key={localId} role="status">
-              <div className="sync-success-head">
-                <CircleCheck aria-hidden="true" />
-                <strong>تم إرسال الطلب بنجاح</strong>
-              </div>
-              <p>احفظ كود المتابعة الآن؛ لا نخزنه في قائمة الجهاز.</p>
-              <TrackingCodeBox code={data.tracking_code} />
-            </article>
-          ))}
-
           {entries.length === 0 ? (
             <EmptyState
               icon={CircleCheck}
@@ -135,8 +126,36 @@ export function OfflineQueuePage() {
                       {formatDateTime(entry.createdAt)}
                     </time>
                   </div>
-                  <p className="queue-card-text">{entry.text}</p>
-                  <small>عدد محاولات الإرسال: {entry.attemptCount}</small>
+                  {entry.status === 'synchronized' ? (
+                    <div className="sync-success" role="status">
+                      <div className="sync-success-head">
+                        <CircleCheck aria-hidden="true" />
+                        <strong>وصل الطلب إلى المنظمة</strong>
+                      </div>
+                      <p>
+                        احفظ كود المتابعة؛ هو الطريقة الوحيدة لمتابعة طلبك.
+                        حذفنا نص الطلب من هذا الجهاز، ويُحذف الكود منه تلقائيًا
+                        بعد 7 أيام أو عندما تحذفه.
+                      </p>
+                      <TrackingCodeBox code={entry.trackingCode} />
+                      <div className="result-actions">
+                        <Link
+                          className={buttonClass({ variant: 'primary' })}
+                          to="/track"
+                        >
+                          متابعة الطلب
+                        </Link>
+                        <Button onClick={() => dismiss(entry.id)}>
+                          حذف الكود من هذا الجهاز
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="queue-card-text">{entry.text}</p>
+                      <small>عدد محاولات الإرسال: {entry.attemptCount}</small>
+                    </>
+                  )}
                   {entry.status === 'expired' && (
                     <div className="expiration-warning">
                       <Alert tone="warning">

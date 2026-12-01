@@ -65,6 +65,7 @@ export async function synchronizeQueue({
     const results = [];
     for (const entry of entries) {
       const currentTime = now();
+      if (entry.status === 'synchronized') continue;
       if (new Date(entry.expiresAt).getTime() <= currentTime.getTime()) {
         await repository.update(entry.id, {
           status: 'expired',
@@ -96,7 +97,15 @@ export async function synchronizeQueue({
           text: entry.text,
           idempotencyKey: entry.idempotencyKey,
         });
-        await repository.remove(entry.id);
+        // Keep the tracking code on the device (text is dropped) so the
+        // citizen can still read it after a reload.
+        const trackingCode = response?.data?.tracking_code;
+        if (repository.markSynchronized && trackingCode)
+          await repository.markSynchronized(entry.id, {
+            trackingCode,
+            syncedAt: now(),
+          });
+        else await repository.remove(entry.id);
         onSuccess({ localId: entry.id, response });
         results.push({ id: entry.id, outcome: 'synchronized' });
       } catch (error) {

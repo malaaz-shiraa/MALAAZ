@@ -31,11 +31,16 @@ function fakeRepository(entries = [baseEntry]) {
       return updated;
     }),
     remove: vi.fn(async (id) => state.delete(id)),
+    markSynchronized: vi.fn(async (id, { trackingCode }) => {
+      const rest = { ...state.get(id) };
+      delete rest.text;
+      state.set(id, { ...rest, status: 'synchronized', trackingCode });
+    }),
   };
 }
 
 describe('offline synchronization', () => {
-  it('submits once with the original key and removes only after confirmation', async () => {
+  it('submits once with the original key and keeps only the code after confirmation', async () => {
     const repository = fakeRepository();
     const submit = vi.fn().mockResolvedValue({
       success: true,
@@ -56,8 +61,23 @@ describe('offline synchronization', () => {
       idempotencyKey: baseEntry.idempotencyKey,
     });
     expect(result[0].outcome).toBe('synchronized');
-    expect(repository.remove).toHaveBeenCalledWith(baseEntry.id);
+    expect(repository.markSynchronized).toHaveBeenCalledWith(baseEntry.id, {
+      trackingCode: 'MZ-0123-4567-89AB',
+      syncedAt: new Date('2026-11-28T00:00:00.000Z'),
+    });
+    expect(repository.remove).not.toHaveBeenCalled();
+    expect(repository.state.get(baseEntry.id)).not.toHaveProperty('text');
     expect(onSuccess).toHaveBeenCalledOnce();
+
+    // A later run never resubmits or expires the confirmed entry.
+    submit.mockClear();
+    await synchronizeQueue({
+      repository,
+      submit,
+      now: () => new Date('2026-12-30T00:00:00.000Z'),
+    });
+    expect(submit).not.toHaveBeenCalled();
+    expect(repository.state.get(baseEntry.id).status).toBe('synchronized');
   });
 
   it.each([

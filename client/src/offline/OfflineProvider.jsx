@@ -33,6 +33,7 @@ export function OfflineProvider({ children, repository: providedRepository }) {
 
   const refresh = useCallback(async () => {
     try {
+      await repository.removeExpiredSynchronized?.();
       setEntries(await repository.list());
       setStorageError(null);
     } catch (error) {
@@ -132,8 +133,10 @@ export function OfflineProvider({ children, repository: providedRepository }) {
     () => ({
       online,
       entries,
-      pendingCount: entries.filter((entry) => entry.status !== 'expired')
-        .length,
+      // Requests still on their way; confirmed ones (code kept) are not pending.
+      pendingCount: entries.filter(
+        (entry) => !['expired', 'synchronized'].includes(entry.status),
+      ).length,
       syncing,
       storageError,
       recentSuccesses,
@@ -143,6 +146,10 @@ export function OfflineProvider({ children, repository: providedRepository }) {
       refresh,
       sync,
       renewExpired,
+      dismiss: async (id) => {
+        await repository.remove(id);
+        await refresh();
+      },
       activateUpdate: async () => {
         await updateServiceWorker.current(true);
         window.location.reload();
@@ -156,6 +163,7 @@ export function OfflineProvider({ children, repository: providedRepository }) {
       recentSuccesses,
       refresh,
       renewExpired,
+      repository,
       storageError,
       sync,
       syncing,

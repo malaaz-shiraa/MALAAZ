@@ -65,6 +65,8 @@ export function RequestPage() {
     queryFn: api.listActiveAidCenters,
   });
   const submission = useMutation({
+    // Must run while offline: it saves the request on the device itself.
+    networkMode: 'always',
     async mutationFn(payload) {
       if (navigator.onLine === false) {
         const queued = await queueSubmission(payload);
