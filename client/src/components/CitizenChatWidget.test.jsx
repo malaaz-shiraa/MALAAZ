@@ -67,13 +67,13 @@ describe('CitizenChatWidget', () => {
 
   it('uses the media query when available', async () => {
     const matchMedia = vi.fn((query) => ({
-      matches: query === '(max-width: 760px)',
+      matches: query === '(max-width: 720px)',
     }));
     setViewport({ matchMedia, width: 1440 });
     renderWidget();
     fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
     expect(await screen.findByText('conversation')).toBeInTheDocument();
-    expect(matchMedia).toHaveBeenCalledWith('(max-width: 760px)');
+    expect(matchMedia).toHaveBeenCalledWith('(max-width: 720px)');
     expect(document.body.style.overflow).toBe('hidden');
   });
 

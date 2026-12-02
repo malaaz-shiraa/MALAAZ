@@ -149,21 +149,46 @@ describe('Citizen portal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
     await screen.findByText(/أهلًا بيك في ملاذ/);
-    fireEvent.change(screen.getByLabelText('وصف احتياجك'), {
-      target: { value: 'نحتاج مياه شرب' },
+    const describe = screen.getByLabelText('وصف احتياجك');
+
+    // Empty and whitespace-only messages are never sent.
+    fireEvent.keyDown(describe, { key: 'Enter' });
+    fireEvent.change(describe, { target: { value: '   ' } });
+    fireEvent.keyDown(describe, { key: 'Enter' });
+    expect(screen.getByLabelText('وصف احتياجك')).toBeInTheDocument();
+
+    // Shift+Enter keeps writing (a new line), Enter sends a multiline message.
+    fireEvent.change(describe, { target: { value: 'نحتاج مياه شرب' } });
+    expect(fireEvent.keyDown(describe, { key: 'Enter', shiftKey: true })).toBe(
+      true,
+    );
+    expect(screen.getByLabelText('وصف احتياجك')).toBeInTheDocument();
+    fireEvent.change(describe, {
+      target: { value: 'نحتاج مياه شرب\nالمية مقطوعة من يومين' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+    expect(fireEvent.keyDown(describe, { key: 'Enter' })).toBe(false);
 
     // The count step is optional; a typed count is echoed as typed.
     const count = await screen.findByLabelText('عدد الأشخاص');
+    expect(
+      screen.getByRole('button', { name: 'مش متأكد' }),
+    ).toBeInTheDocument();
     fireEvent.change(count, { target: { value: '٥' } });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+    fireEvent.keyDown(count, { key: 'Enter' });
     expect(await screen.findByText('٥')).toBeInTheDocument();
-    expect(screen.queryByText('مش متأكد')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'مش متأكد' })).toBeNull();
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: /مركز ملاذ - الدقي/ }),
-    );
+    // Center from the custom dropdown, with the keyboard.
+    const centerSelect = await screen.findByRole('button', {
+      name: /مركز المساعدة/,
+    });
+    fireEvent.keyDown(centerSelect, { key: 'ArrowDown' });
+    const listbox = screen.getByRole('listbox');
+    expect(
+      screen.getByRole('option', { name: /مركز ملاذ - الدقي/ }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(listbox, { key: 'Enter' });
+
     // Review before sending shows the normalized count.
     expect(
       await screen.findByText('5', { selector: '.chat-review-row p' }),
@@ -171,7 +196,9 @@ describe('Citizen portal', () => {
     expect(
       fetchMock.mock.calls.some(([url]) => String(url).endsWith('/requests')),
     ).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'تأكيد وإرسال الطلب' }));
+    const confirm = screen.getByRole('button', { name: 'تأكيد وإرسال الطلب' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
 
     expect(await screen.findByText('MZ-0123-4567-89AB')).toBeInTheDocument();
     const submissions = fetchMock.mock.calls.filter(([url]) =>
@@ -180,11 +207,118 @@ describe('Citizen portal', () => {
     expect(submissions).toHaveLength(1);
     expect(JSON.parse(submissions[0][1].body)).toEqual({
       center_id: center.id,
-      text: 'نحتاج مياه شرب\nعددنا 5 أفراد',
+      text: 'نحتاج مياه شرب\nالمية مقطوعة من يومين\nعددنا 5 أفراد',
     });
     expect(submissions[0][1].headers['Idempotency-Key']).toMatch(
       /^[0-9a-f-]{36}$/,
     );
+  });
+
+  it('minimizes, restores and closes the assistant, keeping the draft', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).includes('/centers'))
+        return response({ success: true, data: [center], meta: { total: 1 } });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    const view = renderApp('/');
+    const launcher = screen.getByRole('button', { name: 'افتح مساعد ملاذ' });
+    fireEvent.click(launcher);
+    const box = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(box, { target: { value: 'محتاجين بطاطين للأطفال' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await screen.findByLabelText('عدد الأشخاص');
+
+    const widget = document.querySelector('.citizen-chat-widget');
+    fireEvent.click(screen.getByRole('button', { name: 'تصغير المحادثة' }));
+    expect(widget).toHaveAttribute('data-chat-state', 'minimized');
+    expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'توسيع المحادثة' }));
+    expect(widget).toHaveAttribute('data-chat-state', 'open');
+    expect(screen.getByText('محتاجين بطاطين للأطفال')).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'إغلاق المحادثة' }));
+    expect(widget).toHaveAttribute('data-chat-state', 'closed');
+    expect(screen.getByRole('dialog', { hidden: true })).not.toBeVisible();
+    fireEvent.click(launcher);
+    expect(await screen.findByLabelText('عدد الأشخاص')).toBeVisible();
+
+    // A full reload restores the saved draft from this device.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    view.unmount();
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    expect(
+      await screen.findByText('محتاجين بطاطين للأطفال'),
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText('عدد الأشخاص')).toBeInTheDocument();
+  });
+
+  it('keeps the review after a rejected submission and retries with the same key', async () => {
+    let attempts = 0;
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url, options = {}) => {
+        if (String(url).includes('/centers'))
+          return response({
+            success: true,
+            data: [center],
+            meta: { total: 1 },
+          });
+        if (String(url).endsWith('/requests') && options.method === 'POST') {
+          attempts += 1;
+          if (attempts === 1)
+            return response(
+              {
+                success: false,
+                error: { code: 'VALIDATION_ERROR', message: 'تعذر قبول الطلب' },
+              },
+              400,
+            );
+          return response(
+            {
+              success: true,
+              data: {
+                tracking_code: 'MZ-AAAA-BBBB-CCCC',
+                status: 'new',
+                created_at: '2026-11-27T00:00:00.000Z',
+                urgent: false,
+              },
+            },
+            201,
+          );
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      });
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    const box = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(box, { target: { value: 'محتاجين علاج لأمي' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('button', { name: 'مش متأكد' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /مركز المساعدة/ }),
+    );
+    fireEvent.click(screen.getByRole('option', { name: /مركز ملاذ - الدقي/ }));
+    expect(
+      await screen.findByText('غير محدد', { selector: '.chat-review-row p' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد وإرسال الطلب' }));
+    expect(await screen.findByText(/تعذر/)).toBeInTheDocument();
+    expect(
+      screen.getByText('محتاجين علاج لأمي', { selector: '.chat-review-row p' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد وإرسال الطلب' }));
+    expect(await screen.findByText('MZ-AAAA-BBBB-CCCC')).toBeInTheDocument();
+
+    const posts = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/requests'),
+    );
+    expect(posts).toHaveLength(2);
+    expect(posts[0][1].headers['Idempotency-Key']).toBe(
+      posts[1][1].headers['Idempotency-Key'],
+    );
+    expect(JSON.parse(posts[1][1].body).text).toBe('محتاجين علاج لأمي');
   });
 
   it('submits only center_id and text and shows a real tracking code', async () => {
