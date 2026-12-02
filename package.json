@@ -26,5 +26,10 @@
     "globals": "17.14.0",
     "jsdom": "27.2.0",
     "prettier": "3.10.1"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "argon2@0.45.2": true,
+    "prisma@7.10.1": true
   }
 }
