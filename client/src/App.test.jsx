@@ -54,6 +54,12 @@ afterEach(async () => {
     request.onerror = resolve;
     request.onblocked = resolve;
   });
+  await new Promise((resolve) => {
+    const request = indexedDB.deleteDatabase('malaz-chat-drafts');
+    request.onsuccess = resolve;
+    request.onerror = resolve;
+    request.onblocked = resolve;
+  });
 });
 
 describe('Citizen portal', () => {
@@ -70,6 +76,38 @@ describe('Citizen portal', () => {
       'href',
       '/track',
     );
+  });
+
+  it('opens the floating citizen assistant without navigating away', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).includes('/centers'))
+        return response({ success: true, data: [center], meta: { total: 1 } });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    renderApp('/');
+
+    const launcher = screen.getByRole('button', { name: 'افتح مساعد ملاذ' });
+    expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(launcher);
+
+    expect(await screen.findByText(/أهلًا بيك في ملاذ/)).toBeInTheDocument();
+    expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('heading', { name: 'اطلب المساعدة وتابعها بأمان' })).toBeInTheDocument();
+
+    fireEvent.click(launcher);
+    expect(launcher).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('opens the floating assistant from the home-page call to action', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).includes('/centers'))
+        return response({ success: true, data: [center], meta: { total: 1 } });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    renderApp('/');
+
+    fireEvent.click(screen.getByRole('button', { name: 'تحدث مع مساعد ملاذ' }));
+    expect(await screen.findByText(/أهلًا بيك في ملاذ/)).toBeInTheDocument();
   });
 
   it('submits only center_id and text and shows a real tracking code', async () => {

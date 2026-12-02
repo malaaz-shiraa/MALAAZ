@@ -14,6 +14,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { buttonClass } from './ui/Button.jsx';
+import { CitizenChatWidget } from './CitizenChatWidget.jsx';
 
 const primaryNavigation = [
   { to: '/', label: 'الرئيسية', icon: House },
@@ -186,6 +187,7 @@ export function AppLayout() {
           {online && offlineReady && <span>التطبيق جاهز للعمل دون اتصال</span>}
         </div>
       </footer>
+      <CitizenChatWidget />
       <nav className="mobile-tabbar" aria-label="التنقل على الهاتف">
         {mobileNavigation.map(({ to, label, icon: Icon, primary }) => (
           <NavLink

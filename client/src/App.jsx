@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 
 import { AppLayout } from './components/AppLayout.jsx';
 import { CenterDetailPage } from './pages/CenterDetailPage.jsx';
@@ -9,7 +9,6 @@ import { GuidePage } from './pages/GuidePage.jsx';
 import { HomePage } from './pages/HomePage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { RequestPage } from './pages/RequestPage.jsx';
-import { ConversationPage } from './pages/ConversationPage.jsx';
 import { OfflineQueuePage } from './pages/OfflineQueuePage.jsx';
 import { TrackingPage } from './pages/TrackingPage.jsx';
 import { OfflineProvider } from './offline/OfflineProvider.jsx';
@@ -121,7 +120,7 @@ function App() {
                 <Route element={<AppLayout />}>
                   <Route index element={<HomePage />} />
                   <Route path="request" element={<RequestPage />} />
-                  <Route path="chat" element={<ConversationPage />} />
+                  <Route path="chat" element={<Navigate to="/" replace />} />
                   <Route
                     path="offline-requests"
                     element={<OfflineQueuePage />}

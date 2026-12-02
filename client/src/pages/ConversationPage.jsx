@@ -9,6 +9,7 @@ import {
   Send,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -37,7 +38,7 @@ function makeMessage(role, text) {
   return { id: `${Date.now()}-${Math.random().toString(16).slice(2)}`, role, text };
 }
 
-export function ConversationPage() {
+export function ConversationPage({ embedded = false, onClose }) {
   const { queueSubmission, online } = useOffline();
   const [draftReady, setDraftReady] = useState(false);
   const [draftWarning, setDraftWarning] = useState('');
@@ -217,7 +218,10 @@ export function ConversationPage() {
               Math.sin(lon / 2) ** 2;
           return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         };
-        const locatedCenters = centerList.filter(\n          (center) => Number.isFinite(center.location?.latitude) && Number.isFinite(center.location?.longitude),\n        );\n        const nearest = locatedCenters.reduce((best, center) => {
+        const locatedCenters = centerList.filter(
+          (center) => Number.isFinite(center.location?.latitude) && Number.isFinite(center.location?.longitude),
+        );
+        const nearest = locatedCenters.reduce((best, center) => {
           const km = distance(center);
           return !best || km < best.km ? { center, km } : best;
         }, null);
@@ -292,11 +296,11 @@ export function ConversationPage() {
     setDraftWarning('');
   }
 
-  if (!draftReady) return <section className="section"><div className="container narrow"><LoadingState /></div></section>;
+  if (!draftReady) return <div className={embedded ? 'chat-embedded-loading' : 'section'}><div className={embedded ? '' : 'container narrow'}><LoadingState /></div></div>;
 
   if (result?.locallyQueued) {
     return (
-      <section className="section"><div className="container narrow">
+      <section className={`section ${embedded ? 'chat-embedded-result' : ''}`}><div className={embedded ? '' : 'container narrow'}>
         <div className="result-card tone-warning" role="status">
           <span className="result-icon"><CloudOff /></span>
           <span className="eyebrow">محفوظ على هذا الجهاز</span>
@@ -310,7 +314,7 @@ export function ConversationPage() {
 
   if (result) {
     return (
-      <section className="section"><div className="container narrow">
+      <section className={`section ${embedded ? 'chat-embedded-result' : ''}`}><div className={embedded ? '' : 'container narrow'}>
         <div className="result-card" role="status">
           <span className="result-icon"><CircleCheck /></span>
           <span className="eyebrow">تم استلام طلبك</span>
@@ -326,7 +330,7 @@ export function ConversationPage() {
 
   return (
     <>
-      <section className="page-header">
+      {!embedded && <section className="page-header">
         <div className="container">
           <div className="page-header-inner">
             <span className="page-header-icon"><MessageCircleHeart /></span>
@@ -337,14 +341,17 @@ export function ConversationPage() {
             </div>
           </div>
         </div>
-      </section>
-      <section className="section">
-        <div className="container chat-page-grid">
-          <div className="chat-card" dir="rtl">
+      </section>}
+      <section className={embedded ? 'chat-embedded-content' : 'section'}>
+        <div className={embedded ? 'chat-embedded-grid' : 'container chat-page-grid'}>
+          <div className={`chat-card ${embedded ? 'chat-card-embedded' : ''}`} dir="rtl">
             <div className="chat-topbar">
               <span className="chat-avatar"><MessageCircleHeart aria-hidden="true" /></span>
               <div><strong>مساعد ملاذ</strong><small>{online ? 'متاح للمساعدة' : 'أنت غير متصل — المسودة محفوظة على جهازك'}</small></div>
-              <Button variant="ghost" onClick={clearDraft} icon={Trash2} disabled={submission.isPending}>مسح المحادثة</Button>
+              <div className="chat-topbar-actions">
+                <Button variant="ghost" onClick={clearDraft} icon={Trash2} disabled={submission.isPending}>مسح المحادثة</Button>
+                {embedded && <Button variant="ghost" icon={X} onClick={onClose} aria-label="إغلاق مساعد ملاذ" />}
+              </div>
             </div>
             {!online && <Alert tone="warning" icon={CloudOff}>تقدر تكمل المحادثة التجريبية إذا كانت المراكز محفوظة على جهازك. عند التأكيد سيُحفظ الطلب محليًا حتى يعود الاتصال.</Alert>}
             {draftWarning && <Alert tone="warning">{draftWarning}</Alert>}
@@ -406,15 +413,15 @@ export function ConversationPage() {
               </form>
               </>
             )}
-            <div className="chat-footer"><span>نسخة أولية للمحادثة — لم يتم ربط نموذج الذكاء الاصطناعي بعد.</span><Link to="/request">الانتقال إلى النموذج العادي <ArrowLeft size={15} /></Link></div>
+            <div className="chat-footer"><span>مساعد ملاذ — نسخة تجريبية موجهة، لم يُربط نموذج المحادثة بعد.</span><Link to="/request">النموذج العادي <ArrowLeft size={15} /></Link></div>
           </div>
-          <aside className="chat-side-note">
+          {!embedded && <aside className="chat-side-note">
             <ShieldCheck aria-hidden="true" />
             <h2>خصوصيتك مهمة</h2>
             <p>اكتب الاحتياج فقط. لا تضف اسمك أو رقم هاتفك أو بيانات تعريفية غير ضرورية.</p>
             <p>تُحفظ مسودة المحادثة على هذا الجهاز لمدة تصل إلى 24 ساعة، ويمكنك مسحها في أي وقت.</p>
             <Link to="/request">تفضّل تعبئة النموذج؟</Link>
-          </aside>
+          </aside>}
         </div>
       </section>
     </>

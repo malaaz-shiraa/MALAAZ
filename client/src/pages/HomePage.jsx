@@ -17,6 +17,7 @@ import { Link } from 'react-router';
 import { EmergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { buttonClass } from '../components/ui/Button.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
+import { openCitizenChat } from '../chat/widget-events.js';
 
 const steps = [
   {
@@ -88,13 +89,14 @@ export function HomePage() {
                 <HandHeart className="btn-glyph" aria-hidden="true" />
                 أرسل طلب مساعدة
               </Link>
-              <Link
+              <button
+                type="button"
                 className={buttonClass({ variant: 'secondary', size: 'lg' })}
-                to="/chat"
+                onClick={openCitizenChat}
               >
                 <MessageCircleHeart className="btn-glyph" aria-hidden="true" />
                 تحدث مع مساعد ملاذ
-              </Link>
+              </button>
               <Link
                 className={buttonClass({ variant: 'secondary', size: 'lg' })}
                 to="/track"

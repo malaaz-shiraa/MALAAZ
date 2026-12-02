@@ -5940,7 +5940,8 @@ input[dir='ltr'] {
 .request-chat-alternative > svg {
   color: var(--brand-700);
 }
-.request-chat-alternative a {
+.request-chat-alternative a,
+.request-chat-alternative button {
   color: var(--link);
   font-weight: 700;
   text-decoration: underline;
@@ -5968,4 +5969,173 @@ input[dir='ltr'] {
   font: inherit;
   font-size: var(--text-sm);
   cursor: pointer;
+}
+
+/* Persistent citizen assistant: floating launcher + embedded conversation. */
+.citizen-chat-widget {
+  position: fixed;
+  z-index: 1200;
+  inset-inline-end: 24px;
+  inset-block-end: 24px;
+  display: grid;
+  justify-items: end;
+  gap: 12px;
+  pointer-events: none;
+}
+.citizen-chat-launcher {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-width: 58px;
+  min-height: 58px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--brand-700, #087568);
+  box-shadow: 0 8px 28px rgb(13 76 67 / 28%);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.citizen-chat-launcher:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px rgb(13 76 67 / 34%);
+}
+.citizen-chat-launcher svg {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+}
+.citizen-chat-launcher:focus-visible {
+  outline: 3px solid var(--focus, #f2b544);
+  outline-offset: 3px;
+}
+.citizen-chat-panel {
+  pointer-events: auto;
+  width: min(440px, calc(100vw - 32px));
+  height: min(690px, calc(100dvh - 112px));
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 18px 60px rgb(20 34 31 / 24%);
+}
+.citizen-chat-panel[hidden] {
+  display: none;
+}
+.chat-embedded-content,
+.chat-embedded-grid,
+.chat-card-embedded {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.chat-embedded-grid {
+  display: flex;
+}
+.chat-card-embedded {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.chat-card-embedded .chat-topbar {
+  flex: 0 0 auto;
+  padding: 12px;
+}
+.chat-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chat-card-embedded .chat-topbar-actions .btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding-inline: 8px;
+}
+.chat-card-embedded .chat-transcript {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  padding: 12px;
+}
+.chat-card-embedded .chat-footer {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+}
+.chat-card-embedded .chat-footer span {
+  max-width: 100%;
+}
+.chat-embedded-result {
+  display: grid;
+  align-items: center;
+  height: 100%;
+  padding: 16px;
+  overflow-y: auto;
+}
+.chat-embedded-result .result-card {
+  padding: 18px;
+}
+.chat-embedded-loading {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+.request-chat-trigger {
+  padding: 0;
+  border: 0;
+  color: var(--link);
+  background: transparent;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (max-width: 760px) {
+  .citizen-chat-widget {
+    inset-inline-end: 12px;
+    inset-block-end: calc(76px + env(safe-area-inset-bottom));
+    gap: 0;
+  }
+  .citizen-chat-launcher {
+    min-width: 54px;
+    min-height: 54px;
+    padding-inline: 15px;
+  }
+  .citizen-chat-panel {
+    position: fixed;
+    inset-inline: 8px;
+    inset-block-end: calc(140px + env(safe-area-inset-bottom));
+    width: auto;
+    height: min(680px, calc(100dvh - 170px - env(safe-area-inset-bottom)));
+    border-radius: 18px;
+  }
+  .chat-card-embedded .chat-topbar > div:nth-child(2) {
+    min-width: 0;
+  }
+  .chat-card-embedded .chat-topbar-actions .btn {
+    font-size: 0;
+  }
+  .chat-card-embedded .chat-topbar-actions .btn svg {
+    margin: 0;
+  }
+  .chat-card-embedded .chat-composer {
+    padding: 10px;
+  }
+  .chat-card-embedded .chat-footer {
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .citizen-chat-launcher {
+    transition: none;
+  }
 }

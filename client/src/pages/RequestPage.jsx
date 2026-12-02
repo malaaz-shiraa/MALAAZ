@@ -23,6 +23,7 @@ import { formatNumber } from '../lib/format.js';
 import { Field } from '../components/ui/Field.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
+import { openCitizenChat } from '../chat/widget-events.js';
 
 // Starters only fill an empty field; the citizen edits the rest. They show
 // the useful details (need, number of people) without asking for identity.
@@ -272,7 +273,7 @@ export function RequestPage() {
       <div className="container request-chat-alternative">
         <MessageCircleHeart aria-hidden="true" />
         <span>تفضّل تحكي احتياجك بدل الكتابة في النموذج؟</span>
-        <Link to="/chat">تحدث مع مساعد ملاذ</Link>
+        <button type="button" className="request-chat-trigger" onClick={openCitizenChat}>تحدث مع مساعد ملاذ</button>
       </div>
       <section className="section">
         <div className="container request-layout">
