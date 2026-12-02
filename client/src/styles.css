@@ -2969,7 +2969,7 @@ input[dir='ltr'] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-block-size: 34px;
+  min-block-size: var(--control-sm);
   padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--radius-sm);
@@ -5423,6 +5423,7 @@ input[dir='ltr'] {
     --control-lg: 52px;
   }
   .input-addon {
+    inset-block: 2px;
     inline-size: 40px;
   }
   .breadcrumbs a,
