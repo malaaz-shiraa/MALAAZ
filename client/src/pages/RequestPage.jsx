@@ -15,6 +15,7 @@ import { Link, useSearchParams } from 'react-router';
 import { api } from '../api/client.js';
 import { Alert, ErrorState, LoadingState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
+import { emergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { TrackingCodeBox } from '../components/TrackingCode.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { formatNumber } from '../lib/format.js';
@@ -24,6 +25,11 @@ import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 
 // Starters only fill an empty field; the citizen edits the rest. They show
 // the useful details (need, number of people) without asking for identity.
+// Advisory for requests the assessment marks urgent (Egyptian demo context).
+const AMBULANCE = emergencyNumbers.find(
+  (item) => item.label === 'الإسعاف',
+).number;
+
 const REQUEST_EXAMPLES = [
   { label: 'مياه', text: 'نحتاج مياه شرب، وعددنا ' },
   { label: 'طعام', text: 'نحتاج طعامًا، وعددنا ' },
@@ -226,6 +232,19 @@ export function RequestPage() {
               هذا الكود هو وسيلتك الوحيدة لمتابعة الطلب. لن نتمكن من استعادته
               لك.
             </p>
+            {submission.data.data.urgent && (
+              <Alert
+                tone="danger"
+                role="alert"
+                title="إذا كانت الحالة خطرة الآن"
+              >
+                اتصل بالإسعاف فورًا على{' '}
+                <a href={`tel:${AMBULANCE}`} className="tabular">
+                  {AMBULANCE}
+                </a>
+                . وصل طلبك إلى المنظمة، لكن الاستجابة قد تستغرق وقتًا.
+              </Alert>
+            )}
             <TrackingCodeBox code={submission.data.data.tracking_code} />
             <Alert tone="info">
               اكتب الكود في مكان آمن أو التقط صورة للشاشة. لا تشاركه إلا مع شخص

@@ -4,6 +4,7 @@ import { ApiError, conflict, notFound } from '../../lib/api-error.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
 import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
+import { reasonIndicators } from '../ai/priority-formula.js';
 import { createDefaultIdempotencyService } from '../idempotency/index.js';
 import { toRequestDetailDto, toRequestListDto } from './requests.dto.js';
 import {
@@ -208,6 +209,8 @@ export function createRequestsService(
                 tracking_code: replay.trackingCode,
                 status: replay.request.status,
                 created_at: replay.request.createdAt.toISOString(),
+                urgent: reasonIndicators(replay.request.aiPriorityReason)
+                  .isUrgent,
               },
             };
           }
@@ -217,6 +220,13 @@ export function createRequestsService(
               tracking_code: prepared.trackingCode,
               status: result.request.status,
               created_at: result.request.createdAt.toISOString(),
+              // Advisory only (AI urgency): the citizen is reminded to call
+              // the ambulance number. It never changes the workflow. Read from
+              // the stored reason, so a replay returns the same answer.
+              urgent: reasonIndicators(
+                result.request.aiPriorityReason ??
+                  assessment?.priority?.priorityReason,
+              ).isUrgent,
             },
           };
         } catch (error) {

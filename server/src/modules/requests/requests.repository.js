@@ -259,7 +259,12 @@ function methods(client) {
           trackingDerivationKeyVersion: true,
           expiresAt: true,
           request: {
-            select: { id: true, status: true, createdAt: true },
+            select: {
+              id: true,
+              status: true,
+              createdAt: true,
+              aiPriorityReason: true,
+            },
           },
         },
       });
@@ -301,7 +306,12 @@ function methods(client) {
     createPublicRequest(data) {
       return client.assistanceRequest.create({
         data,
-        select: { id: true, status: true, createdAt: true },
+        select: {
+          id: true,
+          status: true,
+          createdAt: true,
+          aiPriorityReason: true,
+        },
       });
     },
 

@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 
 import { api } from '../api/client.js';
+import { assessmentSourceOf, reasonIndicators } from '../lib/ai.js';
 import {
   Alert,
   EmptyState,
@@ -46,7 +47,6 @@ import { formatDateTime, formatPeople, shortId } from '../lib/format.js';
 import {
   actorTypeLabels,
   aiAssessmentKindLabels,
-  aiProviderModeLabels,
   centerStatusLabels,
   labelFor,
   needTypeLabels,
@@ -291,11 +291,7 @@ export function StaffRequestDetailPage() {
     meta: (
       <>
         <span>
-          {labelFor(
-            aiProviderModeLabels,
-            entry.providerMode,
-            entry.providerMode,
-          )}
+          {assessmentSourceOf(entry)?.label}
           {entry.providerVersion ? ` · الإصدار ${entry.providerVersion}` : ''}
         </span>
         <time dateTime={entry.createdAt}>
@@ -305,18 +301,21 @@ export function StaffRequestDetailPage() {
     ),
   }));
 
-  // Where the current suggestions come from: simulated model, data imported
-  // from the original dataset, or a production model. Never hidden.
-  const latestModes = new Set(
-    (item.aiAssessments ?? []).map((entry) => entry.providerMode),
-  );
-  const assessmentSource = latestModes.has('production')
-    ? { tone: 'info', label: 'نموذج ذكاء اصطناعي' }
-    : latestModes.has('mock')
-      ? { tone: 'warning', label: 'نموذج محاكاة' }
-      : latestModes.has('legacy_unknown')
-        ? { tone: 'neutral', label: 'منقول من البيانات الأصلية' }
-        : null;
+  // Where the current suggestions come from (latest assessment): local
+  // simulated model, the AI service's model or its keyword fallback, or data
+  // imported from the original dataset. Never hidden, never upgraded.
+  const latestAssessment = (item.aiAssessments ?? []).at(-1);
+  const assessmentSource = assessmentSourceOf(latestAssessment);
+  // Advisory indicators read from the canonical priority reason.
+  const indicators = reasonIndicators(item.priorityReason);
+  const indicatorChips = [
+    indicators.isUrgent && { tone: 'danger', label: 'حالة عاجلة' },
+    indicators.isVulnerable && { tone: 'warning', label: 'فئة أولى بالرعاية' },
+    !indicators.isRequest && {
+      tone: 'neutral',
+      label: 'رسالة ليست طلب مساعدة',
+    },
+  ].filter(Boolean);
 
   const reasonConfig = reasonDialogs[dialog];
   const reasonMethods = {
@@ -548,6 +547,22 @@ export function StaffRequestDetailPage() {
                 item.priorityReason && {
                   term: 'سبب الأولوية',
                   value: item.priorityReason,
+                  full: true,
+                },
+                indicatorChips.length > 0 && {
+                  term: 'مؤشرات استرشادية',
+                  value: (
+                    <span className="indicator-chips">
+                      {indicatorChips.map((chip) => (
+                        <Badge key={chip.label} tone={chip.tone}>
+                          {chip.label}
+                        </Badge>
+                      ))}
+                      <small className="text-subtle">
+                        لا تغيّر حالة الطلب تلقائيًا؛ القرار للفريق.
+                      </small>
+                    </span>
+                  ),
                   full: true,
                 },
               ]}

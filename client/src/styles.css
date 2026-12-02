@@ -5680,3 +5680,11 @@ input[dir='ltr'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Advisory AI indicators on the request detail. */
+.indicator-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

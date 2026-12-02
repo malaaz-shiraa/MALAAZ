@@ -164,6 +164,7 @@ describe('request retry behavior', () => {
         tracking_code: prepared.trackingCode,
         status: 'new',
         created_at: createdAt.toISOString(),
+        urgent: false,
       },
     });
     expect(aiService.assessRequest).not.toHaveBeenCalled();
