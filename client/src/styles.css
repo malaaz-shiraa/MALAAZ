@@ -3082,6 +3082,38 @@ input[dir='ltr'] {
   block-size: 100%;
   isolation: isolate;
 }
+/* Base map unavailable (offline or tile server failing): markers stay
+   visible; this notice sits above them and below the zoom/attribution
+   controls, and offers the center list. */
+.map-tiles-notice {
+  position: absolute;
+  z-index: 700;
+  inset-block-start: 12px;
+  /* Leave room for Leaflet's zoom control at the inline end. */
+  inset-inline-start: 12px;
+  inset-inline-end: 60px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning-border);
+  border-radius: 12px;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 8%);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.map-tiles-notice > svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+.map-tiles-notice p {
+  flex: 1 1 220px;
+  margin: 0;
+}
 .centers-map,
 .map-frame .leaflet-container {
   inline-size: 100%;

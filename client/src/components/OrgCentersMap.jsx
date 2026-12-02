@@ -12,6 +12,7 @@ import {
 } from '../lib/format.js';
 import { requestStatusLabels } from '../lib/labels.js';
 import { EmptyState, ErrorState, Skeleton } from './Feedback.jsx';
+import { MapBoundary } from './MapBoundary.jsx';
 import { CenterStatusBadge } from './ui/Badge.jsx';
 import { buttonClass } from './ui/Button.jsx';
 import { Card } from './ui/DataDisplay.jsx';
@@ -33,6 +34,12 @@ export function OrgCentersMap({ platformAdmin }) {
   });
   const centers = useMemo(() => query.data ?? [], [query.data]);
   const [selectedId, setSelectedId] = useState(null);
+  // The center list beside the map works without map tiles.
+  const showList = () => {
+    const list = document.querySelector('.org-map-list');
+    list?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    list?.querySelector('button, a')?.focus({ preventScroll: true });
+  };
   const selected =
     centers.find((center) => center.id === selectedId) ?? centers[0] ?? null;
 
@@ -68,15 +75,18 @@ export function OrgCentersMap({ platformAdmin }) {
       ) : (
         <div className="org-map-layout">
           <div className="org-map-frame">
-            <Suspense fallback={<Skeleton width="100%" height={360} />}>
-              <CenterMap
-                centers={centers}
-                selectedId={selected?.id}
-                onSelect={setSelectedId}
-                badgeFor={openCount}
-                label="خريطة مراكز المنظمة وعدد الطلبات المفتوحة"
-              />
-            </Suspense>
+            <MapBoundary onShowList={showList}>
+              <Suspense fallback={<Skeleton width="100%" height={360} />}>
+                <CenterMap
+                  centers={centers}
+                  selectedId={selected?.id}
+                  onSelect={setSelectedId}
+                  badgeFor={openCount}
+                  onShowList={showList}
+                  label="خريطة مراكز المنظمة وعدد الطلبات المفتوحة"
+                />
+              </Suspense>
+            </MapBoundary>
           </div>
           <div className="org-map-side">
             {selected && (

@@ -109,6 +109,7 @@ scripts/preview/stop.sh --all                   # stop everything, including the
 | Staff authentication              | `docs/security/staff-authentication.md` |
 | Data retention, deletion, privacy | `docs/security/data-retention.md`       |
 | AI integration (for the AI team)  | `docs/ai/integration.md`                |
+| Maps and tile policy              | `docs/operations/maps.md`               |
 | Production, migrations, backups   | `docs/operations/production.md`         |
 | Team preview                      | `docs/operations/team-preview.md`       |
 | Competition demo                  | `docs/operations/demo.md`               |

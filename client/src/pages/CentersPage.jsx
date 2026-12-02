@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { lazy, Suspense, useMemo, useState } from 'react';
 
+import { MapBoundary } from '../components/MapBoundary.jsx';
+
 import { api } from '../api/client.js';
 import { CenterCard, typeLabels } from '../components/CenterCard.jsx';
 import {
@@ -406,20 +408,23 @@ export function CentersPage() {
                       </span>
                       <small>العلامة الرمادية تعني أن المكان غير نشط.</small>
                     </div>
-                    <Suspense
-                      fallback={
-                        <div className="map-loading-skeleton">
-                          <LoadingState label="جارٍ تجهيز الخريطة..." />
-                        </div>
-                      }
-                    >
-                      <CenterMap
-                        centers={filteredCenters}
-                        onSelect={setSelectedCenterId}
-                        userPosition={userPosition}
-                        selectedId={selectedCenterId}
-                      />
-                    </Suspense>
+                    <MapBoundary onShowList={() => setView('list')}>
+                      <Suspense
+                        fallback={
+                          <div className="map-loading-skeleton">
+                            <LoadingState label="جارٍ تجهيز الخريطة..." />
+                          </div>
+                        }
+                      >
+                        <CenterMap
+                          centers={filteredCenters}
+                          onSelect={setSelectedCenterId}
+                          userPosition={userPosition}
+                          selectedId={selectedCenterId}
+                          onShowList={() => setView('list')}
+                        />
+                      </Suspense>
+                    </MapBoundary>
                   </div>
                   <aside className="map-detail-panel" aria-live="polite">
                     <Field label="اختيار يدوي" htmlFor="manual-center">

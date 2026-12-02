@@ -1,15 +1,56 @@
 import L from 'leaflet';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
 
 import { countLabel, nouns } from '../lib/format.js';
+import {
+  OSM_ATTRIBUTION,
+  OSM_TILE_URL,
+  tileProvider,
+} from '../lib/map-tiles.js';
 import { statusLabels, typeLabels } from './CenterCard.jsx';
+import { MapUnavailableNotice } from './MapNotice.jsx';
 
-export const OSM_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
-export const DEFAULT_TILE_URL =
-  'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export { OSM_ATTRIBUTION };
+export const DEFAULT_TILE_URL = OSM_TILE_URL;
+
+// Base-map health. A blocked or unreachable tile server must never hide the
+// centers: markers keep rendering, and the user is offered the center list,
+// which also works offline.
+function useTileHealth() {
+  const [state, setState] = useState(() =>
+    globalThis.navigator?.onLine === false ? 'offline' : 'ok',
+  );
+  const counts = useRef({ loaded: 0, failed: 0 });
+  useEffect(() => {
+    const update = () => {
+      counts.current = { loaded: 0, failed: 0 };
+      setState(navigator.onLine === false ? 'offline' : 'ok');
+    };
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+  const eventHandlers = useMemo(
+    () => ({
+      tileload() {
+        counts.current.loaded += 1;
+        setState((current) => (current === 'failed' ? 'ok' : current));
+      },
+      tileerror() {
+        counts.current.failed += 1;
+        const { loaded, failed } = counts.current;
+        if (failed >= 3 && failed > loaded) setState('failed');
+      },
+    }),
+    [],
+  );
+  return { state, eventHandlers };
+}
 
 // Lucide icon geometry (ISC) inlined because Leaflet markers are HTML strings.
 const markerGlyphs = {
@@ -138,9 +179,10 @@ export const CenterMap = memo(function CenterMap({
   userPosition,
   selectedId,
   badgeFor,
+  onShowList,
   label = 'خريطة مراكز الخدمات',
 }) {
-  const tileUrl = import.meta.env.VITE_MAP_TILE_URL ?? DEFAULT_TILE_URL;
+  const tiles = useTileHealth();
   // Out-of-service centers stay outside the clusters so they are always
   // visible, in grey, at any zoom (the plan's "closed center turns grey").
   const inService = centers.filter((c) => c.operationalStatus === 'active');
@@ -155,7 +197,14 @@ export const CenterMap = memo(function CenterMap({
         scrollWheelZoom
         className="centers-map"
       >
-        <TileLayer attribution={OSM_ATTRIBUTION} url={tileUrl} maxZoom={19} />
+        <TileLayer
+          url={tileProvider.url}
+          attribution={tileProvider.attribution}
+          maxZoom={tileProvider.maxZoom}
+          referrerPolicy={tileProvider.referrerPolicy}
+          keepBuffer={tileProvider.keepBuffer}
+          eventHandlers={tiles.eventHandlers}
+        />
         <FitVisibleCenters centers={centers} userPosition={userPosition} />
         <RevealSelectedCenter centers={centers} selectedId={selectedId} />
         <MarkerClusterGroup
@@ -194,6 +243,9 @@ export const CenterMap = memo(function CenterMap({
           </Marker>
         )}
       </MapContainer>
+      {tiles.state !== 'ok' && (
+        <MapUnavailableNotice reason={tiles.state} onShowList={onShowList} />
+      )}
     </div>
   );
 });

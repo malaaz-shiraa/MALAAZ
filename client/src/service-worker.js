@@ -110,6 +110,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
 
+  // Third-party requests (notably map tiles) go straight to the network:
+  // never cached, prefetched or stored for offline use (OSM tile policy).
+  if (url.origin !== self.location.origin) return;
   if (isSensitiveApiUrl(url)) return;
 
   if (isCacheablePublicApiUrl(url, self.location.origin)) {

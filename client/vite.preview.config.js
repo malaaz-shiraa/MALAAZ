@@ -93,7 +93,12 @@ export default mergeConfig(
         'X-Robots-Tag': noIndex,
         'X-Frame-Options': 'DENY',
         'X-Content-Type-Options': 'nosniff',
-        'Referrer-Policy': 'no-referrer',
+        // Origin-only Referer on cross-origin requests: the OpenStreetMap tile
+        // policy requires browsers to send a Referer (a restrictive policy
+        // that suppresses it gets tiles blocked). Paths never leave the site,
+        // and nothing is sent on an HTTPS-to-HTTP downgrade. The API keeps
+        // its own `no-referrer` (JSON responses).
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
       },
       // Forward as-is: X-Forwarded-For set by Cloudflare passes through
       // untouched, so the API (TRUST_PROXY=1) rate-limits per visitor.
