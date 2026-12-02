@@ -9,6 +9,7 @@ import { GuidePage } from './pages/GuidePage.jsx';
 import { HomePage } from './pages/HomePage.jsx';
 import { NotFoundPage } from './pages/NotFoundPage.jsx';
 import { RequestPage } from './pages/RequestPage.jsx';
+import { ConversationPage } from './pages/ConversationPage.jsx';
 import { OfflineQueuePage } from './pages/OfflineQueuePage.jsx';
 import { TrackingPage } from './pages/TrackingPage.jsx';
 import { OfflineProvider } from './offline/OfflineProvider.jsx';
@@ -120,6 +121,7 @@ function App() {
                 <Route element={<AppLayout />}>
                   <Route index element={<HomePage />} />
                   <Route path="request" element={<RequestPage />} />
+                  <Route path="chat" element={<ConversationPage />} />
                   <Route
                     path="offline-requests"
                     element={<OfflineQueuePage />}

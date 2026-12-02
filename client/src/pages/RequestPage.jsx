@@ -6,6 +6,7 @@ import {
   Info,
   LocateFixed,
   MapPin,
+  MessageCircleHeart,
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react';
@@ -268,6 +269,11 @@ export function RequestPage() {
         description="اكتب طلبك بالعربية واختر مركزًا نشطًا. لا نطلب اسمك أو رقم هاتفك."
         icon={HandHeart}
       />
+      <div className="container request-chat-alternative">
+        <MessageCircleHeart aria-hidden="true" />
+        <span>تفضّل تحكي احتياجك بدل الكتابة في النموذج؟</span>
+        <Link to="/chat">تحدث مع مساعد ملاذ</Link>
+      </div>
       <section className="section">
         <div className="container request-layout">
           <form className="form-card" onSubmit={submit} noValidate>

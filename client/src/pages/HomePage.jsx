@@ -8,6 +8,7 @@ import {
   LocateFixed,
   MapPin,
   MessageSquareText,
+  MessageCircleHeart,
   SearchCheck,
   WifiOff,
 } from 'lucide-react';
@@ -86,6 +87,13 @@ export function HomePage() {
               >
                 <HandHeart className="btn-glyph" aria-hidden="true" />
                 أرسل طلب مساعدة
+              </Link>
+              <Link
+                className={buttonClass({ variant: 'secondary', size: 'lg' })}
+                to="/chat"
+              >
+                <MessageCircleHeart className="btn-glyph" aria-hidden="true" />
+                تحدث مع مساعد ملاذ
               </Link>
               <Link
                 className={buttonClass({ variant: 'secondary', size: 'lg' })}
