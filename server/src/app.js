@@ -17,7 +17,10 @@ import { createGuideController } from './modules/guide/guide.controller.js';
 import { createGuideRepository } from './modules/guide/guide.repository.js';
 import { createGuideRouter } from './modules/guide/guide.routes.js';
 import { createGuideService } from './modules/guide/guide.service.js';
-import { createAiRouter, createDefaultAiService } from './modules/ai/index.js';
+import {
+  createAiRouter,
+  createConfiguredAiService,
+} from './modules/ai/index.js';
 import { createRequestsController } from './modules/requests/requests.controller.js';
 import { createRequestsRepository } from './modules/requests/requests.repository.js';
 import { createRequestsRouter } from './modules/requests/requests.routes.js';
@@ -95,9 +98,13 @@ export function createApp({
   const resolvedCentersService =
     centersService ??
     createCentersService(createCentersRepository(prismaClient));
+  const resolvedAiService =
+    aiService ?? createConfiguredAiService({ config: env, logger });
   const resolvedRequestsService =
     requestsService ??
-    createRequestsService(createRequestsRepository(prismaClient));
+    createRequestsService(createRequestsRepository(prismaClient), {
+      aiService: resolvedAiService,
+    });
   const resolvedGuideService =
     guideService ?? createGuideService(createGuideRepository());
   const resolvedTrackingService =
@@ -166,10 +173,7 @@ export function createApp({
       submissionRateLimiter,
     }),
   );
-  application.use(
-    '/api/v1/ai',
-    createAiRouter(aiService ?? createDefaultAiService()),
-  );
+  application.use('/api/v1/ai', createAiRouter(resolvedAiService));
   application.use(
     '/api/v1/tracking',
     createTrackingRouter(createTrackingController(resolvedTrackingService), {

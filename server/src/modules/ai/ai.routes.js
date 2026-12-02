@@ -38,6 +38,20 @@ export function createAiRouter(
   } = {},
 ) {
   const router = Router();
+  // The test endpoints always use the local deterministic rules: they are
+  // synchronous and never send staff-entered text to a remote service.
+  const local = aiService.local ?? aiService;
+  // Operator check of the configured provider (platform administrators
+  // only). Reports the mode and reachability, never the URL or key.
+  router.get(
+    '/health',
+    requireAuthenticatedStaff,
+    requirePermission('platform:admin'),
+    async (_request, response) => {
+      const health = (await aiService.health?.()) ?? { mode: 'mock' };
+      response.json({ success: true, data: health });
+    },
+  );
   router.use(
     requireAuthenticatedStaff,
     requirePermission('requests:read'),
@@ -48,7 +62,7 @@ export function createAiRouter(
     '/classify',
     validate({ body: classifyBodySchema }),
     (request, response) => {
-      const { classification } = aiService.assessRequest(
+      const { classification } = local.assessRequest(
         request.validated.body.text,
       );
       response.json({
@@ -70,7 +84,7 @@ export function createAiRouter(
     '/priority',
     validate({ body: priorityBodySchema }),
     (request, response) => {
-      const priority = aiService.assessPriority(request.validated.body);
+      const priority = local.assessPriority(request.validated.body);
       response.json({
         success: true,
         data: {
