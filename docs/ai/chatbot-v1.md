@@ -5,6 +5,7 @@
 This release adds an optional guided conversation at `/chat`. The existing citizen form at `/request` remains unchanged and is still available from the home page and the chat screen.
 
 The first implementation is deliberately a deterministic conversation flow, not a language model. It gathers:
+
 1. The citizen's original free-text description.
 2. An optional people count, with Arabic-Indic and Persian digits accepted.
 3. The citizen's selected active aid center, manually or using device-only geolocation.

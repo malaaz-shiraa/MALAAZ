@@ -92,10 +92,20 @@ describe('Citizen portal', () => {
 
     expect(await screen.findByText(/أهلًا بيك في ملاذ/)).toBeInTheDocument();
     expect(launcher).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('heading', { name: 'اطلب المساعدة وتابعها بأمان' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'اطلب المساعدة وتابعها بأمان' }),
+    ).toBeInTheDocument();
 
     fireEvent.click(launcher);
     expect(launcher).toHaveAttribute('aria-expanded', 'false');
+
+    // Reopening keeps the same conversation mounted (no reload, no navigation).
+    fireEvent.click(launcher);
+    expect(launcher).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/أهلًا بيك في ملاذ/)).toBeVisible();
+    expect(
+      screen.getByRole('heading', { name: 'اطلب المساعدة وتابعها بأمان' }),
+    ).toBeInTheDocument();
   });
 
   it('opens the floating assistant from the home-page call to action', async () => {
@@ -108,6 +118,73 @@ describe('Citizen portal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'تحدث مع مساعد ملاذ' }));
     expect(await screen.findByText(/أهلًا بيك في ملاذ/)).toBeInTheDocument();
+  });
+
+  it('completes a request through the floating assistant with one submission', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url, options = {}) => {
+        if (String(url).includes('/centers'))
+          return response({
+            success: true,
+            data: [center],
+            meta: { total: 1 },
+          });
+        if (String(url).endsWith('/requests') && options.method === 'POST')
+          return response(
+            {
+              success: true,
+              data: {
+                tracking_code: 'MZ-0123-4567-89AB',
+                status: 'new',
+                created_at: '2026-11-27T00:00:00.000Z',
+                urgent: false,
+              },
+            },
+            201,
+          );
+        throw new Error(`Unexpected request: ${url}`);
+      });
+    renderApp('/');
+
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    await screen.findByText(/أهلًا بيك في ملاذ/);
+    fireEvent.change(screen.getByLabelText('وصف احتياجك'), {
+      target: { value: 'نحتاج مياه شرب' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+
+    // The count step is optional; a typed count is echoed as typed.
+    const count = await screen.findByLabelText('عدد الأشخاص');
+    fireEvent.change(count, { target: { value: '٥' } });
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+    expect(await screen.findByText('٥')).toBeInTheDocument();
+    expect(screen.queryByText('مش متأكد')).toBeNull();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: /مركز ملاذ - الدقي/ }),
+    );
+    // Review before sending shows the normalized count.
+    expect(
+      await screen.findByText('5', { selector: '.chat-review-row p' }),
+    ).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith('/requests')),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'تأكيد وإرسال الطلب' }));
+
+    expect(await screen.findByText('MZ-0123-4567-89AB')).toBeInTheDocument();
+    const submissions = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/requests'),
+    );
+    expect(submissions).toHaveLength(1);
+    expect(JSON.parse(submissions[0][1].body)).toEqual({
+      center_id: center.id,
+      text: 'نحتاج مياه شرب\nعددنا 5 أفراد',
+    });
+    expect(submissions[0][1].headers['Idempotency-Key']).toMatch(
+      /^[0-9a-f-]{36}$/,
+    );
   });
 
   it('submits only center_id and text and shows a real tracking code', async () => {

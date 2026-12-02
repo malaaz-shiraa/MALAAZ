@@ -10,6 +10,19 @@ const ConversationPage = lazy(() =>
   })),
 );
 
+const MOBILE_QUERY = '(max-width: 760px)';
+
+// The panel covers the screen on mobile, so the page behind it must not
+// scroll. matchMedia is missing in some embedded browsers and in jsdom; fall
+// back to the viewport width instead of throwing.
+export function isMobileViewport() {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(MOBILE_QUERY).matches === true;
+  }
+  return window.innerWidth <= 760;
+}
+
 export function CitizenChatWidget() {
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
@@ -40,7 +53,7 @@ export function CitizenChatWidget() {
   useEffect(() => {
     if (!open) return undefined;
     const previousOverflow = document.body.style.overflow;
-    if (window.matchMedia('(max-width: 760px)').matches) {
+    if (isMobileViewport()) {
       document.body.style.overflow = 'hidden';
     }
     return () => {
@@ -60,7 +73,11 @@ export function CitizenChatWidget() {
         hidden={!open}
       >
         {hasOpened && (
-          <Suspense fallback={<div className="chat-embedded-loading">جارٍ فتح المحادثة…</div>}>
+          <Suspense
+            fallback={
+              <div className="chat-embedded-loading">جارٍ فتح المحادثة…</div>
+            }
+          >
             <ConversationPage embedded onClose={() => setOpen(false)} />
           </Suspense>
         )}
@@ -76,7 +93,11 @@ export function CitizenChatWidget() {
           else showChat();
         }}
       >
-        {open ? <X aria-hidden="true" /> : <MessageCircleHeart aria-hidden="true" />}
+        {open ? (
+          <X aria-hidden="true" />
+        ) : (
+          <MessageCircleHeart aria-hidden="true" />
+        )}
         <span>{open ? 'إغلاق' : 'مساعد ملاذ'}</span>
       </button>
     </div>

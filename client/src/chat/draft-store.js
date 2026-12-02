@@ -28,12 +28,14 @@ export async function saveChatDraft(draft, now = Date.now()) {
   const database = await openDatabase();
   try {
     const transaction = database.transaction(STORE_NAME, 'readwrite');
-    await requestResult(transaction.objectStore(STORE_NAME).put({
-      id: DRAFT_KEY,
-      ...draft,
-      updatedAt: now,
-      expiresAt: now + CHAT_DRAFT_TTL_MS,
-    }));
+    await requestResult(
+      transaction.objectStore(STORE_NAME).put({
+        id: DRAFT_KEY,
+        ...draft,
+        updatedAt: now,
+        expiresAt: now + CHAT_DRAFT_TTL_MS,
+      }),
+    );
     await new Promise((resolve, reject) => {
       transaction.oncomplete = resolve;
       transaction.onerror = () => reject(transaction.error);
@@ -48,7 +50,9 @@ export async function loadChatDraft(now = Date.now()) {
   const database = await openDatabase();
   try {
     const transaction = database.transaction(STORE_NAME, 'readonly');
-    const record = await requestResult(transaction.objectStore(STORE_NAME).get(DRAFT_KEY));
+    const record = await requestResult(
+      transaction.objectStore(STORE_NAME).get(DRAFT_KEY),
+    );
     if (!record) return null;
     if (!Number.isFinite(record.expiresAt) || record.expiresAt <= now) {
       await deleteChatDraft();

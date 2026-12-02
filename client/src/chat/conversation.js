@@ -35,7 +35,9 @@ const NUMBER_WORDS = {
 function normalizeDigits(value) {
   return String(value ?? '').replace(/[٠-٩۰-۹]/g, (digit) => {
     const arabicIndex = DIGITS.indexOf(digit);
-    return String(arabicIndex >= 0 ? arabicIndex : PERSIAN_DIGITS.indexOf(digit));
+    return String(
+      arabicIndex >= 0 ? arabicIndex : PERSIAN_DIGITS.indexOf(digit),
+    );
   });
 }
 
@@ -46,6 +48,8 @@ function normalizeNumberToken(value) {
 
 export function parsePeopleCount(value) {
   const clean = String(value ?? '').trim();
+  // The count is optional: an empty answer means "not stated".
+  if (!clean) return { valid: true, value: '' };
   if (/^(مش متأكد|مش عارف|لا اعرف|غير معروف|مش عارفة)$/i.test(clean))
     return { valid: true, value: '' };
   const normalized = normalizeDigits(clean);
@@ -66,7 +70,8 @@ export function parsePeopleCount(value) {
 // must not be mistaken for the number of people.
 const NUMBER_PATTERN =
   '(\\d{1,3}|واحده?|اتنين|اثنين|تلاته?|تلاتة|ثلاثه?|ثلاثة|اربعه?|أربعة|خمسه?|خمسة|سته|ستة|سبعه?|سبعة|تمن|تمانيه|ثمانيه|تسعه?|عشره?)';
-const PEOPLE_PATTERN = '(?:افراد|أفراد|فرد|نفر|اشخاص|أشخاص|شخص|اطفال|أطفال|طفل|عيال)';
+const PEOPLE_PATTERN =
+  '(?:افراد|أفراد|فرد|نفر|اشخاص|أشخاص|شخص|اطفال|أطفال|طفل|عيال)';
 const GROUP_LEAD_PATTERN = '(?:احنا|نحن|عددنا|عددهم|عيلتنا|عيلتي|اسرتنا|اسرتي)';
 const PEOPLE_COUNT_PHRASE = new RegExp(
   `(?:${GROUP_LEAD_PATTERN}\\s+(?:حوالي\\s*)?${NUMBER_PATTERN}\\s+${PEOPLE_PATTERN}|${NUMBER_PATTERN}\\s+${PEOPLE_PATTERN})`,
@@ -89,7 +94,5 @@ export function formatConversationRequest(description, peopleCount) {
     .replace(PEOPLE_COUNT_PHRASE_GLOBAL, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
-  return peopleCount
-    ? `${withoutOldCount}\nعددنا ${peopleCount} أفراد`
-    : clean;
+  return peopleCount ? `${withoutOldCount}\nعددنا ${peopleCount} أفراد` : clean;
 }

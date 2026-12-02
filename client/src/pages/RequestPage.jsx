@@ -273,7 +273,13 @@ export function RequestPage() {
       <div className="container request-chat-alternative">
         <MessageCircleHeart aria-hidden="true" />
         <span>تفضّل تحكي احتياجك بدل الكتابة في النموذج؟</span>
-        <button type="button" className="request-chat-trigger" onClick={openCitizenChat}>تحدث مع مساعد ملاذ</button>
+        <button
+          type="button"
+          className="request-chat-trigger"
+          onClick={openCitizenChat}
+        >
+          تحدث مع مساعد ملاذ
+        </button>
       </div>
       <section className="section">
         <div className="container request-layout">

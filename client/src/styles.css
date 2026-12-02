@@ -5689,7 +5689,6 @@ input[dir='ltr'] {
   gap: var(--space-2);
 }
 
-
 /* Citizen conversation flow — first release uses a deterministic local script. */
 .chat-page-grid {
   display: grid;
@@ -5999,7 +5998,9 @@ input[dir='ltr'] {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  transition: transform 160ms ease, box-shadow 160ms ease;
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
 }
 .citizen-chat-launcher:hover {
   transform: translateY(-2px);
@@ -6081,6 +6082,11 @@ input[dir='ltr'] {
 }
 .chat-embedded-result .result-card {
   padding: 18px;
+}
+/* The panel is narrow even on desktop, where the viewport-based size would
+   break the code across two lines; keep the code on one line. */
+.chat-embedded-result .tracking-code {
+  font-size: 1.25rem;
 }
 .chat-embedded-loading {
   display: grid;

@@ -32,9 +32,15 @@ describe('deterministic conversation input normalization', () => {
   );
 
   it('only detects a count in a people/group phrase in the initial description', () => {
-    expect(extractPeopleCountFromDescription('احنا 5 أفراد محتاجين مياه')).toBe('5');
-    expect(extractPeopleCountFromDescription('نحتاج علاج لطفل عمره 5 سنوات')).toBe('');
-    expect(extractPeopleCountFromDescription('5 أفراد و3 أطفال محتاجين مياه')).toBe('');
+    expect(extractPeopleCountFromDescription('احنا 5 أفراد محتاجين مياه')).toBe(
+      '5',
+    );
+    expect(
+      extractPeopleCountFromDescription('نحتاج علاج لطفل عمره 5 سنوات'),
+    ).toBe('');
+    expect(
+      extractPeopleCountFromDescription('5 أفراد و3 أطفال محتاجين مياه'),
+    ).toBe('');
   });
 
   it('adds a stated count in a form understood by the existing assessment provider', () => {
