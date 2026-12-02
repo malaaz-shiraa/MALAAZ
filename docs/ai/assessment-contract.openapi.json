@@ -1,0 +1,173 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MALAZ AI assessment service (proposed contract)",
+    "version": "0.1.0-proposed",
+    "description": "PENDING CONFIRMATION BY THE AI TEAM. Assessment-only contract that the MALAZ API (Express) calls once per new citizen request. The service stores nothing and never creates requests, tracking codes or center assignments. Implemented on the MALAZ side by server/src/modules/ai/providers/remote-assessment.provider.js. See docs/ai/handoff.md.",
+    "x-status": "proposed-pending-confirmation"
+  },
+  "servers": [
+    {
+      "url": "{AI_REMOTE_BASE_URL}",
+      "variables": {
+        "AI_REMOTE_BASE_URL": { "default": "https://ai.example.internal" }
+      }
+    }
+  ],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/v1/assess": {
+      "post": {
+        "operationId": "assess",
+        "summary": "Assess one citizen request text",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AssessRequest" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Assessment. Body at most 16 KiB. priority_score must equal the agreed formula applied to the returned fields with days_waiting from the request.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AssessResponse" }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid service key" },
+          "403": { "description": "Key not allowed" },
+          "422": { "description": "Invalid request body" },
+          "429": { "description": "Rate limited or overloaded" },
+          "5XX": {
+            "description": "Internal failure; MALAZ uses its local rules"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Readiness check (no citizen text)",
+        "responses": {
+          "200": { "description": "Ready. The body is not read." }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "One shared service key, kept server-side only."
+      }
+    },
+    "schemas": {
+      "NeedType": {
+        "type": "string",
+        "enum": ["food", "water", "medical", "shelter", "other"]
+      },
+      "AssessRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "people_count", "days_waiting"],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "Citizen text, trimmed. May contain personal or medical information."
+          },
+          "people_count": {
+            "type": "null",
+            "description": "Always null from MALAZ: the service extracts the count from the text."
+          },
+          "days_waiting": {
+            "type": "integer",
+            "const": 0,
+            "description": "Always 0: MALAZ assesses once, at submission."
+          }
+        }
+      },
+      "AssessResponse": {
+        "type": "object",
+        "required": [
+          "need_type",
+          "people_count",
+          "is_vulnerable",
+          "is_urgent",
+          "is_request",
+          "priority_score",
+          "priority_reason",
+          "provider",
+          "provider_version",
+          "fallback_used"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "need_type": { "$ref": "#/components/schemas/NeedType" },
+          "people_count": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 500,
+            "description": "null when the text does not state a count. Never guess."
+          },
+          "is_vulnerable": { "type": "boolean" },
+          "is_urgent": {
+            "type": "boolean",
+            "description": "Danger to life now. Advisory only in MALAZ."
+          },
+          "is_request": {
+            "type": "boolean",
+            "description": "false for messages that are not a request for help (score 5)."
+          },
+          "priority_score": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "priority_reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "description": "Canonical Arabic factors joined by ' + '. MALAZ stores its own canonical rebuild."
+          },
+          "provider": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,39}$",
+            "description": "'gemini' for a model answer. Any other value requires fallback_used: true."
+          },
+          "provider_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}$"
+          },
+          "fallback_used": {
+            "type": "boolean",
+            "description": "true when the service's keyword fallback answered instead of the model."
+          }
+        }
+      }
+    }
+  },
+  "x-priority-formula": {
+    "base": {
+      "medical": 50,
+      "water": 45,
+      "food": 35,
+      "shelter": 35,
+      "other": 15
+    },
+    "is_vulnerable": 15,
+    "is_urgent": 15,
+    "people_count": "add min(people_count, 15) when people_count >= 5",
+    "days_waiting": "add min(2 * days_waiting, 10)",
+    "not_a_request": "score 5, reason 'مش طلب مساعدة'",
+    "cap": 100,
+    "reason_order": [
+      "need label",
+      "فئة أولى بالرعاية",
+      "حالة عاجلة",
+      "N أفراد",
+      "منتظر من N يوم"
+    ]
+  }
+}

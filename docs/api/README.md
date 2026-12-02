@@ -65,10 +65,11 @@ client-supplied workflow or priority values are rejected. The browser may use
 GPS locally to choose a center, but sends only the center UUID and Arabic request
 text. Text is required and limited to 5,000 characters.
 
-The server revalidates that the center is an active aid center. It runs separate
-deterministic mock classification and priority providers, then creates the
-request, initial `new` status history, and two immutable AI assessment rows in
-one serializable transaction. Mock provenance is explicit; recommendations do
+The server revalidates that the center is an active aid center. It assesses
+the text once, before the transaction, with the configured AI provider (local
+deterministic rules by default; see `docs/ai/integration.md`). Then it creates
+the request, initial `new` status history, and two immutable AI assessment rows
+in one serializable transaction. Provenance is explicit; recommendations do
 not represent an NGO decision.
 
 The first successful response is `201` with `Idempotency-Replayed: false`:
@@ -79,10 +80,14 @@ The first successful response is `201` with `Idempotency-Replayed: false`:
   "data": {
     "tracking_code": "MZ-7K9D-4Q2H-X8PM",
     "status": "new",
-    "created_at": "2026-11-27T00:00:00.000Z"
+    "created_at": "2026-11-27T00:00:00.000Z",
+    "urgent": false
   }
 }
 ```
+
+`urgent` is the AI's advisory urgency flag. When it is `true`, the citizen app
+reminds the citizen to call the ambulance (123). It never changes the workflow.
 
 An exact retry within 30 days returns `200`, `Idempotency-Replayed: true`, and
 the same public response (including the same tracking code). Reusing a key with
@@ -293,12 +298,16 @@ is used. Clients must display a persistent expert-review warning whenever
 
 ## AI (classification and priority)
 
-Every citizen submission is assessed in-process by two deterministic
-providers (`malaz_deterministic_mock`, version 3):
+Every citizen submission is assessed once by the configured provider:
+by default the local deterministic rules (`malaz_deterministic_mock`,
+version 4), or the AI team's assessment service when `AI_PROVIDER=remote`.
+Any remote failure falls back to the local rules.
 
-- **AI 1, classification:** `need_type` and `people_count`.
-- **AI 2, priority:** `priority_score` and an Arabic `priority_reason` that
-  lists each factor in the seed-data style: `احتياج غذاء + 9 أفراد + حالة عاجلة`.
+- **AI 1, classification:** `need_type`, `people_count` and the advisory
+  indicators `is_vulnerable`, `is_urgent` and `is_request`.
+- **AI 2, priority:** `priority_score` from the agreed formula, and an
+  Arabic `priority_reason` that lists each factor in canonical order:
+  `احتياج طبي + فئة أولى بالرعاية + حالة عاجلة + 5 أفراد`.
 
 The providers understand Egyptian dialect, Arabic-Indic digits and common
 Franco-Arabic. `people_count` stays `null` when the text does not state it.
@@ -310,14 +319,19 @@ returns them as `aiAssessments[]` (`kind`, `provider`, `providerVersion`,
 `providerMode`, values, `createdAt`). Imported seed requests carry mode
 `legacy_unknown`.
 
-The plan's AI contract is also exposed for signed-in staff only. Both
+The plan's AI contract is also exposed for signed-in staff only. Both POST
 endpoints require a session and CSRF, are rate limited (30 per minute), and
-store nothing:
+store nothing. They always use the local rules, so they never send text to
+the remote service:
 
-| Method | Path                  | Body                                | Returns                                          |
-| ------ | --------------------- | ----------------------------------- | ------------------------------------------------ |
-| POST   | `/api/v1/ai/classify` | `{ text }`                          | `needType`, `peopleCount` and provenance         |
-| POST   | `/api/v1/ai/priority` | `{ needType, peopleCount?, text? }` | `priorityScore`, `priorityReason` and provenance |
+| Method | Path                  | Body                                                                             | Returns                                                                           |
+| ------ | --------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| POST   | `/api/v1/ai/classify` | `{ text }`                                                                       | `needType`, `peopleCount`, `isVulnerable`, `isUrgent`, `isRequest` and provenance |
+| POST   | `/api/v1/ai/priority` | `{ needType, peopleCount?, isVulnerable?, isUrgent?, isRequest?, daysWaiting? }` | `priorityScore`, `priorityReason` and provenance                                  |
+| GET    | `/api/v1/ai/health`   | (platform administrators only)                                                   | `mode` (`mock` or `remote`) and, for remote, reachability; never the URL or key   |
+
+Booleans must be JSON booleans and `daysWaiting` is an integer 0–365.
+Unknown fields (including the former `text`) are rejected.
 
 They are not public, because a public text-analysis endpoint would invite
 abuse. The plan does not specify access for them.
