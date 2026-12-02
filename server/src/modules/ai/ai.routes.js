@@ -21,7 +21,10 @@ export const priorityBodySchema = z
   .object({
     needType: z.enum(['food', 'medical', 'water', 'shelter', 'other']),
     peopleCount: z.number().int().min(1).max(500).nullable().optional(),
-    text: text.optional(),
+    isVulnerable: z.boolean().optional(),
+    isUrgent: z.boolean().optional(),
+    isRequest: z.boolean().optional(),
+    daysWaiting: z.number().int().min(0).max(365).optional(),
   })
   .strict();
 
@@ -53,6 +56,9 @@ export function createAiRouter(
         data: {
           needType: classification.needType,
           peopleCount: classification.peopleCount,
+          isVulnerable: classification.isVulnerable ?? null,
+          isUrgent: classification.isUrgent ?? null,
+          isRequest: classification.isRequest ?? null,
           provider: classification.provider,
           providerVersion: classification.providerVersion,
           providerMode: classification.providerMode,
@@ -64,16 +70,7 @@ export function createAiRouter(
     '/priority',
     validate({ body: priorityBodySchema }),
     (request, response) => {
-      const {
-        needType,
-        peopleCount = null,
-        text: body = '',
-      } = request.validated.body;
-      const priority = aiService.assessPriority({
-        needType,
-        peopleCount,
-        text: body,
-      });
+      const priority = aiService.assessPriority(request.validated.body);
       response.json({
         success: true,
         data: {

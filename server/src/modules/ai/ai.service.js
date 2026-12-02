@@ -2,7 +2,11 @@ export function createAiService({ classificationProvider, priorityProvider }) {
   return {
     assessRequest(text) {
       const classification = classificationProvider.classify(text);
-      const priority = priorityProvider.assess({ ...classification, text });
+      // Waiting days are 0 at submission (see docs/ai/integration.md).
+      const priority = priorityProvider.assess({
+        ...classification,
+        daysWaiting: 0,
+      });
       return {
         classification: {
           ...classification,
@@ -11,10 +15,10 @@ export function createAiService({ classificationProvider, priorityProvider }) {
         priority: { ...priority, ...priorityProvider.metadata },
       };
     },
-    // AI 2 on its own, for an already classified request.
-    assessPriority({ needType, peopleCount = null, text = '' }) {
+    // AI 2 on its own, from already extracted factors (staff test endpoint).
+    assessPriority(factors) {
       return {
-        ...priorityProvider.assess({ needType, peopleCount, text }),
+        ...priorityProvider.assess(factors),
         ...priorityProvider.metadata,
       };
     },

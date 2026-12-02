@@ -307,17 +307,39 @@ export function inferPeopleCount(text) {
   return null;
 }
 
+// Advisory indicators (AI team contract: is_vulnerable, is_urgent,
+// is_request). Patterns run on normalized text. In-sample agreement with the
+// seed labels: urgent 191/200, vulnerable 187/200, not-a-request 200/200;
+// tuned on that same data, so this is fit, not validation.
+const URGENT =
+  /(?:نزيف|بينزف|ينزف|بتولد|اسعاف|مش قادر يتنفس|مش قادره تتنفس|اغمي|غايب عن الوعي|حالا|فورا|ضروري|عاجل|بسرعه|من امبارح|خلصت من|جامده|حراره|تايه|غسيل كلوي|انسولين|وقعت|صديد|يورم|صرع|اكسجين)/;
+const VULNERABLE =
+  /(?:اطفال|طفل|عيال|ولاد|ابني|بنتي|رضيع|بيبي|حامل|بتولد|كبير في السن|كبيره في السن|كبار في السن|كبار السن|مسن|جدتي|جدي|مريض|كانسر|سرطان|معاق|كرسي|ايتام)/;
+const NOT_A_REQUEST = /(?:شكرا|متشكر|اتطوع|متطوع)/;
+
+export function detectIndicators(text, needType = classifyNeed(text)) {
+  const normalized = ` ${normalizeArabic(text)} `;
+  return {
+    isVulnerable: VULNERABLE.test(normalized),
+    isUrgent: URGENT.test(normalized),
+    // Thanks or volunteering with no recognizable need is not a request.
+    isRequest: !(needType === 'other' && NOT_A_REQUEST.test(normalized)),
+  };
+}
+
 export function createMockClassificationProvider() {
   return {
     metadata: {
       provider: 'malaz_deterministic_mock',
-      providerVersion: '3',
+      providerVersion: '4',
       providerMode: 'mock',
     },
     classify(text) {
+      const needType = classifyNeed(text);
       return {
-        needType: classifyNeed(text),
+        needType,
         peopleCount: inferPeopleCount(text),
+        ...detectIndicators(text, needType),
       };
     },
   };

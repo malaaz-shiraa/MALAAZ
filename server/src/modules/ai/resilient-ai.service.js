@@ -29,6 +29,10 @@ export const assessmentSchema = z.object({
   classification: z.object({
     needType: z.enum(NEED_TYPES),
     peopleCount: z.number().int().min(1).max(500).nullable(),
+    // Advisory indicators; strict booleans, never coerced from strings.
+    isVulnerable: z.boolean().optional(),
+    isUrgent: z.boolean().optional(),
+    isRequest: z.boolean().optional(),
     ...provenance,
   }),
   priority: z.object({

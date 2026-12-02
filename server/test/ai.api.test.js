@@ -38,24 +38,28 @@ describe('AI endpoints (plan: POST /classify and POST /priority)', () => {
     expect(response.body.data).toEqual({
       needType: 'food',
       peopleCount: 9,
+      isVulnerable: false,
+      isUrgent: false,
+      isRequest: true,
       provider: 'malaz_deterministic_mock',
-      providerVersion: '3',
+      providerVersion: '4',
       providerMode: 'mock',
     });
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
-  it('suggests a priority score with an Arabic reason', async () => {
+  it('suggests a priority score from the agreed formula', async () => {
     const response = await post(appAs(staff), '/api/v1/ai/priority', {
       needType: 'water',
       peopleCount: 5,
-      text: 'محتاجين مية شرب ضروري',
+      isUrgent: true,
+      daysWaiting: 2,
     });
     expect(response.status).toBe(200);
     expect(response.body.data).toMatchObject({
-      priorityScore: 64,
-      priorityReason: 'احتياج مياه + 5 أفراد + حالة عاجلة',
-      providerVersion: '3',
+      priorityScore: 69,
+      priorityReason: 'احتياج مياه + حالة عاجلة + 5 أفراد + منتظر من 2 يوم',
+      providerVersion: '4',
     });
   });
 
@@ -75,6 +79,8 @@ describe('AI endpoints (plan: POST /classify and POST /priority)', () => {
     ['/api/v1/ai/classify', { text: 'x', centerId: 'y' }],
     ['/api/v1/ai/priority', { needType: 'weapons' }],
     ['/api/v1/ai/priority', { needType: 'food', peopleCount: 0 }],
+    ['/api/v1/ai/priority', { needType: 'food', isUrgent: 'true' }],
+    ['/api/v1/ai/priority', { needType: 'food', text: 'x' }],
   ])('rejects an invalid body for %s %j', async (path, body) => {
     expect((await post(appAs(staff), path, body)).status).toBe(400);
   });

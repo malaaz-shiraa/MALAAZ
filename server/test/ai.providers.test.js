@@ -7,6 +7,7 @@ import { normalizeArabic } from '../src/modules/ai/providers/arabic-text.js';
 import {
   classifyNeed,
   createMockClassificationProvider,
+  detectIndicators,
   inferPeopleCount,
 } from '../src/modules/ai/providers/mock-classification.provider.js';
 import { createMockPriorityProvider } from '../src/modules/ai/providers/mock-priority.provider.js';
@@ -57,58 +58,83 @@ describe('people_count estimation', () => {
   });
 });
 
-describe('priority suggestion', () => {
+describe('local priority suggestion (agreed formula)', () => {
   const priority = createMockPriorityProvider();
 
-  it('keeps the base score per need and explains every factor', () => {
-    expect(
-      priority.assess({ needType: 'food', peopleCount: 9, text: '' }),
-    ).toEqual({
-      priorityScore: 48,
+  it('applies the shared formula to the extracted factors', () => {
+    expect(priority.assess({ needType: 'food', peopleCount: 9 })).toEqual({
+      priorityScore: 44,
       priorityReason: 'احتياج غذاء + 9 أفراد',
     });
-    const urgent = priority.assess({
-      needType: 'medical',
-      peopleCount: 1,
-      text: 'مراتي حامل وعندها نزيف بسرعة من امبارح',
-    });
-    expect(urgent.priorityScore).toBe(95);
-    expect(urgent.priorityReason).toBe(
-      'احتياج طبي + حالة عاجلة + فئة أكثر عرضة للخطر + منتظر منذ أكثر من يوم',
-    );
-  });
-
-  it('never exceeds 100', () => {
     expect(
       priority.assess({
         needType: 'medical',
-        peopleCount: 400,
-        text: 'نزيف حامل من يومين',
-      }).priorityScore,
-    ).toBe(100);
+        peopleCount: 1,
+        isVulnerable: true,
+        isUrgent: true,
+      }),
+    ).toEqual({
+      priorityScore: 80,
+      priorityReason: 'احتياج طبي + فئة أولى بالرعاية + حالة عاجلة',
+    });
   });
 
-  it('works without text (version-1 call shape)', () => {
-    expect(priority.assess({ needType: 'other', peopleCount: null })).toEqual({
-      priorityScore: 30,
-      priorityReason: 'احتياج آخر يحتاج مراجعة',
-    });
+  it('scores a non-request 5', () => {
+    expect(
+      priority.assess({ needType: 'other', isRequest: false }).priorityScore,
+    ).toBe(5);
+  });
+});
+
+describe('advisory indicators (local)', () => {
+  it.each([
+    [
+      'ابني بينزف ومحتاج اسعاف احنا ٥ افراد',
+      { isVulnerable: true, isUrgent: true, isRequest: true },
+    ],
+    [
+      'محتاجين مية شرب ضروري',
+      { isVulnerable: false, isUrgent: true, isRequest: true },
+    ],
+    [
+      'احنا ٢ كبار في السن ومحتاجين اكل',
+      { isVulnerable: true, isUrgent: false, isRequest: true },
+    ],
+    [
+      'شكرا على المساعدة اللي وصلت امبارح',
+      { isVulnerable: false, isUrgent: false, isRequest: false },
+    ],
+    [
+      'عايز اتطوع معاكم',
+      { isVulnerable: false, isUrgent: false, isRequest: false },
+    ],
+  ])('%s', (text, expected) => {
+    expect(detectIndicators(text)).toEqual(expected);
   });
 });
 
 describe('AI service', () => {
-  it('is deterministic and records provider version 3', () => {
+  it('is deterministic and records provider version 4 with indicators', () => {
     const ai = createDefaultAiService();
-    const text = 'احنا ٦ وعندنا ست حامل ومحتاجين مية نضيفة';
+    const text = 'ابني بينزف ومحتاج اسعاف احنا ٥ افراد';
     const first = ai.assessRequest(text);
     expect(ai.assessRequest(text)).toEqual(first);
     expect(first.classification).toMatchObject({
+      needType: 'medical',
+      peopleCount: 5,
+      isVulnerable: true,
+      isUrgent: true,
+      isRequest: true,
       provider: 'malaz_deterministic_mock',
-      providerVersion: '3',
+      providerVersion: '4',
       providerMode: 'mock',
-      peopleCount: 6,
     });
-    expect(first.priority.providerVersion).toBe('3');
+    // The AI team document's own example.
+    expect(first.priority).toMatchObject({
+      priorityScore: 85,
+      priorityReason: 'احتياج طبي + فئة أولى بالرعاية + حالة عاجلة + 5 أفراد',
+      providerVersion: '4',
+    });
   });
 });
 
