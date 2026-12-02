@@ -48,7 +48,7 @@ export function createMockPriorityProvider() {
   return {
     metadata: {
       provider: 'malaz_deterministic_mock',
-      providerVersion: '2',
+      providerVersion: '3',
       providerMode: 'mock',
     },
     // `text` is optional so version-1 callers keep working.

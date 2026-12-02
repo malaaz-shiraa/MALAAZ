@@ -26,15 +26,20 @@ const DIGITS = {
 };
 
 export function normalizeArabic(text) {
-  return String(text ?? '')
-    .replace(/[٠-٩۰-۹]/g, (digit) => DIGITS[digit])
-    .replace(/[ً-ْٰـ]/g, '') // diacritics, tatweel
-    .replace(/[أإآٱ]/g, 'ا')
-    .replace(/ة/g, 'ه')
-    .replace(/ى/g, 'ي')
-    .replace(/ؤ/g, 'و')
-    .replace(/ئ/g, 'ي')
-    .toLowerCase();
+  return (
+    String(text ?? '')
+      .replace(/[٠-٩۰-۹]/g, (digit) => DIGITS[digit])
+      // Tanween al-fath carries a written alif ("طعامًا", "مكانًا"); drop both
+      // so the word matches its stem ("طعام", "مكان").
+      .replace(/(?:\u064Bا|ا\u064B)(?=[^\p{L}]|$)/gu, '')
+      .replace(/[ً-ْٰـ]/g, '') // diacritics, tatweel
+      .replace(/[أإآٱ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/ؤ/g, 'و')
+      .replace(/ئ/g, 'ي')
+      .toLowerCase()
+  );
 }
 
 // Clitics that attach to the front of Arabic words: و ف ب ل ك and the

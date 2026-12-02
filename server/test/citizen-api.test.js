@@ -48,13 +48,19 @@ function successfulTransaction() {
   };
 }
 
-function createPublicService(transaction, transactionImplementation) {
+function createPublicService(
+  transaction,
+  transactionImplementation,
+  extraRepository = {},
+  aiSpy = {},
+) {
   const repository = {
     transaction:
       transactionImplementation ?? ((operation) => operation(transaction)),
+    ...extraRepository,
   };
   return createRequestsService(repository, {
-    aiService: {
+    aiService: aiSpy.service ?? {
       assessRequest: vi.fn().mockReturnValue({
         classification: {
           needType: 'medical',
@@ -86,6 +92,70 @@ function createPublicService(transaction, transactionImplementation) {
     }),
   });
 }
+
+describe('AI call placement (real provider readiness)', () => {
+  it('assesses once, before the transaction, even when the transaction retries', async () => {
+    const order = [];
+    const assessment = {
+      classification: {
+        needType: 'water',
+        peopleCount: 2,
+        provider: 'm',
+        providerVersion: '1',
+        providerMode: 'mock',
+      },
+      priority: {
+        priorityScore: 51,
+        priorityReason: 'r',
+        provider: 'm',
+        providerVersion: '1',
+        providerMode: 'mock',
+      },
+    };
+    const ai = {
+      assessRequest: vi.fn(async () => {
+        order.push('ai');
+        return assessment;
+      }),
+    };
+    const transaction = successfulTransaction();
+    let attempts = 0;
+    const service = createPublicService(
+      transaction,
+      async (operation) => {
+        order.push('transaction');
+        attempts += 1;
+        if (attempts === 1)
+          throw Object.assign(new Error('serialization'), { code: 'P2034' });
+        return operation(transaction);
+      },
+      { findIdempotencyRecord: vi.fn().mockResolvedValue(null) },
+      { service: ai },
+    );
+    const result = await service.submitPublic({
+      centerId,
+      text: 'نحتاج مياه لشخصين',
+      idempotencyKey,
+    });
+    expect(result.data.tracking_code).toMatch(/^MZ-/);
+    expect(ai.assessRequest).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['ai', 'transaction', 'transaction']);
+  });
+
+  it('does not call the AI again when the submission is a replay', async () => {
+    const ai = { assessRequest: vi.fn() };
+    const service = createPublicService(
+      successfulTransaction(),
+      () => Promise.reject(new Error('stop after the pre-check')),
+      { findIdempotencyRecord: vi.fn().mockResolvedValue({ id: 'existing' }) },
+      { service: ai },
+    );
+    await expect(
+      service.submitPublic({ centerId, text: 'نص', idempotencyKey }),
+    ).rejects.toThrow('stop after the pre-check');
+    expect(ai.assessRequest).not.toHaveBeenCalled();
+  });
+});
 
 describe('public request submission', () => {
   it('accepts only center_id and Arabic text', async () => {

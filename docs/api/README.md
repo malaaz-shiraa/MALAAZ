@@ -294,7 +294,7 @@ is used. Clients must display a persistent expert-review warning whenever
 ## AI (classification and priority)
 
 Every citizen submission is assessed in-process by two deterministic
-providers (`malaz_deterministic_mock`, version 2):
+providers (`malaz_deterministic_mock`, version 3):
 
 - **AI 1, classification:** `need_type` and `people_count`.
 - **AI 2, priority:** `priority_score` and an Arabic `priority_reason` that

@@ -102,6 +102,20 @@ export function createRequestsService(
       const trackingCodeDigest = createHmac('sha256', key)
         .update(normalizeTrackingCode(prepared.trackingCode), 'utf8')
         .digest();
+      // Assess once, outside the serializable transaction: a remote model
+      // must not hold database locks during its network round trip, nor be
+      // called again on each serialization retry.
+      // A replayed submission (same idempotency key) never calls the AI.
+      // With the Prisma repository the check and the assessment happen before
+      // the transaction; otherwise the assessment is made lazily inside it,
+      // after the replay check, and reused across retries.
+      let assessment = null;
+      if (typeof repository.findIdempotencyRecord === 'function') {
+        const alreadyStored = await repository.findIdempotencyRecord(
+          prepared.keyDigest,
+        );
+        if (!alreadyStored) assessment = await aiService.assessRequest(text);
+      }
 
       for (let attempt = 0; attempt < 4; attempt += 1) {
         try {
@@ -126,7 +140,7 @@ export function createRequestsService(
                 'Center must be an active aid center',
               );
             }
-            const assessment = await aiService.assessRequest(text);
+            assessment ??= await aiService.assessRequest(text);
             const request = await transaction.createPublicRequest({
               centerId,
               trackingCodeDigest,

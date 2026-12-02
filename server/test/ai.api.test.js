@@ -39,7 +39,7 @@ describe('AI endpoints (plan: POST /classify and POST /priority)', () => {
       needType: 'food',
       peopleCount: 9,
       provider: 'malaz_deterministic_mock',
-      providerVersion: '2',
+      providerVersion: '3',
       providerMode: 'mock',
     });
     expect(response.headers['cache-control']).toBe('no-store');
@@ -55,7 +55,7 @@ describe('AI endpoints (plan: POST /classify and POST /priority)', () => {
     expect(response.body.data).toMatchObject({
       priorityScore: 64,
       priorityReason: 'احتياج مياه + 5 أفراد + حالة عاجلة',
-      providerVersion: '2',
+      providerVersion: '3',
     });
   });
 

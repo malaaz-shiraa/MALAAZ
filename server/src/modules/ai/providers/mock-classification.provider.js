@@ -311,7 +311,7 @@ export function createMockClassificationProvider() {
   return {
     metadata: {
       provider: 'malaz_deterministic_mock',
-      providerVersion: '2',
+      providerVersion: '3',
       providerMode: 'mock',
     },
     classify(text) {

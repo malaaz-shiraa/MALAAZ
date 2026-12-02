@@ -10,3 +10,4 @@ export function createDefaultAiService() {
 }
 
 export { createAiRouter } from './ai.routes.js';
+export { createResilientAiService } from './resilient-ai.service.js';

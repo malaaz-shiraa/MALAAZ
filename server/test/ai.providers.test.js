@@ -31,6 +31,8 @@ describe('need classification (Egyptian dialect, MSA, Franco-Arabic)', () => {
     ['محتاجين اكل ومية وبطاطين', 'food'], // tie: first-mentioned need
     ['شكرا على المساعدة اللي وصلت امبارح', 'other'],
     ['', 'other'],
+    ['نحتاج طعامًا، وعددنا ٤', 'food'], // tanween + alif ("طعامًا")
+    ['نحتاج مكانًا آمنًا للمبيت', 'shelter'],
   ])('%s → %s', (text, expected) => {
     expect(classifyNeed(text)).toBe(expected);
   });
@@ -95,18 +97,18 @@ describe('priority suggestion', () => {
 });
 
 describe('AI service', () => {
-  it('is deterministic and records provider version 2', () => {
+  it('is deterministic and records provider version 3', () => {
     const ai = createDefaultAiService();
     const text = 'احنا ٦ وعندنا ست حامل ومحتاجين مية نضيفة';
     const first = ai.assessRequest(text);
     expect(ai.assessRequest(text)).toEqual(first);
     expect(first.classification).toMatchObject({
       provider: 'malaz_deterministic_mock',
-      providerVersion: '2',
+      providerVersion: '3',
       providerMode: 'mock',
       peopleCount: 6,
     });
-    expect(first.priority.providerVersion).toBe('2');
+    expect(first.priority.providerVersion).toBe('3');
   });
 });
 
