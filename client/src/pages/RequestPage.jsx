@@ -22,6 +22,15 @@ import { Field } from '../components/ui/Field.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 
+// Starters only fill an empty field; the citizen edits the rest. They show
+// the useful details (need, number of people) without asking for identity.
+const REQUEST_EXAMPLES = [
+  { label: 'مياه', text: 'نحتاج مياه شرب، وعددنا ' },
+  { label: 'طعام', text: 'نحتاج طعامًا، وعددنا ' },
+  { label: 'علاج', text: 'نحتاج دواءً أو علاجًا لـ' },
+  { label: 'مأوى', text: 'نحتاج مكانًا آمنًا للمبيت، وعددنا ' },
+];
+
 const MAX_LENGTH = 5000;
 
 const locationMessages = {
@@ -272,7 +281,39 @@ export function RequestPage() {
                   />
                 </Field>
                 <div className="textarea-footer">
-                  <span />
+                  {text.trim() === '' ? (
+                    <div
+                      className="example-chips"
+                      role="group"
+                      aria-label="أمثلة للبدء"
+                    >
+                      <span className="example-chips-label">ابدأ بمثال:</span>
+                      {REQUEST_EXAMPLES.map(({ label, text: example }) => (
+                        <button
+                          key={label}
+                          type="button"
+                          className="example-chip"
+                          onClick={() => {
+                            setText(example);
+                            // Caret at the end, ready to type the details.
+                            requestAnimationFrame(() => {
+                              const field =
+                                document.getElementById('request-text');
+                              field?.focus();
+                              field?.setSelectionRange(
+                                example.length,
+                                example.length,
+                              );
+                            });
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span />
+                  )}
                   <span id="request-text-count" className="char-counter">
                     {text.length} / {MAX_LENGTH}
                     {remaining < 200 && (

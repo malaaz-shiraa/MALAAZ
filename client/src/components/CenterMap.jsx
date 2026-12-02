@@ -105,6 +105,28 @@ function createClusterIcon(cluster) {
   });
 }
 
+// Leaflet measures its container once and only listens to window resizes.
+// When the surrounding layout changes (lazy content, grids reflowing, a
+// panel opening), part of the map would stay grey. Keep it in sync.
+function KeepMapSized() {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    });
+    observer.observe(container);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [map]);
+  return null;
+}
+
 function FitVisibleCenters({ centers, userPosition }) {
   const map = useMap();
   useEffect(() => {
@@ -205,6 +227,7 @@ export const CenterMap = memo(function CenterMap({
           keepBuffer={tileProvider.keepBuffer}
           eventHandlers={tiles.eventHandlers}
         />
+        <KeepMapSized />
         <FitVisibleCenters centers={centers} userPosition={userPosition} />
         <RevealSelectedCenter centers={centers} selectedId={selectedId} />
         <MarkerClusterGroup

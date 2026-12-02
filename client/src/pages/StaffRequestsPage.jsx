@@ -263,7 +263,7 @@ export function StaffRequestsPage() {
               className="table-wrap"
               aria-busy={query.isFetching || undefined}
             >
-              <table className="data-table stack">
+              <table className="data-table stack requests-table">
                 <thead>
                   <tr>
                     <th scope="col">الطلب</th>

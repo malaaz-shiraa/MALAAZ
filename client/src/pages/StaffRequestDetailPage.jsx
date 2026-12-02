@@ -27,7 +27,11 @@ import {
   Skeleton,
 } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
-import { PriorityBadge, RequestStatusBadge } from '../components/ui/Badge.jsx';
+import {
+  Badge,
+  PriorityBadge,
+  RequestStatusBadge,
+} from '../components/ui/Badge.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import {
   Card,
@@ -301,6 +305,19 @@ export function StaffRequestDetailPage() {
     ),
   }));
 
+  // Where the current suggestions come from: simulated model, data imported
+  // from the original dataset, or a production model. Never hidden.
+  const latestModes = new Set(
+    (item.aiAssessments ?? []).map((entry) => entry.providerMode),
+  );
+  const assessmentSource = latestModes.has('production')
+    ? { tone: 'info', label: 'نموذج ذكاء اصطناعي' }
+    : latestModes.has('mock')
+      ? { tone: 'warning', label: 'نموذج محاكاة' }
+      : latestModes.has('legacy_unknown')
+        ? { tone: 'neutral', label: 'منقول من البيانات الأصلية' }
+        : null;
+
   const reasonConfig = reasonDialogs[dialog];
   const reasonMethods = {
     reject: api.rejectRequest,
@@ -473,6 +490,13 @@ export function StaffRequestDetailPage() {
           <Card
             className="detail-card-assessment"
             title="التقييم"
+            actions={
+              assessmentSource && (
+                <Badge tone={assessmentSource.tone}>
+                  {assessmentSource.label}
+                </Badge>
+              )
+            }
             description={
               (item.aiAssessments ?? []).some((a) => a.providerMode === 'mock')
                 ? 'توصيات من نموذج محاكاة ثابت (ليس ذكاءً اصطناعيًا حقيقيًا ولم تُقَس دقته بشكل مستقل). القرار للفريق ويمكنه تعديلها.'

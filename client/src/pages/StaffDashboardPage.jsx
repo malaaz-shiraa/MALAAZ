@@ -25,7 +25,12 @@ import { OrgCentersMap } from '../components/OrgCentersMap.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
 import { PriorityBadge, RequestStatusBadge } from '../components/ui/Badge.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
-import { BarList, Card, StatCard } from '../components/ui/DataDisplay.jsx';
+import {
+  BarList,
+  Card,
+  ColumnChart,
+  StatCard,
+} from '../components/ui/DataDisplay.jsx';
 import {
   countLabel,
   formatDate,
@@ -123,6 +128,31 @@ function priorityDistribution(rows = []) {
         ]
       : []),
   ];
+}
+
+// Days between the first and last day with requests, oldest first. Days in
+// between with no request are real zeros, not estimates; nothing is added
+// outside the range the server reported.
+function dailySeries(byDay = []) {
+  const counts = new Map(byDay.map((item) => [item.day, item.count]));
+  const keys = [...counts.keys()].sort();
+  if (!keys.length) return [];
+  const series = [];
+  const end = new Date(`${keys.at(-1)}T12:00:00Z`);
+  for (
+    let day = new Date(`${keys[0]}T12:00:00Z`);
+    day <= end && series.length < 62;
+    day.setUTCDate(day.getUTCDate() + 1)
+  ) {
+    const key = day.toISOString().slice(0, 10);
+    series.push({
+      key,
+      label: formatDate(`${key}T12:00:00`),
+      shortLabel: String(day.getUTCDate()),
+      value: counts.get(key) ?? 0,
+    });
+  }
+  return series;
 }
 
 function UrgentQueue() {
@@ -279,12 +309,9 @@ export function StaffDashboardPage() {
     label: item.governorate,
     value: item.count,
   }));
-  const days = [...(data.byDay ?? [])].reverse().map((item) => ({
-    key: item.day,
-    label: formatDate(`${item.day}T12:00:00`),
-    value: item.count,
-  }));
+  const days = dailySeries(data.byDay);
   const daysTotal = days.reduce((sum, item) => sum + item.value, 0);
+  const recent = data.recentActivity.slice(0, 6);
   const open = (data.byStatus.new ?? 0) + (data.byStatus.in_review ?? 0);
 
   return (
@@ -339,93 +366,96 @@ export function StaffDashboardPage() {
         </Alert>
       )}
 
+      <div className="dashboard-grid dashboard-priority">
+        <UrgentQueue />
+        <Card
+          title="آخر النشاطات"
+          description="آخر تغييرات الحالة المسجلة على الطلبات."
+        >
+          {recent.length === 0 ? (
+            <EmptyState
+              compact
+              title="لا يوجد نشاط بعد"
+              icon={Inbox}
+              headingLevel={3}
+            />
+          ) : (
+            <ul className="activity-list">
+              {recent.map((item) => (
+                <li className="activity-item" key={item.id}>
+                  <div className="activity-copy">
+                    <span className="activity-title">
+                      <RequestStatusBadge status={item.status} />
+                      {item.requestId && (
+                        <span className="id-chip" dir="ltr">
+                          #{shortId(item.requestId)}
+                        </span>
+                      )}
+                    </span>
+                    <small>
+                      بواسطة {labelFor(actorTypeLabels, item.actorType)} ·{' '}
+                      <time
+                        dateTime={item.createdAt}
+                        title={formatDateTime(item.createdAt)}
+                      >
+                        {formatRelative(item.createdAt)}
+                      </time>
+                    </small>
+                  </div>
+                  {item.requestId && (
+                    <Link
+                      to={`/staff/requests/${item.requestId}`}
+                      aria-label={`عرض الطلب ${shortId(item.requestId)}`}
+                      className={buttonClass({
+                        variant: 'ghost',
+                        size: 'sm',
+                        iconOnly: true,
+                      })}
+                    >
+                      <ChevronLeft className="btn-glyph" aria-hidden="true" />
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+
       <OrgCentersMap platformAdmin={isPlatformAdmin} />
 
-      <div className="dashboard-grid">
-        <div className="stack">
-          <UrgentQueue />
-          <Card
-            title="آخر النشاطات"
-            description="آخر تغييرات الحالة المسجلة على الطلبات."
-          >
-            {data.recentActivity.length === 0 ? (
-              <EmptyState
-                compact
-                title="لا يوجد نشاط بعد"
-                icon={Inbox}
-                headingLevel={3}
-              />
-            ) : (
-              <ul className="activity-list">
-                {data.recentActivity.map((item) => (
-                  <li className="activity-item" key={item.id}>
-                    <div className="activity-copy">
-                      <span className="activity-title">
-                        <RequestStatusBadge status={item.status} />
-                        {item.requestId && (
-                          <span className="id-chip" dir="ltr">
-                            #{shortId(item.requestId)}
-                          </span>
-                        )}
-                      </span>
-                      <small>
-                        بواسطة {labelFor(actorTypeLabels, item.actorType)} ·{' '}
-                        <time
-                          dateTime={item.createdAt}
-                          title={formatDateTime(item.createdAt)}
-                        >
-                          {formatRelative(item.createdAt)}
-                        </time>
-                      </small>
-                    </div>
-                    {item.requestId && (
-                      <Link
-                        to={`/staff/requests/${item.requestId}`}
-                        aria-label={`عرض الطلب ${shortId(item.requestId)}`}
-                        className={buttonClass({
-                          variant: 'ghost',
-                          size: 'sm',
-                          iconOnly: true,
-                        })}
-                      >
-                        <ChevronLeft className="btn-glyph" aria-hidden="true" />
-                      </Link>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        </div>
-        <div className="stack">
-          <Card title="حسب نوع الاحتياج" description="تصنيف آلي قابل للمراجعة.">
-            {needs.length ? (
-              <BarList items={needs} total={data.total} />
-            ) : (
-              <p className="text-subtle">لا توجد بيانات.</p>
-            )}
-          </Card>
-          <Card title="توزيع الأولوية">
-            <BarList items={priorities} total={data.total} />
-          </Card>
-          <Card title="حسب المحافظة" description="بحسب موقع المركز المسند.">
-            {governorates.length ? (
-              <BarList items={governorates} total={data.total} />
-            ) : (
-              <p className="text-subtle">لا توجد بيانات.</p>
-            )}
-          </Card>
-          <Card
-            title="الطلبات الواردة يوميًا"
-            description={`آخر ${data.dailyWindowDays} يومًا · ${countLabel(daysTotal, nouns.requests)}.`}
-          >
-            {days.length ? (
-              <BarList items={days} total={daysTotal} />
-            ) : (
-              <p className="text-subtle">لا توجد طلبات في هذه الفترة.</p>
-            )}
-          </Card>
-        </div>
+      <div className="dashboard-grid dashboard-charts">
+        <Card title="حسب نوع الاحتياج" description="تصنيف آلي قابل للمراجعة.">
+          {needs.length ? (
+            <BarList items={needs} total={data.total} />
+          ) : (
+            <p className="text-subtle">لا توجد بيانات.</p>
+          )}
+        </Card>
+        <Card title="توزيع الأولوية">
+          <BarList items={priorities} total={data.total} />
+        </Card>
+        <Card title="حسب المحافظة" description="بحسب موقع المركز المسند.">
+          {governorates.length ? (
+            <BarList items={governorates} total={data.total} />
+          ) : (
+            <p className="text-subtle">لا توجد بيانات.</p>
+          )}
+        </Card>
+        <Card
+          title="الطلبات الواردة يوميًا"
+          description={`آخر ${data.dailyWindowDays} يومًا · ${countLabel(daysTotal, nouns.requests)}.`}
+        >
+          {days.length ? (
+            <ColumnChart
+              items={days}
+              caption="عدد الطلبات الواردة في كل يوم"
+              valueLabel="الطلبات"
+            />
+          ) : (
+            <p className="text-subtle">لا توجد طلبات في هذه الفترة.</p>
+          )}
+        </Card>
       </div>
     </>
   );

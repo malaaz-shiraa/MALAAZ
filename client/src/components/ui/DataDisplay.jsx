@@ -266,3 +266,52 @@ export function BarList({ items, total }) {
     </ul>
   );
 }
+
+// Column chart for counts over time. The visual is decorative for assistive
+// technology; the same numbers are exposed as a real table. Values are shown
+// as given; nothing is interpolated or estimated.
+export function ColumnChart({ items, caption, valueLabel = 'العدد' }) {
+  const max = Math.max(1, ...items.map((item) => item.value));
+  return (
+    <figure className="column-chart">
+      <div className="column-chart-plot" aria-hidden="true">
+        <span className="column-chart-max tabular">{formatNumber(max)}</span>
+        <div className="column-chart-bars">
+          {items.map((item) => (
+            <div
+              key={item.key}
+              className="column-chart-col"
+              title={`${item.label}: ${formatNumber(item.value)}`}
+            >
+              <span className="column-chart-value tabular">
+                {item.value > 0 ? formatNumber(item.value) : ''}
+              </span>
+              <span
+                className={`column-chart-bar ${item.value === 0 ? 'is-zero' : ''}`}
+                style={{ blockSize: `${(item.value / max) * 100}%` }}
+              />
+              <span className="column-chart-label">{item.shortLabel}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <table className="visually-hidden">
+        <caption>{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">اليوم</th>
+            <th scope="col">{valueLabel}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((item) => (
+            <tr key={item.key}>
+              <th scope="row">{item.label}</th>
+              <td>{formatNumber(item.value)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
+  );
+}

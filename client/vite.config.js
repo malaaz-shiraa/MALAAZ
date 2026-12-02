@@ -19,6 +19,21 @@ export default defineConfig({
       manifest: pwaManifest,
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Staff and administration screens need the API anyway; citizens do
+        // not download them at install. They load on demand when online, and
+        // RouteErrorBoundary explains when they cannot.
+        globIgnores: [
+          '**/node_modules/**',
+          '**/assets/Staff*.js',
+          '**/assets/AccessDeniedPage-*.js',
+          '**/assets/AdminCentersPage-*.js',
+          '**/assets/Organization*.js',
+          '**/assets/CenterOwnershipPage-*.js',
+          '**/assets/CenterStatusPanel-*.js',
+          '**/assets/AuditLog-*.js',
+          '**/assets/Dialog-*.js',
+          '**/assets/OrgCentersMap-*.js',
+        ],
         rollupFormat: 'iife',
       },
       devOptions: { enabled: false },

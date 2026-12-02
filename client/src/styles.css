@@ -2115,7 +2115,7 @@ input[dir='ltr'] {
 .hero {
   position: relative;
   overflow: hidden;
-  padding-block: var(--space-16) var(--space-16);
+  padding-block: var(--space-12) var(--space-12);
   border-block-end: 1px solid var(--border);
   background:
     radial-gradient(50% 70% at 95% 10%, rgb(22 133 116 / 0.1), transparent 70%),
@@ -2163,8 +2163,8 @@ input[dir='ltr'] {
   background: var(--brand-50);
 }
 .hero-copy h1 {
-  margin-block: var(--space-5) var(--space-5);
-  font-size: var(--text-5xl);
+  margin-block: 0 var(--space-4);
+  font-size: var(--text-4xl);
   line-height: var(--leading-display);
   font-weight: 700;
 }
@@ -4937,7 +4937,7 @@ input[dir='ltr'] {
     padding-block: var(--space-10);
   }
   .hero-copy h1 {
-    font-size: var(--text-4xl);
+    font-size: var(--text-3xl);
   }
   .privacy-card {
     position: static;
@@ -5408,4 +5408,274 @@ input[dir='ltr'] {
   flex: none;
   width: 1rem;
   height: 1rem;
+}
+
+/* ---------------------------------------------------------------------------
+   v1.1 design-system refinements
+   ------------------------------------------------------------------------- */
+
+/* Touch devices: every control reaches a comfortable target (WCAG 2.5.8
+   and platform guidance), set once at the token level. */
+@media (pointer: coarse) {
+  :root {
+    --control-sm: 40px;
+    --control-md: 44px;
+    --control-lg: 52px;
+  }
+  .input-addon {
+    inline-size: 40px;
+  }
+  .breadcrumbs a,
+  .back-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 32px;
+  }
+}
+
+/* Request list on phones: a compact three-line card. The values identify
+   themselves (status and priority badges, need, center, date), so the field
+   labels are hidden; operational warnings stay visible. */
+@media (max-width: 720px) {
+  .data-table.stack.requests-table tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'id status'
+      'need priority'
+      'center date';
+    align-items: center;
+    gap: 6px var(--space-3);
+    padding: var(--space-3) var(--space-4);
+  }
+  .requests-table td:nth-child(1) {
+    grid-area: id;
+  }
+  .requests-table td:nth-child(2) {
+    grid-area: status;
+    justify-self: end;
+  }
+  .requests-table td:nth-child(3) {
+    grid-area: need;
+    font-weight: 600;
+  }
+  .requests-table td:nth-child(4) {
+    grid-area: priority;
+    justify-self: end;
+  }
+  .requests-table td:nth-child(5) {
+    grid-area: center;
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+  }
+  .requests-table td:nth-child(6) {
+    grid-area: date;
+    justify-self: end;
+    color: var(--text-tertiary);
+    font-size: var(--text-xs);
+  }
+  .data-table.stack.requests-table td[data-label]::before {
+    display: none;
+  }
+  .requests-table td:nth-child(5) small:not(.center-warning),
+  .requests-table td:nth-child(6) small {
+    display: none;
+  }
+}
+
+/* Home: one compact section instead of separate steps and commitments. */
+.home-info-section {
+  padding-block: var(--space-8);
+}
+.home-info {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.home-info h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block-end: var(--space-4);
+  font-size: var(--text-xl);
+}
+.home-info h2 svg {
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--brand-600);
+}
+.steps-inline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-4);
+  list-style: none;
+}
+.steps-inline li {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+.steps-inline .step-icon {
+  flex: none;
+}
+.steps-inline strong {
+  display: block;
+  margin-block-end: 2px;
+}
+.steps-inline p {
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+.home-offline {
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.home-offline ul {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+}
+.home-offline li {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+.home-offline li svg {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  margin-block-start: 4px;
+  color: var(--success-solid);
+}
+.home-offline-status {
+  margin-block-start: var(--space-3);
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+@media (max-width: 1024px) {
+  .home-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 720px) {
+  .steps-inline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+}
+
+/* Request form: starter examples (shown only while the field is empty). */
+.example-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.example-chips-label {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
+.example-chip {
+  min-block-size: var(--control-sm);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border-strong, var(--border));
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease),
+    border-color var(--duration-fast) var(--ease);
+}
+.example-chip:hover {
+  border-color: var(--brand-300);
+  background: var(--brand-25);
+  color: var(--brand-800);
+}
+.example-chip:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 2px;
+}
+
+/* Column chart (counts over time). */
+.column-chart {
+  margin: 0;
+}
+.column-chart-plot {
+  position: relative;
+  padding-block-start: var(--space-5);
+  border-block-end: 1px solid var(--border);
+}
+.column-chart-max {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  color: var(--text-tertiary);
+  font-size: var(--text-2xs);
+}
+.column-chart-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  block-size: 160px;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px);
+  background-size: 100% 50%;
+}
+.column-chart-col {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  min-inline-size: 0;
+}
+.column-chart-bar {
+  inline-size: min(100%, 28px);
+  min-block-size: 2px;
+  border-radius: 4px 4px 0 0;
+  background: var(--brand-500);
+}
+.column-chart-bar.is-zero {
+  background: var(--n-200);
+}
+.column-chart-value {
+  margin-block-end: 2px;
+  color: var(--text-secondary);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+.column-chart-label {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  color: var(--text-tertiary);
+  font-size: var(--text-2xs);
+  white-space: nowrap;
+}
+.column-chart {
+  padding-block-end: var(--space-6);
+}
+
+/* Dashboard: decisions first, then the map, then distributions. */
+.dashboard-priority {
+  margin-block: 0 var(--space-4);
+  align-items: start;
+}
+.dashboard-charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: var(--space-4);
+  align-items: start;
+}
+@media (max-width: 1024px) {
+  .dashboard-priority,
+  .dashboard-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

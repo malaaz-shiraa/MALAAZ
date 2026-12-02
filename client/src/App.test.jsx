@@ -61,7 +61,7 @@ describe('Citizen portal', () => {
     renderApp();
 
     expect(
-      screen.getByRole('heading', { name: /المساعدة تبدأ/ }),
+      screen.getByRole('heading', { name: /اطلب المساعدة/ }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'أرسل طلب مساعدة' }),

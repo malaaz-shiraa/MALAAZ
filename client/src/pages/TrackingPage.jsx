@@ -8,7 +8,7 @@ import {
   SearchCheck,
   ShieldAlert,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 
 import { api } from '../api/client.js';
@@ -32,6 +32,19 @@ export function TrackingPage() {
   const [code, setCode] = useState('');
   const tracking = useMutation({ mutationFn: api.trackRequest });
   const result = tracking.data?.data;
+  const resultRef = useRef(null);
+  // On phones the result appears below the form: bring it into view. The
+  // aria-live region already announces it, so focus stays on the form.
+  useEffect(() => {
+    if (!result) return;
+    const reduce = window.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    resultRef.current?.scrollIntoView?.({
+      block: 'start',
+      behavior: reduce ? 'auto' : 'smooth',
+    });
+  }, [result]);
   return (
     <>
       <PageHeader
@@ -91,7 +104,7 @@ export function TrackingPage() {
               </div>
             )}
             {result && (
-              <article className="tracking-result">
+              <article className="tracking-result" ref={resultRef}>
                 <div className="result-top">
                   <RequestStatusBadge status={result.status} />
                   <span className="meta-inline">

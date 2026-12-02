@@ -1,64 +1,45 @@
 import {
   BookOpen,
+  CircleCheck,
   ChevronLeft,
-  CloudUpload,
-  EyeOff,
   HandHeart,
   KeyRound,
+  ListChecks,
   LocateFixed,
   MapPin,
   MessageSquareText,
   SearchCheck,
-  ShieldCheck,
-  UserX,
+  WifiOff,
 } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { EmergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { buttonClass } from '../components/ui/Button.jsx';
+import { useOffline } from '../offline/OfflineProvider.jsx';
 
 const steps = [
   {
-    number: '01',
     icon: MessageSquareText,
     title: 'اكتب طلبك',
-    body: 'اشرح احتياجك بالعربية دون اسم أو رقم هاتف.',
+    body: 'بالعربية، دون اسم أو رقم هاتف.',
   },
   {
-    number: '02',
     icon: MapPin,
     title: 'اختر مركزًا',
-    body: 'استخدم أقرب مركز محليًا أو اختره بنفسك.',
+    body: 'أقرب مركز نشط يُحسب على جهازك، أو اختره بنفسك.',
   },
   {
-    number: '03',
     icon: KeyRound,
     title: 'احتفظ بالكود',
-    body: 'تابع حالة الطلب لاحقًا باستخدام الكود فقط.',
+    body: 'الكود هو طريقتك الوحيدة لمتابعة الطلب.',
   },
 ];
 
-const commitments = [
-  {
-    icon: UserX,
-    title: 'دون حسابات أو بيانات شخصية',
-    body: 'لا نطلب اسمك أو رقم هاتفك لإرسال الطلب أو متابعته.',
-  },
-  {
-    icon: LocateFixed,
-    title: 'موقعك يبقى على جهازك',
-    body: 'نستخدم الموقع لحساب أقرب مركز محليًا فقط، ولا نرسله إلى الخادم.',
-  },
-  {
-    icon: CloudUpload,
-    title: 'يعمل عند ضعف الشبكة',
-    body: 'إذا انقطع الاتصال يُحفظ طلبك على جهازك ونحاول إرساله عند عودة الشبكة.',
-  },
-  {
-    icon: EyeOff,
-    title: 'المتابعة بالكود فقط',
-    body: 'كود المتابعة يعرض حالة الطلب والمركز، دون نص الطلب.',
-  },
+// What really works without a connection (service worker + device queue).
+const offlineFeatures = [
+  'دليل الطوارئ وأرقام الطوارئ',
+  'قائمة المراكز وحالتها عند آخر تحديث',
+  'كتابة الطلب وحفظه على جهازك، ثم إرساله تلقائيًا عند عودة الاتصال',
 ];
 
 const quickLinks = [
@@ -85,23 +66,18 @@ const quickLinks = [
 ];
 
 export function HomePage() {
+  const { offlineReady } = useOffline();
   return (
     <>
       <section className="hero">
         <div className="container hero-grid">
           <div className="hero-copy">
-            <span className="hero-kicker">
-              <ShieldCheck aria-hidden="true" />
-              منصة مساعدة إنسانية آمنة
-            </span>
             <h1>
-              المساعدة تبدأ
-              <br />
-              <em>بخطوة واضحة.</em>
+              اطلب المساعدة <em>وتابعها بأمان</em>
             </h1>
             <p>
-              ملاذ يربط المتضررين بمراكز المساعدة النشطة، دون حسابات أو بيانات
-              شخصية غير ضرورية.
+              ملاذ يوصل طلبك إلى أقرب مركز مساعدة نشط، دون حسابات أو بيانات
+              شخصية.
             </p>
             <div className="hero-actions">
               <Link
@@ -115,6 +91,7 @@ export function HomePage() {
                 className={buttonClass({ variant: 'secondary', size: 'lg' })}
                 to="/track"
               >
+                <SearchCheck className="btn-glyph" aria-hidden="true" />
                 تابع طلبك
               </Link>
             </div>
@@ -152,48 +129,47 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="section" aria-labelledby="how-it-works">
-        <div className="container">
-          <div className="section-heading">
-            <span className="eyebrow">كيف يعمل ملاذ؟</span>
-            <h2 id="how-it-works">من الطلب إلى المتابعة في ثلاث خطوات</h2>
-          </div>
-          <ol className="steps-grid" style={{ listStyle: 'none' }}>
-            {steps.map(({ number, icon: Icon, title, body }) => (
-              <li className="step-card" key={number}>
-                <div className="step-card-top">
+      <section className="section home-info-section">
+        <div className="container home-info">
+          <div className="home-steps" aria-labelledby="how-it-works">
+            <h2 id="how-it-works">
+              <ListChecks aria-hidden="true" />
+              كيف يعمل ملاذ
+            </h2>
+            <ol className="steps-inline">
+              {steps.map(({ icon: Icon, title, body }) => (
+                <li key={title}>
                   <span className="step-icon" aria-hidden="true">
                     <Icon />
                   </span>
-                  <span className="step-number" aria-hidden="true">
-                    {number}
-                  </span>
-                </div>
-                <h3>{title}</h3>
-                <p>{body}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-      <section className="commitments" aria-labelledby="commitments-title">
-        <div className="container commitments-grid">
-          <div>
-            <span className="eyebrow">التزاماتنا</span>
-            <h2 id="commitments-title">صُمم ملاذ ليحمي من يطلب المساعدة</h2>
+                  <div>
+                    <strong>{title}</strong>
+                    <p>{body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          <ul className="commitments-list">
-            {commitments.map(({ icon: Icon, title, body }) => (
-              <li key={title}>
-                <Icon aria-hidden="true" />
-                <div>
-                  <strong>{title}</strong>
-                  <p>{body}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <aside className="home-offline" aria-labelledby="offline-title">
+            <h2 id="offline-title">
+              <WifiOff aria-hidden="true" />
+              يعمل دون إنترنت
+            </h2>
+            <ul>
+              {offlineFeatures.map((item) => (
+                <li key={item}>
+                  <CircleCheck aria-hidden="true" />
+                  {item}
+                </li>
+              ))}
+            </ul>
+            <p className="home-offline-status">
+              {offlineReady
+                ? 'هذا الجهاز جاهز للعمل دون اتصال.'
+                : 'يُحفظ المحتوى على جهازك بعد أول زيارة متصلة.'}{' '}
+              الخريطة نفسها تحتاج إلى إنترنت.
+            </p>
+          </aside>
         </div>
       </section>
     </>
