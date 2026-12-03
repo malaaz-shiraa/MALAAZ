@@ -78,7 +78,9 @@ guard_database() {
 pid_owned() { # pid marker
   local pid="${1:-}" args
   [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-  args="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
+  # A PID file can outlive its process (e.g. after a reboot).
+  [[ -r "/proc/$pid/cmdline" ]] || return 1
+  args="$(tr '\0' ' ' <"/proc/$pid/cmdline")" || return 1
   [[ "$args" == *"$2"* ]]
 }
 pid_of() { head -c 16 "${STATE:?}/${1:?}.pid" 2>/dev/null || true; }

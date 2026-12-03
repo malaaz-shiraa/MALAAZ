@@ -62,5 +62,15 @@ On the public hostname:
 | +   | `malaz.viewer`   | Open a request.                                                                                                                   | Read-only; the server refuses changes.                                                                                |
 | +   | Dashboard        | **نظرة عامة**                                                                                                                     | Statistics by need, governorate and day; map of the 12 centers with request counts.                                   |
 
+### Finance and transparency
+
+| #   | Who              | Do                                                                                | Show                                                                                                                                            |
+| --- | ---------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| F1  | Citizen          | **الشفافية** (`/transparency`).                                                   | Aggregates only: incoming, expenses, balance, average expense per delivered request, funding split, channels, underfunded need types. No names. |
+| F2  | Citizen          | **تبرّع لبند رعاية طبية** from the shortage card, then the five steps of **تبرّع**. | The need is preselected. The receipt says no money was collected (manual payment; no gateway). A double click records one donation.             |
+| F3  | Citizen          | Back to **الشفافية**, **تحديث**.                                                  | Incoming and the medical shortage move by the donated amount.                                                                                   |
+| F4  | `malaz.operator` | **تأكيد التسليم** on a request, with the amount spent.                            | **المالية** (`/staff/finance`): expenses and delivered requests of the organization's own centers only; donor names are never shown here.       |
+| F5  | `demo.platform`  | **المالية** → **سجل التبرعات** (`/staff/donations`).                              | Platform-wide figures, trends and channels; the donor register (platform administrators only). `malaz.viewer` and `partner.admin` are refused.  |
+
 Reopen the damaged center afterwards (**تغيير الحالة** → active, with a
 note). History is kept by design.

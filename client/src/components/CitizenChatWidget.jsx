@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { OPEN_CITIZEN_CHAT_EVENT } from '../chat/widget-events.js';
 
@@ -67,9 +67,20 @@ export function CitizenChatWidget() {
   }, []);
   const minimizeChat = useCallback(() => setMode('minimized'), []);
 
+  // Old /chat links redirect to the home page with { openChat: true }. The
+  // flag is consumed once, so a reload does not reopen a closed chat.
+  const navigate = useNavigate();
+  const openRequested =
+    location.pathname === '/chat' || location.state?.openChat === true;
   useEffect(() => {
-    if (location.pathname === '/chat') showChat();
-  }, [location.pathname, showChat]);
+    if (!openRequested) return;
+    showChat();
+    if (location.state?.openChat)
+      navigate(`${location.pathname}${location.search}${location.hash}`, {
+        replace: true,
+        state: null,
+      });
+  }, [location, navigate, openRequested, showChat]);
 
   useEffect(() => {
     const openChat = () => showChat();

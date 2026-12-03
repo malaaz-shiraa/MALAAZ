@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OPEN_CITIZEN_CHAT_EVENT } from '../chat/widget-events.js';
@@ -46,6 +46,28 @@ const renderWidget = () =>
   );
 
 describe('CitizenChatWidget', () => {
+  it('opens once when an old /chat link redirects to the home page', async () => {
+    let location;
+    function Probe() {
+      location = useLocation();
+      return null;
+    }
+    render(
+      <MemoryRouter
+        initialEntries={[{ pathname: '/', state: { openChat: true } }]}
+      >
+        <CitizenChatWidget />
+        <Probe />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('conversation')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'إغلاق مساعد ملاذ' }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    // The flag is consumed, so a reload does not reopen a closed chat.
+    expect(location.state).toBeNull();
+  });
+
   it('works without matchMedia, locking scroll on a narrow screen', async () => {
     setViewport({ matchMedia: undefined, width: 390 });
     expect(isMobileViewport()).toBe(true);

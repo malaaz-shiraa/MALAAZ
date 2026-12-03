@@ -135,7 +135,12 @@ function App() {
                 <Route element={<AppLayout />}>
                   <Route index element={<HomePage />} />
                   <Route path="request" element={<RequestPage />} />
-                  <Route path="chat" element={<Navigate to="/" replace />} />
+                  <Route
+                    path="chat"
+                    element={
+                      <Navigate to="/" replace state={{ openChat: true }} />
+                    }
+                  />
                   <Route
                     path="offline-requests"
                     element={<OfflineQueuePage />}

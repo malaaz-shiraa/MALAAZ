@@ -21,14 +21,15 @@ visibility, and manual retry work without Background Sync.
 
 ## Cache policy
 
-| Resource                        | Strategy                       | Privacy rule                                                  |
-| ------------------------------- | ------------------------------ | ------------------------------------------------------------- |
-| Application shell/static assets | Prec Cache First               | Versioned with the production build                           |
-| Emergency guide API             | Network First, cached fallback | Cached responses retain review warnings and are labeled stale |
-| Public centers API              | Network First, cached fallback | Cached responses are explicitly labeled stale                 |
-| Citizen request API             | Never cached                   | POST responses and request text never enter Cache Storage     |
-| Tracking lookup                 | Never cached                   | Tracking results and codes remain outside Cache Storage       |
-| Staff APIs/authentication       | Never cached                   | Private operational data is excluded                          |
+| Resource                        | Strategy                       | Privacy rule                                                   |
+| ------------------------------- | ------------------------------ | -------------------------------------------------------------- |
+| Application shell/static assets | Prec Cache First               | Versioned with the production build                            |
+| Emergency guide API             | Network First, cached fallback | Cached responses retain review warnings and are labeled stale  |
+| Public centers API              | Network First, cached fallback | Cached responses are explicitly labeled stale                  |
+| Citizen request API             | Never cached                   | POST responses and request text never enter Cache Storage      |
+| Tracking lookup                 | Never cached                   | Tracking results and codes remain outside Cache Storage        |
+| Staff APIs/authentication       | Never cached                   | Private operational data is excluded                           |
+| Donations and statistics        | Never cached                   | Donation receipts and live figures always come from the server |
 
 Only successful JSON guide/center responses enter the public runtime cache.
 Errors are not cached. A cached API response receives `X-Malaz-Cache: stale`,
