@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MALAZ conversation provider (proposed contract)",
-    "version": "0.1.0-proposed",
-    "description": "PENDING CONFIRMATION BY THE AI TEAM. Understands one citizen chat message in a minimal structured context. Stores nothing, never creates requests, never chooses centers. Implemented on the MALAZ side by server/src/modules/conversation (conversation.contract.js). See docs/ai/conversation-contract.md.",
+    "version": "0.2.0-proposed",
+    "description": "PENDING CONFIRMATION BY THE AI TEAM. Understands one citizen chat message in a minimal structured context. Stores nothing, never creates requests, never chooses centers. Implemented on the MALAZ side by server/src/modules/conversation (conversation.contract.js). See docs/ai/conversation-contract.md. v0.2: intents question/out_of_scope, faq_topic (questions are answered with MALAZ's approved texts only), is_urgent (MALAZ shows its approved emergency advisory). Implemented by the private Python service ai/conversation_core.py (Gemini, disabled until approved).",
     "x-status": "proposed-pending-confirmation"
   },
   "servers": [
@@ -16,7 +16,11 @@
       }
     }
   ],
-  "security": [{ "bearerAuth": [] }],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
   "paths": {
     "/v1/conversation/turn": {
       "post": {
@@ -26,7 +30,9 @@
           "required": true,
           "content": {
             "application/json": {
-              "schema": { "$ref": "#/components/schemas/TurnInput" }
+              "schema": {
+                "$ref": "#/components/schemas/TurnInput"
+              }
             }
           }
         },
@@ -35,12 +41,18 @@
             "description": "Understanding. At most 16 KiB, within 2.5 s. Strict: unknown fields reject the answer.",
             "content": {
               "application/json": {
-                "schema": { "$ref": "#/components/schemas/TurnOutput" }
+                "schema": {
+                  "$ref": "#/components/schemas/TurnOutput"
+                }
               }
             }
           },
-          "401": { "description": "Missing or invalid key" },
-          "429": { "description": "Overloaded" },
+          "401": {
+            "description": "Missing or invalid key"
+          },
+          "429": {
+            "description": "Overloaded"
+          },
           "5XX": {
             "description": "Failure; MALAZ answers with its local provider"
           }
@@ -50,22 +62,37 @@
     "/health": {
       "get": {
         "operationId": "health",
-        "responses": { "200": { "description": "Ready (body not read)" } }
+        "responses": {
+          "200": {
+            "description": "Ready (body not read)"
+          }
+        }
       }
     }
   },
   "components": {
     "securitySchemes": {
-      "bearerAuth": { "type": "http", "scheme": "bearer" }
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer"
+      }
     },
     "schemas": {
       "NeedType": {
         "type": "string",
-        "enum": ["food", "water", "medical", "shelter", "other"]
+        "enum": [
+          "food",
+          "water",
+          "medical",
+          "shelter",
+          "other"
+        ]
       },
       "NeedList": {
         "type": "array",
-        "items": { "$ref": "#/components/schemas/NeedType" },
+        "items": {
+          "$ref": "#/components/schemas/NeedType"
+        },
         "maxItems": 5,
         "uniqueItems": true
       },
@@ -81,7 +108,11 @@
       },
       "Field": {
         "type": "string",
-        "enum": ["description", "needs", "people_count"]
+        "enum": [
+          "description",
+          "needs",
+          "people_count"
+        ]
       },
       "Draft": {
         "type": "object",
@@ -93,10 +124,17 @@
           "people_count_status"
         ],
         "properties": {
-          "has_description": { "type": "boolean" },
-          "need_types": { "$ref": "#/components/schemas/NeedList" },
+          "has_description": {
+            "type": "boolean"
+          },
+          "need_types": {
+            "$ref": "#/components/schemas/NeedList"
+          },
           "people_count": {
-            "type": ["integer", "null"],
+            "type": [
+              "integer",
+              "null"
+            ],
             "minimum": 1,
             "maximum": 500
           },
@@ -116,7 +154,10 @@
       "TurnInput": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["message", "context"],
+        "required": [
+          "message",
+          "context"
+        ],
         "properties": {
           "message": {
             "type": "string",
@@ -127,10 +168,17 @@
           "context": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["pending_field", "draft", "asked"],
+            "required": [
+              "pending_field",
+              "draft",
+              "asked"
+            ],
             "properties": {
               "pending_field": {
-                "type": ["string", "null"],
+                "type": [
+                  "string",
+                  "null"
+                ],
                 "enum": [
                   "description",
                   "needs",
@@ -140,10 +188,14 @@
                   null
                 ]
               },
-              "draft": { "$ref": "#/components/schemas/Draft" },
+              "draft": {
+                "$ref": "#/components/schemas/Draft"
+              },
               "asked": {
                 "type": "array",
-                "items": { "$ref": "#/components/schemas/Field" },
+                "items": {
+                  "$ref": "#/components/schemas/Field"
+                },
                 "maxItems": 12
               }
             }
@@ -158,6 +210,8 @@
           "need_types",
           "people_count",
           "adds_detail",
+          "is_urgent",
+          "faq_topic",
           "confidence",
           "next_question",
           "suggested_replies",
@@ -175,30 +229,47 @@
               "decline",
               "greeting",
               "not_request",
+              "question",
+              "out_of_scope",
               "unclear"
             ]
           },
           "need_types": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["add", "remove"],
+            "required": [
+              "add",
+              "remove"
+            ],
             "properties": {
-              "add": { "$ref": "#/components/schemas/NeedList" },
-              "remove": { "$ref": "#/components/schemas/NeedList" }
+              "add": {
+                "$ref": "#/components/schemas/NeedList"
+              },
+              "remove": {
+                "$ref": "#/components/schemas/NeedList"
+              }
             },
             "description": "A need may not appear in both lists."
           },
           "people_count": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["value", "status"],
+            "required": [
+              "value",
+              "status"
+            ],
             "properties": {
               "value": {
-                "type": ["integer", "null"],
+                "type": [
+                  "integer",
+                  "null"
+                ],
                 "minimum": 1,
                 "maximum": 500
               },
-              "status": { "$ref": "#/components/schemas/PeopleCountStatus" }
+              "status": {
+                "$ref": "#/components/schemas/PeopleCountStatus"
+              }
             },
             "description": "value is set exactly when the status is stated or proposed. Never invent a count: implied counts are proposed."
           },
@@ -209,28 +280,61 @@
           "confidence": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["need_types", "people_count"],
+            "required": [
+              "need_types",
+              "people_count"
+            ],
             "properties": {
-              "need_types": { "type": "number", "minimum": 0, "maximum": 1 },
-              "people_count": { "type": "number", "minimum": 0, "maximum": 1 }
+              "need_types": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "people_count": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
             }
           },
           "next_question": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "additionalProperties": false,
-            "required": ["field", "text"],
+            "required": [
+              "field",
+              "text"
+            ],
             "properties": {
               "field": {
-                "type": ["string", "null"],
-                "enum": ["description", "needs", "people_count", null]
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "description",
+                  "needs",
+                  "people_count",
+                  null
+                ]
               },
-              "text": { "type": "string", "minLength": 1, "maxLength": 300 }
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
             },
             "description": "Optional wording; used only when field equals the question MALAZ's rules chose."
           },
           "suggested_replies": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
             "maxItems": 4
           },
           "provider": {
@@ -241,7 +345,31 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}$"
           },
-          "fallback_used": { "type": "boolean" }
+          "fallback_used": {
+            "type": "boolean"
+          },
+          "is_urgent": {
+            "type": "boolean",
+            "description": "Danger to life now. MALAZ shows its approved advisory (ambulance 123); the workflow is unchanged."
+          },
+          "faq_topic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "how_it_works",
+              "tracking",
+              "privacy",
+              "centers",
+              "emergency",
+              "offline",
+              "after_submission",
+              "regular_form",
+              null
+            ],
+            "description": "Set exactly when intent is question. MALAZ answers with its own approved text for the topic; the provider never writes answers."
+          }
         }
       }
     }

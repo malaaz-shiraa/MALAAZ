@@ -1,6 +1,9 @@
 # Conversation provider contract (citizen assistant)
 
-> **Status: proposed, pending confirmation by the AI team.**
+> **Status: proposed, pending confirmation by the AI team.** Version 0.2.
+> Implemented on both sides: MALAZ's rules and local provider, and the private
+> Python service (`ai/conversation_core.py`, `POST /v1/conversation/turn`,
+> Gemini disabled until approved; see [assessment-service.md](assessment-service.md)).
 > Machine-readable form:
 > [conversation-contract.openapi.json](conversation-contract.openapi.json).
 > MALAZ implements and tests its side today with a local deterministic
@@ -112,6 +115,23 @@ a 200 response, more than 16 KiB, a redirect, or a timeout. When an answer is
 rejected, MALAZ answers with its local provider (provenance `fallback`) and
 logs only an error code.
 
+### Version 0.2 additions
+
+| Field | Rule |
+| --- | --- |
+| `intent` | also `question` (about MALAZ) and `out_of_scope` |
+| `faq_topic` | set **exactly** when `intent` is `question`: `how_it_works`, `tracking`, `privacy`, `centers`, `emergency`, `offline`, `after_submission`, `regular_form` |
+| `is_urgent` | danger to life now (bleeding, labour, unconscious, injury needing an ambulance) |
+
+The model never writes answers. For a question, MALAZ shows its own
+**approved** text for the topic (`conversation.policy.js` `FAQ_ANSWERS`):
+facts from the app only (ambulance 123, police 122, privacy, tracking,
+offline queue, no promised response time). An `out_of_scope` message gets a
+fixed redirect. Neither moves the conversation, and neither counts as a
+question asked. `is_urgent` adds MALAZ's approved advisory to the reply;
+the workflow doesn't change. A model-worded `next_question` is shown only
+if it contains no digits, links or e-mail addresses.
+
 ## 3. Rules MALAZ applies (the provider can't override them)
 
 - **The description is the only required field.** The citizen's own words
@@ -135,6 +155,23 @@ logs only an error code.
   used only for the same field the rules chose.
 
 ## 4. What reaches the request API
+
+**Version 0.2.** When the citizen confirmed needs or a count, the text is:
+
+```
+[ملخص راجعه المواطن] الاحتياجات: مياه، مأوى | عدد الأشخاص: 5
+<the citizen's words, verbatim: including retracted needs and old counts>
+```
+
+Both assessment providers (Node `reviewed-summary.js`, Python
+`reviewed_summary.py`) treat that first line as authoritative. The stored
+primary need is the most critical confirmed need (medical > water > food >
+shelter > other); the count is the confirmed count, or none if the citizen
+didn't know. Vulnerability and urgency still come from the citizen's words.
+All confirmed needs stay visible to staff in the text. There's no API
+change and no migration.
+
+Previous behaviour (v0.1), kept below for reference:
 
 The existing `POST /api/v1/requests` receives `{center_id, text}` as
 before. `text` is the citizen's description **verbatim**, plus a confirmed
