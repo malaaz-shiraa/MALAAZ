@@ -6173,6 +6173,24 @@ input[dir='ltr'] {
   color: var(--brand-600);
 }
 
+.chat-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 8px var(--space-4);
+  border-block-end: 1px solid var(--border);
+  background: var(--n-50);
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.chat-notice svg {
+  flex: 0 0 auto;
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--brand-600);
+}
+
 /* Suggested replies. */
 .chat-chips {
   display: flex;

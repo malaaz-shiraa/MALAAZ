@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App.jsx';
+import { saveChatDraft } from './chat/draft-store.js';
 import { createQueueRepository, QUEUE_DATABASE_NAME } from './offline/queue.js';
 
 const center = {
@@ -319,6 +320,213 @@ describe('Citizen portal', () => {
       posts[1][1].headers['Idempotency-Key'],
     );
     expect(JSON.parse(posts[1][1].body).text).toBe('محتاجين علاج لأمي');
+  });
+
+  it('understands a natural message, confirms, takes corrections and submits once', async () => {
+    const draftOf = (needs, count, status) => ({
+      has_description: true,
+      need_types: needs,
+      people_count: count,
+      people_count_status: status,
+    });
+    const turnReply = (step, message, draft, extra = {}) => ({
+      success: true,
+      data: {
+        draft,
+        asked: ['people_count'],
+        adds_detail: false,
+        next: { step, message, suggestions: [] },
+        understanding: {
+          intent: 'answer',
+          need_types_added: [],
+          need_types_removed: [],
+          people_count_changed: false,
+          confidence: { need_types: 0.8, people_count: 0.9 },
+        },
+        provenance: {
+          provider: 'malaz_conversation_mock',
+          provider_version: '1',
+          mode: 'mock',
+        },
+        ...extra,
+      },
+    });
+    const replies = [
+      turnReply(
+        'people_count',
+        'فهمت إنكم محتاجين أكل ومياه. يعني انتو 3 أشخاص؟',
+        draftOf(['food', 'water'], 3, 'proposed'),
+        {
+          adds_detail: true,
+          next: {
+            step: 'people_count',
+            message: 'فهمت إنكم محتاجين أكل ومياه. يعني انتو 3 أشخاص؟',
+            suggestions: [
+              { label: 'أيوه، 3', value: 'أيوه', kind: 'reply' },
+              { label: 'عدد تاني', value: '', kind: 'compose' },
+              { label: 'مش متأكد', value: 'مش متأكد', kind: 'reply' },
+            ],
+          },
+        },
+      ),
+      turnReply(
+        'center',
+        'تمام، 3 أفراد. فاضل خطوة واحدة: اختار مركز المساعدة اللي يناسبك.',
+        draftOf(['food', 'water'], 3, 'stated'),
+      ),
+      turnReply(
+        'review',
+        'تمام، عدّلت العدد لـ 5. راجع طلبك بالتعديل الجديد.',
+        draftOf(['food', 'water'], 5, 'stated'),
+      ),
+    ];
+    const turns = [];
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url, options = {}) => {
+        if (String(url).includes('/centers'))
+          return response({
+            success: true,
+            data: [center],
+            meta: { total: 1 },
+          });
+        if (String(url).endsWith('/conversation/turn')) {
+          turns.push(JSON.parse(options.body));
+          return response(replies.shift());
+        }
+        if (String(url).endsWith('/requests') && options.method === 'POST')
+          return response(
+            {
+              success: true,
+              data: {
+                tracking_code: 'MZ-CHAT-0001-AAAA',
+                status: 'new',
+                created_at: '2026-12-03T00:00:00.000Z',
+                urgent: false,
+              },
+            },
+            201,
+          );
+        throw new Error(`Unexpected request: ${url}`);
+      });
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    const box = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(box, {
+      target: { value: 'أنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين' },
+    });
+    fireEvent.keyDown(box, { key: 'Enter' });
+
+    expect(await screen.findByText(/يعني انتو 3 أشخاص؟/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'أيوه، 3' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /مركز المساعدة/ }),
+    );
+    fireEvent.click(screen.getByRole('option', { name: /مركز ملاذ - الدقي/ }));
+    expect(
+      await screen.findByText('أكل، مياه', { selector: '.chat-review-row p' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('3', { selector: '.chat-review-row p' }),
+    ).toBeInTheDocument();
+
+    // A correction typed at the review updates the draft and returns to it.
+    const message = screen.getByLabelText('رسالة لمساعد ملاذ');
+    fireEvent.change(message, { target: { value: 'لا احنا 5 مش 3' } });
+    fireEvent.keyDown(message, { key: 'Enter' });
+    expect(
+      await screen.findByText('5', { selector: '.chat-review-row p' }),
+    ).toBeInTheDocument();
+
+    // Each turn carries the latest message and structured context only.
+    expect(turns.map((t) => t.message)).toEqual([
+      'أنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين',
+      'أيوه',
+      'لا احنا 5 مش 3',
+    ]);
+    expect(turns.map((t) => t.pending_field)).toEqual([
+      'description',
+      'people_count',
+      'review',
+    ]);
+    for (const t of turns)
+      expect(Object.keys(t).sort()).toEqual([
+        'asked',
+        'draft',
+        'message',
+        'pending_field',
+      ]);
+    expect(JSON.stringify(turns.slice(1))).not.toContain('طفلين');
+    expect(JSON.stringify(turns)).not.toContain(center.id);
+
+    const confirm = screen.getByRole('button', { name: 'تأكيد وإرسال الطلب' });
+    fireEvent.click(confirm);
+    fireEvent.click(confirm);
+    expect(await screen.findByText('MZ-CHAT-0001-AAAA')).toBeInTheDocument();
+    const posts = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith('/requests'),
+    );
+    expect(posts).toHaveLength(1);
+    expect(JSON.parse(posts[0][1].body)).toEqual({
+      center_id: center.id,
+      text: 'أنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين\nعددنا 5 أفراد',
+    });
+  });
+
+  it('falls back to guided questions when the assistant is unavailable', async () => {
+    let turnCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).includes('/centers'))
+        return response({ success: true, data: [center], meta: { total: 1 } });
+      if (String(url).endsWith('/conversation/turn')) {
+        turnCalls += 1;
+        return response(
+          { success: false, error: { code: 'INTERNAL_ERROR', message: 'x' } },
+          503,
+        );
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    const box = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(box, { target: { value: 'محتاجين مياه شرب للعيلة' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(
+      await screen.findByText(/المساعد مش متاح دلوقتي/),
+    ).toBeInTheDocument();
+    const count = await screen.findByLabelText('عدد الأشخاص');
+    fireEvent.change(count, { target: { value: '۴' } });
+    fireEvent.keyDown(count, { key: 'Enter' });
+    expect(
+      await screen.findByRole('button', { name: /مركز المساعدة/ }),
+    ).toBeInTheDocument();
+    // No repeated waiting: the endpoint is not called again this visit.
+    expect(turnCalls).toBe(1);
+  });
+
+  it('recovers a draft saved by the previous chat version', async () => {
+    await saveChatDraft({
+      step: 'people',
+      description: 'محتاجين بطاطين للعيال',
+      peopleCount: '',
+      centerId: '',
+      messages: [
+        { id: 'w', role: 'assistant', text: 'أهلًا بيك في ملاذ.' },
+        { id: 'u', role: 'user', text: 'محتاجين بطاطين للعيال' },
+      ],
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).includes('/centers'))
+        return response({ success: true, data: [center], meta: { total: 1 } });
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    expect(
+      await screen.findByText('محتاجين بطاطين للعيال'),
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText('عدد الأشخاص')).toBeInTheDocument();
   });
 
   it('submits only center_id and text and shows a real tracking code', async () => {

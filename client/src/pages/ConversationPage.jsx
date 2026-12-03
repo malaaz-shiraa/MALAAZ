@@ -9,6 +9,7 @@ import {
   FileText,
   HeartPulse,
   House,
+  Info,
   LocateFixed,
   MessageCircleHeart,
   MoreVertical,
@@ -34,26 +35,31 @@ import { TrackingCodeBox } from '../components/TrackingCode.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 import {
-  extractPeopleCountFromDescription,
-  formatConversationRequest,
-  parsePeopleCount,
-} from '../chat/conversation.js';
+  applyTurn,
+  initialState,
+  LocalInputError,
+  localGuidedTurn,
+  makeMessage,
+  migrateDraft,
+  NEED_LABELS,
+  startEdit,
+  submissionTextOf,
+  turnRequest,
+} from '../chat/assistant.js';
 import {
   deleteChatDraft,
   loadChatDraft,
   saveChatDraft,
 } from '../chat/draft-store.js';
 
-// Guided citizen conversation (deterministic, no AI model): it collects a
-// description, an optional people count and a center, shows a review, and
-// submits through the existing request API exactly once.
+// Citizen assistant. Each message is understood by the MALAZ conversation
+// endpoint (a deterministic provider today; a real model later, behind the
+// same contract). If that endpoint is unreachable, the original guided
+// questions continue locally. The request itself is created only after the
+// citizen reviews and confirms, through the existing POST /requests, once.
 
 const MAX_LENGTH = 5000;
-const welcome = {
-  id: 'welcome',
-  role: 'assistant',
-  text: 'أهلًا بيك في ملاذ. احكيلي باختصار: محتاج مساعدة في إيه؟',
-};
+const TURN_TIMEOUT_MS = 8000;
 
 const NEED_STARTERS = [
   { id: 'water', label: 'مياه شرب', icon: Droplets, text: 'محتاجين مياه شرب' },
@@ -66,35 +72,23 @@ const NEED_STARTERS = [
   },
   { id: 'shelter', label: 'مكان نقعد فيه', icon: House, text: 'محتاجين مأوى' },
 ];
-const PEOPLE_CHIPS = [
-  { id: '1', label: 'شخص واحد', value: '1' },
-  { id: '2', label: '2', value: '2' },
-  { id: '3', label: '3', value: '3' },
-  { id: '4', label: '4', value: '4' },
-  { id: '5', label: '5', value: '5' },
-  { id: 'unknown', label: 'مش متأكد', value: '' },
-];
 
-const COPY = {
-  askPeople:
-    'تمام، وصلتني. كام شخص محتاج المساعدة؟ لو مش متأكد عادي، تقدر تتخطى السؤال.',
-  askCenter: 'تمام. فاضل خطوة واحدة: اختار مركز المساعدة اللي يناسبك.',
-  review: 'راجع طلبك قبل ما نبعته. تقدر تعدّل أي حاجة، ومش هيتبعت غير لما تأكد.',
-  editDescription: 'اكتب وصف احتياجك من جديد.',
-  editPeople: 'كام شخص محتاج المساعدة؟',
-  editCenter: 'اختار المركز المناسب.',
-  centerGone: 'المركز اللي اخترته مبقاش متاح. اختار مركز تاني.',
-  shortDescription: 'اكتب تفاصيل أكتر شوية علشان نفهم احتياجك.',
-  badCount: 'اكتب عدد من 1 لـ 500، أو اختار «مش متأكد».',
+const COMPOSER = {
+  description: { label: 'وصف احتياجك', placeholder: 'اكتب احتياجك هنا…' },
+  needs: { label: 'وصف احتياجك', placeholder: 'اكتب نوع المساعدة…' },
+  people_count: {
+    label: 'عدد الأشخاص',
+    placeholder: 'اكتب العدد، أو مثلًا: أنا ومراتي و3 عيال',
+  },
+  center: {
+    label: 'رسالة لمساعد ملاذ',
+    placeholder: 'تقدر تكتب أي تعديل أو تفاصيل زيادة…',
+  },
+  review: {
+    label: 'رسالة لمساعد ملاذ',
+    placeholder: 'تقدر تكتب أي تعديل أو تفاصيل زيادة…',
+  },
 };
-
-function makeMessage(role, text) {
-  return {
-    id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    role,
-    text,
-  };
-}
 
 function prefersReducedMotion() {
   return (
@@ -125,24 +119,27 @@ export function ConversationPage({
   const navigate = useNavigate();
   const [draftReady, setDraftReady] = useState(false);
   const [draftWarning, setDraftWarning] = useState('');
-  const [step, setStep] = useState('describe');
-  const [description, setDescription] = useState('');
-  const [peopleCount, setPeopleCount] = useState('');
-  const [centerId, setCenterId] = useState('');
-  const [messages, setMessages] = useState([welcome]);
+  const [state, setState] = useState(initialState);
   const [input, setInput] = useState('');
   const [result, setResult] = useState(null);
   const [inputError, setInputError] = useState('');
   const [submitError, setSubmitError] = useState('');
-  const [showReview, setShowReview] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const [locating, setLocating] = useState(false);
+  const [thinking, setThinking] = useState(false);
+  // After the endpoint fails once, the guided questions continue locally
+  // for the rest of this visit (no repeated waiting).
+  const [guidedOnly, setGuidedOnly] = useState(false);
+  const [provenanceMode, setProvenanceMode] = useState(null);
   const transcriptRef = useRef(null);
   const followRef = useRef(true);
   const composerRef = useRef(null);
   const reviewHeadingRef = useRef(null);
   const submissionIdentity = useRef(null);
   const submittingRef = useRef(false);
+  const turnInFlight = useRef(false);
+
+  const { step, description, structured, centerId, messages } = state;
 
   const centers = useQuery({
     queryKey: ['active-aid-centers'],
@@ -160,15 +157,22 @@ export function ConversationPage({
     [centerList],
   );
 
+  // A saved center that is no longer active is dropped; the citizen picks
+  // another one. Eligibility is always rechecked by the server on submit.
   useEffect(() => {
     if (centers.isSuccess && step === 'review' && centerId && !selectedCenter) {
-      setCenterId('');
-      setStep('center');
-      setShowReview(false);
-      setMessages((current) => [
+      setState((current) => ({
         ...current,
-        makeMessage('assistant', COPY.centerGone),
-      ]);
+        centerId: '',
+        step: 'center',
+        messages: [
+          ...current.messages,
+          makeMessage(
+            'assistant',
+            'المركز اللي اخترته مبقاش متاح. اختار مركز تاني.',
+          ),
+        ],
+      }));
     }
   }, [centerId, centers.isSuccess, selectedCenter, step]);
 
@@ -176,17 +180,7 @@ export function ConversationPage({
     let alive = true;
     loadChatDraft()
       .then((draft) => {
-        if (!alive || !draft) return;
-        setStep(draft.step ?? 'describe');
-        setDescription(draft.description ?? '');
-        setPeopleCount(draft.peopleCount ?? '');
-        setCenterId(draft.centerId ?? '');
-        setMessages(
-          Array.isArray(draft.messages) && draft.messages.length
-            ? draft.messages
-            : [welcome],
-        );
-        setShowReview(draft.step === 'review');
+        if (alive && draft) setState(migrateDraft(draft));
       })
       .catch(() => {
         if (alive)
@@ -201,25 +195,16 @@ export function ConversationPage({
   useEffect(() => {
     if (!draftReady || result) return;
     const timer = window.setTimeout(() => {
-      saveChatDraft({
-        step,
-        description,
-        peopleCount,
-        centerId,
-        messages,
-      }).catch(() =>
+      saveChatDraft(state).catch(() =>
         setDraftWarning(
           'تعذر حفظ المحادثة على هذا الجهاز. لا تغلق الصفحة قبل إكمال الطلب.',
         ),
       );
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [centerId, description, draftReady, messages, peopleCount, result, step]);
+  }, [draftReady, result, state]);
 
-  const submissionText = useMemo(
-    () => formatConversationRequest(description, peopleCount),
-    [description, peopleCount],
-  );
+  const submissionText = useMemo(() => submissionTextOf(state), [state]);
 
   const submission = useMutation({
     networkMode: 'always',
@@ -245,9 +230,7 @@ export function ConversationPage({
     onError(error) {
       setSubmitError(error?.message ?? 'تعذر إرسال الطلب. حاول مرة أخرى.');
       if (error?.code === 'CENTER_NOT_ELIGIBLE') {
-        setCenterId('');
-        setStep('center');
-        setShowReview(false);
+        setState((current) => ({ ...current, centerId: '', step: 'center' }));
         centers.refetch();
       }
     },
@@ -271,8 +254,8 @@ export function ConversationPage({
     }
   }, [
     messages,
-    showReview,
     step,
+    thinking,
     submission.isPending,
     centers.isLoading,
     inputError,
@@ -294,59 +277,57 @@ export function ConversationPage({
       element.scrollHeight - element.scrollTop - element.clientHeight < 96;
   }
 
-  function appendExchange(userText, assistantText) {
-    followRef.current = true;
-    setMessages((current) => [
-      ...current.slice(-48),
-      makeMessage('user', userText),
-      makeMessage('assistant', assistantText),
-    ]);
+  async function understand(current, text) {
+    if (!guidedOnly && navigator.onLine !== false) {
+      try {
+        const response = await api.conversationTurn(
+          turnRequest(current, text),
+          { signal: AbortSignal.timeout?.(TURN_TIMEOUT_MS) },
+        );
+        if (response?.data?.next) return response.data;
+      } catch {
+        // Falls through to the guided questions below.
+      }
+      setGuidedOnly(true);
+    }
+    return localGuidedTurn(current, text);
   }
 
-  function continueFromDescription(value) {
-    const clean = value.trim();
-    if (clean.length < 5) {
-      setInputError(COPY.shortDescription);
-      return;
-    }
+  async function sendMessage(text, shown) {
+    const clean = text.trim();
+    if (!clean || turnInFlight.current || submission.isPending) return;
     if (clean.length > MAX_LENGTH) {
       setInputError(`الحد الأقصى ${MAX_LENGTH} حرف.`);
       return;
     }
-    setDescription(clean);
+    turnInFlight.current = true;
+    followRef.current = true;
     setInputError('');
-    const detectedCount = extractPeopleCountFromDescription(clean);
-    if (detectedCount) {
-      setPeopleCount(detectedCount);
-      appendExchange(
-        clean,
-        `تمام، فهمت إنكم ${detectedCount} أفراد. فاضل خطوة واحدة: اختار مركز المساعدة اللي يناسبك.`,
-      );
-      setStep('center');
-    } else {
-      appendExchange(clean, COPY.askPeople);
-      setStep('people');
-    }
-    setInput('');
-  }
-
-  function continueFromPeople(value, shown) {
-    const parsed = parsePeopleCount(value);
-    if (!parsed.valid) {
-      setInputError(COPY.badCount);
-      return;
-    }
-    setInputError('');
-    setPeopleCount(parsed.value);
-    appendExchange(shown ?? (value.trim() || 'مش متأكد'), COPY.askCenter);
-    setInput('');
-    setStep('center');
-  }
-
-  function sendMessage(value) {
     setSubmitError('');
-    if (step === 'describe') continueFromDescription(value);
-    else if (step === 'people') continueFromPeople(value);
+    setThinking(true);
+    try {
+      const reply = await understand(state, clean);
+      setProvenanceMode(reply.provenance?.mode ?? null);
+      setState((current) =>
+        applyTurn(current, { message: clean, shown }, reply),
+      );
+      setInput('');
+      if (reply.next.step === 'review' || (state.editing && state.centerId))
+        window.setTimeout(
+          () => reviewHeadingRef.current?.focus({ preventScroll: true }),
+          0,
+        );
+    } catch (error) {
+      // The text stays in the composer; nothing was sent or lost.
+      setInputError(
+        error instanceof LocalInputError
+          ? error.message
+          : 'حصلت مشكلة. حاول تاني.',
+      );
+    } finally {
+      turnInFlight.current = false;
+      setThinking(false);
+    }
   }
 
   function pickStarter(chip) {
@@ -355,8 +336,36 @@ export function ConversationPage({
     composerRef.current?.focus();
   }
 
-  function pickPeople(chip) {
-    continueFromPeople(chip.value, chip.label);
+  function pickSuggestion(chip) {
+    if (chip.kind === 'compose') {
+      composerRef.current?.focus();
+      return;
+    }
+    sendMessage(chip.value, chip.label);
+  }
+
+  function chooseCenter(center) {
+    followRef.current = true;
+    setLocationMessage('');
+    setState((current) => ({
+      ...current,
+      centerId: center.id,
+      step: 'review',
+      editing: null,
+      suggestions: [],
+      messages: [
+        ...current.messages,
+        makeMessage('user', center.name),
+        makeMessage(
+          'assistant',
+          'راجع طلبك قبل ما نبعته. تقدر تعدّل أي حاجة، ومش هيتبعت غير لما تأكد.',
+        ),
+      ],
+    }));
+    window.setTimeout(
+      () => reviewHeadingRef.current?.focus({ preventScroll: true }),
+      0,
+    );
   }
 
   function chooseNearestCenter() {
@@ -386,15 +395,16 @@ export function ConversationPage({
               Math.sin(lon / 2) ** 2;
           return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         };
-        const locatedCenters = centerList.filter(
-          (center) =>
-            Number.isFinite(center.location?.latitude) &&
-            Number.isFinite(center.location?.longitude),
-        );
-        const nearest = locatedCenters.reduce((best, center) => {
-          const km = distance(center);
-          return !best || km < best.km ? { center, km } : best;
-        }, null);
+        const nearest = centerList
+          .filter(
+            (center) =>
+              Number.isFinite(center.location?.latitude) &&
+              Number.isFinite(center.location?.longitude),
+          )
+          .reduce((best, center) => {
+            const km = distance(center);
+            return !best || km < best.km ? { center, km } : best;
+          }, null);
         if (nearest) chooseCenter(nearest.center);
       },
       (error) => {
@@ -409,44 +419,15 @@ export function ConversationPage({
     );
   }
 
-  function chooseCenter(center) {
-    setCenterId(center.id);
-    setLocationMessage('');
-    appendExchange(center.name, COPY.review);
-    setStep('review');
-    setShowReview(true);
-    window.setTimeout(
-      () => reviewHeadingRef.current?.focus({ preventScroll: true }),
-      0,
-    );
-  }
-
-  function editStep(target) {
-    setShowReview(false);
+  function editStep(field) {
+    followRef.current = true;
     setSubmitError('');
     setInputError('');
-    followRef.current = true;
-    if (target === 'describe') {
-      setStep('describe');
-      setInput(description);
-      setMessages((current) => [
-        ...current,
-        makeMessage('assistant', COPY.editDescription),
-      ]);
-    } else if (target === 'people') {
-      setStep('people');
-      setInput(peopleCount);
-      setMessages((current) => [
-        ...current,
-        makeMessage('assistant', COPY.editPeople),
-      ]);
-    } else {
-      setStep('center');
-      setMessages((current) => [
-        ...current,
-        makeMessage('assistant', COPY.editCenter),
-      ]);
-    }
+    setState((current) => startEdit(current, field));
+    if (field === 'description') setInput(description);
+    else if (field === 'people_count')
+      setInput(structured.people_count ? String(structured.people_count) : '');
+    else setInput('');
     window.setTimeout(() => composerRef.current?.focus(), 0);
   }
 
@@ -472,13 +453,8 @@ export function ConversationPage({
 
   async function clearDraft() {
     await deleteChatDraft().catch(() => {});
-    setStep('describe');
-    setDescription('');
-    setPeopleCount('');
-    setCenterId('');
+    setState(initialState());
     setInput('');
-    setMessages([welcome]);
-    setShowReview(false);
     setSubmitError('');
     setInputError('');
     setLocationMessage('');
@@ -525,7 +501,7 @@ export function ConversationPage({
           <small className={online ? 'is-available' : 'is-offline'}>
             <span className="chat-status-dot" aria-hidden="true" />
             {online
-              ? 'محادثة موجّهة · متاحة'
+              ? 'مساعد آلي · متاح'
               : 'غير متصل · المسودة محفوظة على جهازك'}
           </small>
         </span>
@@ -632,8 +608,16 @@ export function ConversationPage({
     );
   }
 
-  const composing = step === 'describe' || step === 'people';
+  const composer = COMPOSER[step] ?? COMPOSER.description;
   const lastIndex = messages.length - 1;
+  const busy = thinking || submission.isPending;
+  const showStarters =
+    step === 'description' && !description && !input.trim() && !state.editing;
+  const needLabels = structured.need_types.map((need) => NEED_LABELS[need]);
+  const countLabel =
+    structured.people_count_status === 'stated'
+      ? String(structured.people_count)
+      : 'غير محدد';
 
   return (
     <>
@@ -673,6 +657,12 @@ export function ConversationPage({
                 هيتحفظ الطلب على الجهاز لحد ما الاتصال يرجع.
               </Alert>
             )}
+            {online && guidedOnly && (
+              <p className="chat-notice" role="status">
+                <Info aria-hidden="true" />
+                المساعد مش متاح دلوقتي، فهنكمل بأسئلة بسيطة.
+              </p>
+            )}
             {draftWarning && <Alert tone="warning">{draftWarning}</Alert>}
             <div
               className="chat-transcript"
@@ -689,8 +679,8 @@ export function ConversationPage({
                 </span>
                 <strong>مساعد ملاذ</strong>
                 <p>
-                  بيساعدك تجهّز طلب مساعدة خطوة بخطوة. مش موظف ومش ذكاء اصطناعي،
-                  وإنت اللي بتأكد الطلب قبل ما يتبعت.
+                  اكتب احتياجك بكلامك، والمساعد يجهّز الطلب ويسألك بس عن اللي
+                  ناقص. مش موظف، وإنت اللي بتأكد الطلب قبل ما يتبعت.
                 </p>
                 <span className="chat-intro-privacy">
                   <ShieldCheck aria-hidden="true" />
@@ -719,7 +709,8 @@ export function ConversationPage({
                   </div>
                 );
               })}
-              {step === 'center' && (
+              {thinking && <TypingIndicator label="بنراجع رسالتك…" />}
+              {step === 'center' && !thinking && (
                 <div className="chat-step-card chat-center-step">
                   {centers.isLoading && (
                     <TypingIndicator label="بنجهّز قائمة المراكز…" />
@@ -771,18 +762,18 @@ export function ConversationPage({
                   )}
                 </div>
               )}
-              {showReview && selectedCenter && (
+              {step === 'review' && selectedCenter && !thinking && (
                 <div className="chat-step-card chat-review">
                   <h2 ref={reviewHeadingRef} tabIndex={-1}>
                     مراجعة الطلب
                   </h2>
                   <div className="chat-review-row">
-                    <span>وصف الاحتياج</span>
+                    <span>وصف الاحتياج (بكلامك)</span>
                     <p dir="auto">{description}</p>
                     <button
                       type="button"
-                      onClick={() => editStep('describe')}
-                      disabled={submission.isPending}
+                      onClick={() => editStep('description')}
+                      disabled={busy}
                       aria-label="تعديل وصف الاحتياج"
                     >
                       <Pencil aria-hidden="true" />
@@ -790,12 +781,29 @@ export function ConversationPage({
                     </button>
                   </div>
                   <div className="chat-review-row">
-                    <span>عدد الأشخاص</span>
-                    <p>{peopleCount || 'غير محدد'}</p>
+                    <span>نوع المساعدة</span>
+                    <p>
+                      {needLabels.length
+                        ? needLabels.join('، ')
+                        : 'هيتحدد من الوصف'}
+                    </p>
                     <button
                       type="button"
-                      onClick={() => editStep('people')}
-                      disabled={submission.isPending}
+                      onClick={() => editStep('needs')}
+                      disabled={busy}
+                      aria-label="تعديل نوع المساعدة"
+                    >
+                      <Pencil aria-hidden="true" />
+                      تعديل
+                    </button>
+                  </div>
+                  <div className="chat-review-row">
+                    <span>عدد الأشخاص</span>
+                    <p>{countLabel}</p>
+                    <button
+                      type="button"
+                      onClick={() => editStep('people_count')}
+                      disabled={busy}
                       aria-label="تعديل عدد الأشخاص"
                     >
                       <Pencil aria-hidden="true" />
@@ -808,7 +816,7 @@ export function ConversationPage({
                     <button
                       type="button"
                       onClick={() => editStep('center')}
-                      disabled={submission.isPending}
+                      disabled={busy}
                       aria-label="تعديل مركز المساعدة"
                     >
                       <Pencil aria-hidden="true" />
@@ -830,6 +838,7 @@ export function ConversationPage({
                     size="lg"
                     block
                     loading={submission.isPending}
+                    disabled={thinking}
                     onClick={confirmSubmission}
                   >
                     تأكيد وإرسال الطلب
@@ -840,45 +849,46 @@ export function ConversationPage({
                 <TypingIndicator label="جارٍ إرسال طلبك…" />
               )}
             </div>
-            {composing && (
-              <div className="chat-dock">
-                {step === 'describe' && !input.trim() && !description && (
-                  <ChatChips
-                    label="اقتراحات لبداية الرسالة"
-                    chips={NEED_STARTERS}
-                    onPick={pickStarter}
-                  />
-                )}
-                {step === 'people' && (
-                  <ChatChips
-                    label="ردود مقترحة لعدد الأشخاص"
-                    chips={PEOPLE_CHIPS}
-                    onPick={pickPeople}
-                  />
-                )}
-                <ChatComposer
-                  ref={composerRef}
-                  id="chat-input"
-                  label={step === 'describe' ? 'وصف احتياجك' : 'عدد الأشخاص'}
-                  value={input}
-                  onChange={(value) => {
-                    setInput(value);
-                    if (inputError) setInputError('');
-                  }}
-                  onSend={sendMessage}
-                  error={inputError}
-                  maxLength={step === 'describe' ? MAX_LENGTH : 40}
-                  inputMode={step === 'people' ? 'numeric' : undefined}
-                  placeholder={
-                    step === 'describe'
-                      ? 'اكتب احتياجك هنا…'
-                      : 'اكتب العدد، مثلًا 5'
-                  }
+            <div className="chat-dock">
+              {showStarters && (
+                <ChatChips
+                  label="اقتراحات لبداية الرسالة"
+                  chips={NEED_STARTERS}
+                  onPick={pickStarter}
                 />
-              </div>
-            )}
+              )}
+              {!showStarters && state.suggestions?.length > 0 && !busy && (
+                <ChatChips
+                  label="ردود مقترحة"
+                  chips={state.suggestions.map((chip, index) => ({
+                    ...chip,
+                    id: `${index}-${chip.label}`,
+                  }))}
+                  onPick={pickSuggestion}
+                />
+              )}
+              <ChatComposer
+                ref={composerRef}
+                id="chat-input"
+                label={composer.label}
+                value={input}
+                onChange={(value) => {
+                  setInput(value);
+                  if (inputError) setInputError('');
+                }}
+                onSend={(value) => sendMessage(value)}
+                busy={busy}
+                error={inputError}
+                maxLength={MAX_LENGTH}
+                placeholder={composer.placeholder}
+              />
+            </div>
             <div className="chat-footer">
-              <span>محادثة موجّهة لتجهيز الطلب، من غير ذكاء اصطناعي.</span>
+              <span>
+                {provenanceMode === 'remote'
+                  ? 'بيستخدم نموذج ذكاء اصطناعي لفهم رسالتك.'
+                  : 'بيفهم رسالتك بقواعد ثابتة، من غير ذكاء اصطناعي.'}
+              </span>
               <Link to="/request" onClick={() => embedded && onClose?.()}>
                 النموذج العادي <ArrowLeft size={15} aria-hidden="true" />
               </Link>

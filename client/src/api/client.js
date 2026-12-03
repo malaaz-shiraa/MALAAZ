@@ -166,6 +166,13 @@ export const api = {
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({ center_id: centerId, text }),
     }),
+  // Citizen assistant: one message + structured context; stores nothing.
+  conversationTurn: (turn, { signal } = {}) =>
+    apiRequest('/conversation/turn', {
+      method: 'POST',
+      body: JSON.stringify(turn),
+      signal,
+    }),
   trackRequest: (trackingCode) =>
     apiRequest('/tracking/lookup', {
       method: 'POST',
