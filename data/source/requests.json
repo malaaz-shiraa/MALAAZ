@@ -11,7 +11,8 @@
     "priority_reason": "احتياج طبي",
     "status": "delivered",
     "created_at": "2026-11-14T19:52:00Z",
-    "updated_at": "2026-11-16T00:52:00Z"
+    "updated_at": "2026-11-16T00:52:00Z",
+    "amount_spent": 1310
   },
   {
     "id": "req_0002",
@@ -25,7 +26,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "delivered",
     "created_at": "2026-11-15T07:18:00Z",
-    "updated_at": "2026-11-16T12:18:00Z"
+    "updated_at": "2026-11-16T12:18:00Z",
+    "amount_spent": 3660
   },
   {
     "id": "req_0003",
@@ -39,7 +41,8 @@
     "priority_reason": "احتياج غذاء + 9 أفراد",
     "status": "delivered",
     "created_at": "2026-11-15T08:17:00Z",
-    "updated_at": "2026-11-16T13:17:00Z"
+    "updated_at": "2026-11-16T13:17:00Z",
+    "amount_spent": 3030
   },
   {
     "id": "req_0004",
@@ -53,7 +56,8 @@
     "priority_reason": "احتياج غذاء + 20 أفراد + منتظر من 8 يوم",
     "status": "in_review",
     "created_at": "2026-11-15T13:12:00Z",
-    "updated_at": "2026-11-17T06:12:00Z"
+    "updated_at": "2026-11-17T06:12:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0005",
@@ -67,7 +71,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-15T16:04:00Z",
-    "updated_at": "2026-11-17T05:04:00Z"
+    "updated_at": "2026-11-17T05:04:00Z",
+    "amount_spent": 1470
   },
   {
     "id": "req_0006",
@@ -81,7 +86,8 @@
     "priority_reason": "مش طلب مساعدة",
     "status": "in_review",
     "created_at": "2026-11-15T16:10:00Z",
-    "updated_at": "2026-11-17T09:10:00Z"
+    "updated_at": "2026-11-17T09:10:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0007",
@@ -95,7 +101,8 @@
     "priority_reason": "احتياج غذاء + منتظر من 8 يوم",
     "status": "new",
     "created_at": "2026-11-15T16:15:00Z",
-    "updated_at": "2026-11-15T16:15:00Z"
+    "updated_at": "2026-11-15T16:15:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0008",
@@ -109,7 +116,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-15T19:47:00Z",
-    "updated_at": "2026-11-16T13:47:00Z"
+    "updated_at": "2026-11-16T13:47:00Z",
+    "amount_spent": 1650
   },
   {
     "id": "req_0009",
@@ -123,7 +131,8 @@
     "priority_reason": "احتياج غذاء + 7 أفراد",
     "status": "delivered",
     "created_at": "2026-11-16T07:27:00Z",
-    "updated_at": "2026-11-16T13:27:00Z"
+    "updated_at": "2026-11-16T13:27:00Z",
+    "amount_spent": 2330
   },
   {
     "id": "req_0010",
@@ -137,7 +146,8 @@
     "priority_reason": "احتياج طبي + منتظر من 7 يوم",
     "status": "new",
     "created_at": "2026-11-16T14:12:00Z",
-    "updated_at": "2026-11-16T14:12:00Z"
+    "updated_at": "2026-11-16T14:12:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0011",
@@ -151,7 +161,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-16T14:21:00Z",
-    "updated_at": "2026-11-17T17:21:00Z"
+    "updated_at": "2026-11-17T17:21:00Z",
+    "amount_spent": 1460
   },
   {
     "id": "req_0012",
@@ -165,7 +176,8 @@
     "priority_reason": "احتياج أخرى + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-16T14:22:00Z",
-    "updated_at": "2026-11-17T17:22:00Z"
+    "updated_at": "2026-11-17T17:22:00Z",
+    "amount_spent": 910
   },
   {
     "id": "req_0013",
@@ -179,7 +191,8 @@
     "priority_reason": "احتياج إيواء + 40 أفراد + منتظر من 7 يوم",
     "status": "new",
     "created_at": "2026-11-16T17:34:00Z",
-    "updated_at": "2026-11-16T17:34:00Z"
+    "updated_at": "2026-11-16T17:34:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0014",
@@ -193,7 +206,8 @@
     "priority_reason": "احتياج مياه",
     "status": "delivered",
     "created_at": "2026-11-16T17:51:00Z",
-    "updated_at": "2026-11-16T22:51:00Z"
+    "updated_at": "2026-11-16T22:51:00Z",
+    "amount_spent": 450
   },
   {
     "id": "req_0015",
@@ -207,7 +221,8 @@
     "priority_reason": "احتياج طبي",
     "status": "delivered",
     "created_at": "2026-11-16T18:36:00Z",
-    "updated_at": "2026-11-17T14:36:00Z"
+    "updated_at": "2026-11-17T14:36:00Z",
+    "amount_spent": 1580
   },
   {
     "id": "req_0016",
@@ -221,7 +236,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة + 9 أفراد",
     "status": "delivered",
     "created_at": "2026-11-16T21:04:00Z",
-    "updated_at": "2026-11-18T18:04:00Z"
+    "updated_at": "2026-11-18T18:04:00Z",
+    "amount_spent": 1010
   },
   {
     "id": "req_0017",
@@ -235,7 +251,8 @@
     "priority_reason": "احتياج أخرى + فئة أولى بالرعاية + منتظر من 6 يوم",
     "status": "in_review",
     "created_at": "2026-11-17T06:05:00Z",
-    "updated_at": "2026-11-17T21:05:00Z"
+    "updated_at": "2026-11-17T21:05:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0018",
@@ -249,7 +266,8 @@
     "priority_reason": "احتياج مياه + منتظر من 6 يوم",
     "status": "in_review",
     "created_at": "2026-11-17T06:17:00Z",
-    "updated_at": "2026-11-17T17:17:00Z"
+    "updated_at": "2026-11-17T17:17:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0019",
@@ -263,7 +281,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + منتظر من 6 يوم",
     "status": "new",
     "created_at": "2026-11-17T09:36:00Z",
-    "updated_at": "2026-11-17T09:36:00Z"
+    "updated_at": "2026-11-17T09:36:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0020",
@@ -277,7 +296,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + منتظر من 6 يوم",
     "status": "new",
     "created_at": "2026-11-17T10:31:00Z",
-    "updated_at": "2026-11-17T10:31:00Z"
+    "updated_at": "2026-11-17T10:31:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0021",
@@ -291,7 +311,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + 15 أفراد",
     "status": "delivered",
     "created_at": "2026-11-17T10:51:00Z",
-    "updated_at": "2026-11-18T21:51:00Z"
+    "updated_at": "2026-11-18T21:51:00Z",
+    "amount_spent": 1570
   },
   {
     "id": "req_0022",
@@ -305,7 +326,8 @@
     "priority_reason": "احتياج أخرى",
     "status": "delivered",
     "created_at": "2026-11-17T14:24:00Z",
-    "updated_at": "2026-11-18T21:24:00Z"
+    "updated_at": "2026-11-18T21:24:00Z",
+    "amount_spent": 810
   },
   {
     "id": "req_0023",
@@ -319,7 +341,8 @@
     "priority_reason": "احتياج إيواء + منتظر من 6 يوم",
     "status": "new",
     "created_at": "2026-11-17T15:05:00Z",
-    "updated_at": "2026-11-17T15:05:00Z"
+    "updated_at": "2026-11-17T15:05:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0024",
@@ -333,7 +356,8 @@
     "priority_reason": "احتياج مياه",
     "status": "delivered",
     "created_at": "2026-11-17T18:44:00Z",
-    "updated_at": "2026-11-18T09:44:00Z"
+    "updated_at": "2026-11-18T09:44:00Z",
+    "amount_spent": 660
   },
   {
     "id": "req_0025",
@@ -347,7 +371,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-17T19:33:00Z",
-    "updated_at": "2026-11-18T01:33:00Z"
+    "updated_at": "2026-11-18T01:33:00Z",
+    "amount_spent": 1490
   },
   {
     "id": "req_0026",
@@ -361,7 +386,8 @@
     "priority_reason": "احتياج أخرى + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-17T21:47:00Z",
-    "updated_at": "2026-11-18T07:47:00Z"
+    "updated_at": "2026-11-18T07:47:00Z",
+    "amount_spent": 570
   },
   {
     "id": "req_0027",
@@ -375,7 +401,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-17T21:51:00Z",
-    "updated_at": "2026-11-18T20:51:00Z"
+    "updated_at": "2026-11-18T20:51:00Z",
+    "amount_spent": 2070
   },
   {
     "id": "req_0028",
@@ -389,7 +416,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-18T06:42:00Z",
-    "updated_at": "2026-11-19T05:42:00Z"
+    "updated_at": "2026-11-19T05:42:00Z",
+    "amount_spent": 1820
   },
   {
     "id": "req_0029",
@@ -403,7 +431,8 @@
     "priority_reason": "احتياج طبي",
     "status": "delivered",
     "created_at": "2026-11-18T06:48:00Z",
-    "updated_at": "2026-11-19T01:48:00Z"
+    "updated_at": "2026-11-19T01:48:00Z",
+    "amount_spent": 1940
   },
   {
     "id": "req_0030",
@@ -417,7 +446,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "delivered",
     "created_at": "2026-11-18T08:30:00Z",
-    "updated_at": "2026-11-19T20:30:00Z"
+    "updated_at": "2026-11-19T20:30:00Z",
+    "amount_spent": 3900
   },
   {
     "id": "req_0031",
@@ -431,21 +461,23 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + منتظر من 5 يوم",
     "status": "in_review",
     "created_at": "2026-11-18T09:24:00Z",
-    "updated_at": "2026-11-19T17:24:00Z"
+    "updated_at": "2026-11-19T17:24:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0032",
     "tracking_code": "MZ-6050",
-    "text": "e7na m7tageen mayya 3ashan el 3eyal",
+    "text": "احنا محتاجين مية عشان العيال",
     "need_type": "water",
     "people_count": null,
     "center_id": "ctr_003",
     "governorate": "الجيزة",
-    "priority_score": 45,
-    "priority_reason": "احتياج مياه",
+    "priority_score": 60,
+    "priority_reason": "احتياج مياه + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-18T10:16:00Z",
-    "updated_at": "2026-11-20T02:16:00Z"
+    "updated_at": "2026-11-20T02:16:00Z",
+    "amount_spent": 690
   },
   {
     "id": "req_0033",
@@ -459,7 +491,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-18T11:04:00Z",
-    "updated_at": "2026-11-18T20:04:00Z"
+    "updated_at": "2026-11-18T20:04:00Z",
+    "amount_spent": 1460
   },
   {
     "id": "req_0034",
@@ -473,7 +506,8 @@
     "priority_reason": "احتياج طبي",
     "status": "delivered",
     "created_at": "2026-11-18T12:49:00Z",
-    "updated_at": "2026-11-19T06:49:00Z"
+    "updated_at": "2026-11-19T06:49:00Z",
+    "amount_spent": 2650
   },
   {
     "id": "req_0035",
@@ -487,7 +521,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-18T13:19:00Z",
-    "updated_at": "2026-11-19T14:19:00Z"
+    "updated_at": "2026-11-19T14:19:00Z",
+    "amount_spent": 1560
   },
   {
     "id": "req_0036",
@@ -501,7 +536,8 @@
     "priority_reason": "احتياج مياه",
     "status": "delivered",
     "created_at": "2026-11-18T14:14:00Z",
-    "updated_at": "2026-11-19T04:14:00Z"
+    "updated_at": "2026-11-19T04:14:00Z",
+    "amount_spent": 560
   },
   {
     "id": "req_0037",
@@ -515,7 +551,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة + 5 أفراد",
     "status": "delivered",
     "created_at": "2026-11-18T14:21:00Z",
-    "updated_at": "2026-11-20T06:21:00Z"
+    "updated_at": "2026-11-20T06:21:00Z",
+    "amount_spent": 650
   },
   {
     "id": "req_0038",
@@ -529,7 +566,8 @@
     "priority_reason": "مش طلب مساعدة",
     "status": "in_review",
     "created_at": "2026-11-18T15:14:00Z",
-    "updated_at": "2026-11-19T20:14:00Z"
+    "updated_at": "2026-11-19T20:14:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0039",
@@ -543,7 +581,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-18T17:10:00Z",
-    "updated_at": "2026-11-20T16:10:00Z"
+    "updated_at": "2026-11-20T16:10:00Z",
+    "amount_spent": 1270
   },
   {
     "id": "req_0040",
@@ -557,7 +596,8 @@
     "priority_reason": "احتياج غذاء + منتظر من 5 يوم",
     "status": "in_review",
     "created_at": "2026-11-18T17:22:00Z",
-    "updated_at": "2026-11-20T12:22:00Z"
+    "updated_at": "2026-11-20T12:22:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0041",
@@ -571,7 +611,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة + منتظر من 5 يوم",
     "status": "in_review",
     "created_at": "2026-11-18T18:43:00Z",
-    "updated_at": "2026-11-19T07:43:00Z"
+    "updated_at": "2026-11-19T07:43:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0042",
@@ -585,7 +626,8 @@
     "priority_reason": "احتياج غذاء + 6 أفراد",
     "status": "delivered",
     "created_at": "2026-11-18T20:28:00Z",
-    "updated_at": "2026-11-20T13:28:00Z"
+    "updated_at": "2026-11-20T13:28:00Z",
+    "amount_spent": 2320
   },
   {
     "id": "req_0043",
@@ -599,7 +641,8 @@
     "priority_reason": "احتياج أخرى + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-18T21:32:00Z",
-    "updated_at": "2026-11-19T02:32:00Z"
+    "updated_at": "2026-11-19T02:32:00Z",
+    "amount_spent": 520
   },
   {
     "id": "req_0044",
@@ -613,7 +656,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-18T23:04:00Z",
-    "updated_at": "2026-11-20T03:04:00Z"
+    "updated_at": "2026-11-20T03:04:00Z",
+    "amount_spent": 1670
   },
   {
     "id": "req_0045",
@@ -627,7 +671,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "delivered",
     "created_at": "2026-11-18T23:13:00Z",
-    "updated_at": "2026-11-19T15:13:00Z"
+    "updated_at": "2026-11-19T15:13:00Z",
+    "amount_spent": 4130
   },
   {
     "id": "req_0046",
@@ -641,7 +686,8 @@
     "priority_reason": "احتياج إيواء + منتظر من 4 يوم",
     "status": "new",
     "created_at": "2026-11-19T06:33:00Z",
-    "updated_at": "2026-11-19T06:33:00Z"
+    "updated_at": "2026-11-19T06:33:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0047",
@@ -655,7 +701,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-19T07:35:00Z",
-    "updated_at": "2026-11-19T17:35:00Z"
+    "updated_at": "2026-11-19T17:35:00Z",
+    "amount_spent": 840
   },
   {
     "id": "req_0048",
@@ -669,7 +716,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + حالة عاجلة + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T08:19:00Z",
-    "updated_at": "2026-11-19T12:19:00Z"
+    "updated_at": "2026-11-19T12:19:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0049",
@@ -683,7 +731,8 @@
     "priority_reason": "احتياج أخرى",
     "status": "delivered",
     "created_at": "2026-11-19T10:21:00Z",
-    "updated_at": "2026-11-21T06:21:00Z"
+    "updated_at": "2026-11-21T06:21:00Z",
+    "amount_spent": 960
   },
   {
     "id": "req_0050",
@@ -697,7 +746,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-19T11:55:00Z",
-    "updated_at": "2026-11-21T07:55:00Z"
+    "updated_at": "2026-11-21T07:55:00Z",
+    "amount_spent": 1470
   },
   {
     "id": "req_0051",
@@ -711,7 +761,8 @@
     "priority_reason": "احتياج طبي",
     "status": "delivered",
     "created_at": "2026-11-19T12:09:00Z",
-    "updated_at": "2026-11-20T05:09:00Z"
+    "updated_at": "2026-11-20T05:09:00Z",
+    "amount_spent": 650
   },
   {
     "id": "req_0052",
@@ -725,7 +776,8 @@
     "priority_reason": "احتياج غذاء + حالة عاجلة + منتظر من 4 يوم",
     "status": "new",
     "created_at": "2026-11-19T13:25:00Z",
-    "updated_at": "2026-11-19T13:25:00Z"
+    "updated_at": "2026-11-19T13:25:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0053",
@@ -739,7 +791,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-19T13:30:00Z",
-    "updated_at": "2026-11-21T02:30:00Z"
+    "updated_at": "2026-11-21T02:30:00Z",
+    "amount_spent": 1520
   },
   {
     "id": "req_0054",
@@ -753,7 +806,8 @@
     "priority_reason": "احتياج غذاء + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T13:37:00Z",
-    "updated_at": "2026-11-20T02:37:00Z"
+    "updated_at": "2026-11-20T02:37:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0055",
@@ -767,7 +821,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T14:21:00Z",
-    "updated_at": "2026-11-21T02:21:00Z"
+    "updated_at": "2026-11-21T02:21:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0056",
@@ -781,7 +836,8 @@
     "priority_reason": "احتياج أخرى",
     "status": "delivered",
     "created_at": "2026-11-19T15:22:00Z",
-    "updated_at": "2026-11-21T01:22:00Z"
+    "updated_at": "2026-11-21T01:22:00Z",
+    "amount_spent": 1120
   },
   {
     "id": "req_0057",
@@ -795,7 +851,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T15:24:00Z",
-    "updated_at": "2026-11-20T14:24:00Z"
+    "updated_at": "2026-11-20T14:24:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0058",
@@ -809,7 +866,8 @@
     "priority_reason": "احتياج طبي + منتظر من 4 يوم",
     "status": "new",
     "created_at": "2026-11-19T15:40:00Z",
-    "updated_at": "2026-11-19T15:40:00Z"
+    "updated_at": "2026-11-19T15:40:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0059",
@@ -823,7 +881,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + 6 أفراد",
     "status": "delivered",
     "created_at": "2026-11-19T16:52:00Z",
-    "updated_at": "2026-11-21T14:52:00Z"
+    "updated_at": "2026-11-21T14:52:00Z",
+    "amount_spent": 810
   },
   {
     "id": "req_0060",
@@ -837,7 +896,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T17:11:00Z",
-    "updated_at": "2026-11-21T16:11:00Z"
+    "updated_at": "2026-11-21T16:11:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0061",
@@ -851,7 +911,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T17:13:00Z",
-    "updated_at": "2026-11-20T10:13:00Z"
+    "updated_at": "2026-11-20T10:13:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0062",
@@ -865,7 +926,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T18:08:00Z",
-    "updated_at": "2026-11-20T01:08:00Z"
+    "updated_at": "2026-11-20T01:08:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0063",
@@ -879,7 +941,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-19T18:17:00Z",
-    "updated_at": "2026-11-21T15:17:00Z"
+    "updated_at": "2026-11-21T15:17:00Z",
+    "amount_spent": 1290
   },
   {
     "id": "req_0064",
@@ -893,7 +956,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-19T19:07:00Z",
-    "updated_at": "2026-11-19T23:07:00Z"
+    "updated_at": "2026-11-19T23:07:00Z",
+    "amount_spent": 1670
   },
   {
     "id": "req_0065",
@@ -907,7 +971,8 @@
     "priority_reason": "احتياج طبي + منتظر من 4 يوم",
     "status": "new",
     "created_at": "2026-11-19T19:40:00Z",
-    "updated_at": "2026-11-19T19:40:00Z"
+    "updated_at": "2026-11-19T19:40:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0066",
@@ -921,7 +986,8 @@
     "priority_reason": "احتياج غذاء + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T19:42:00Z",
-    "updated_at": "2026-11-21T05:42:00Z"
+    "updated_at": "2026-11-21T05:42:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0067",
@@ -935,7 +1001,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + حالة عاجلة + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T20:02:00Z",
-    "updated_at": "2026-11-21T20:02:00Z"
+    "updated_at": "2026-11-21T20:02:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0068",
@@ -949,7 +1016,8 @@
     "priority_reason": "احتياج مياه + 11 أفراد + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T21:18:00Z",
-    "updated_at": "2026-11-21T00:18:00Z"
+    "updated_at": "2026-11-21T00:18:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0069",
@@ -963,7 +1031,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-19T21:55:00Z",
-    "updated_at": "2026-11-21T09:55:00Z"
+    "updated_at": "2026-11-21T09:55:00Z",
+    "amount_spent": 1630
   },
   {
     "id": "req_0070",
@@ -977,7 +1046,8 @@
     "priority_reason": "احتياج أخرى + منتظر من 4 يوم",
     "status": "new",
     "created_at": "2026-11-19T22:17:00Z",
-    "updated_at": "2026-11-19T22:17:00Z"
+    "updated_at": "2026-11-19T22:17:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0071",
@@ -991,7 +1061,8 @@
     "priority_reason": "احتياج غذاء + منتظر من 4 يوم",
     "status": "in_review",
     "created_at": "2026-11-19T23:24:00Z",
-    "updated_at": "2026-11-20T21:24:00Z"
+    "updated_at": "2026-11-20T21:24:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0072",
@@ -1005,7 +1076,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-19T23:53:00Z",
-    "updated_at": "2026-11-20T19:53:00Z"
+    "updated_at": "2026-11-20T19:53:00Z",
+    "amount_spent": 1560
   },
   {
     "id": "req_0073",
@@ -1019,7 +1091,8 @@
     "priority_reason": "احتياج مياه + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T06:54:00Z",
-    "updated_at": "2026-11-20T06:54:00Z"
+    "updated_at": "2026-11-20T06:54:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0074",
@@ -1033,7 +1106,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T08:09:00Z",
-    "updated_at": "2026-11-20T08:09:00Z"
+    "updated_at": "2026-11-20T08:09:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0075",
@@ -1047,7 +1121,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T08:20:00Z",
-    "updated_at": "2026-11-20T14:20:00Z"
+    "updated_at": "2026-11-20T14:20:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0076",
@@ -1061,7 +1136,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + 10 أفراد + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T09:15:00Z",
-    "updated_at": "2026-11-20T09:15:00Z"
+    "updated_at": "2026-11-20T09:15:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0077",
@@ -1075,7 +1151,8 @@
     "priority_reason": "احتياج إيواء + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T09:53:00Z",
-    "updated_at": "2026-11-21T13:53:00Z"
+    "updated_at": "2026-11-21T13:53:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0078",
@@ -1089,7 +1166,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-20T10:24:00Z",
-    "updated_at": "2026-11-22T02:24:00Z"
+    "updated_at": "2026-11-22T02:24:00Z",
+    "amount_spent": 930
   },
   {
     "id": "req_0079",
@@ -1103,12 +1181,13 @@
     "priority_reason": "احتياج مياه",
     "status": "delivered",
     "created_at": "2026-11-20T11:03:00Z",
-    "updated_at": "2026-11-21T19:03:00Z"
+    "updated_at": "2026-11-21T19:03:00Z",
+    "amount_spent": 640
   },
   {
     "id": "req_0080",
     "tracking_code": "MZ-3143",
-    "text": "mayya ya gama3a e7na 5",
+    "text": "مية يا جماعة احنا ٥",
     "need_type": "water",
     "people_count": 5,
     "center_id": "ctr_008",
@@ -1117,7 +1196,8 @@
     "priority_reason": "احتياج مياه + 5 أفراد + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T11:23:00Z",
-    "updated_at": "2026-11-21T09:23:00Z"
+    "updated_at": "2026-11-21T09:23:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0081",
@@ -1131,7 +1211,8 @@
     "priority_reason": "احتياج إيواء + 6 أفراد + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T13:53:00Z",
-    "updated_at": "2026-11-20T13:53:00Z"
+    "updated_at": "2026-11-20T13:53:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0082",
@@ -1145,7 +1226,8 @@
     "priority_reason": "احتياج إيواء + حالة عاجلة + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T14:13:00Z",
-    "updated_at": "2026-11-20T14:13:00Z"
+    "updated_at": "2026-11-20T14:13:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0083",
@@ -1159,7 +1241,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "delivered",
     "created_at": "2026-11-20T14:29:00Z",
-    "updated_at": "2026-11-20T16:29:00Z"
+    "updated_at": "2026-11-20T16:29:00Z",
+    "amount_spent": 1540
   },
   {
     "id": "req_0084",
@@ -1173,7 +1256,8 @@
     "priority_reason": "احتياج أخرى + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T14:32:00Z",
-    "updated_at": "2026-11-21T20:32:00Z"
+    "updated_at": "2026-11-21T20:32:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0085",
@@ -1187,7 +1271,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "delivered",
     "created_at": "2026-11-20T14:48:00Z",
-    "updated_at": "2026-11-22T08:48:00Z"
+    "updated_at": "2026-11-22T08:48:00Z",
+    "amount_spent": 4070
   },
   {
     "id": "req_0086",
@@ -1201,7 +1286,8 @@
     "priority_reason": "احتياج إيواء + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T15:12:00Z",
-    "updated_at": "2026-11-20T15:12:00Z"
+    "updated_at": "2026-11-20T15:12:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0087",
@@ -1215,7 +1301,8 @@
     "priority_reason": "احتياج إيواء + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T15:43:00Z",
-    "updated_at": "2026-11-20T21:43:00Z"
+    "updated_at": "2026-11-20T21:43:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0088",
@@ -1229,7 +1316,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T15:43:00Z",
-    "updated_at": "2026-11-22T00:43:00Z"
+    "updated_at": "2026-11-22T00:43:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0089",
@@ -1243,7 +1331,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T16:47:00Z",
-    "updated_at": "2026-11-21T18:47:00Z"
+    "updated_at": "2026-11-21T18:47:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0090",
@@ -1257,7 +1346,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + حالة عاجلة + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T17:19:00Z",
-    "updated_at": "2026-11-20T17:19:00Z"
+    "updated_at": "2026-11-20T17:19:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0091",
@@ -1271,7 +1361,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-20T18:21:00Z",
-    "updated_at": "2026-11-21T16:21:00Z"
+    "updated_at": "2026-11-21T16:21:00Z",
+    "amount_spent": 620
   },
   {
     "id": "req_0092",
@@ -1285,7 +1376,8 @@
     "priority_reason": "احتياج غذاء + 10 أفراد + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T18:27:00Z",
-    "updated_at": "2026-11-22T03:27:00Z"
+    "updated_at": "2026-11-22T03:27:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0093",
@@ -1299,7 +1391,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-20T18:33:00Z",
-    "updated_at": "2026-11-21T15:33:00Z"
+    "updated_at": "2026-11-21T15:33:00Z",
+    "amount_spent": 2690
   },
   {
     "id": "req_0094",
@@ -1313,7 +1406,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية + 8 أفراد",
     "status": "delivered",
     "created_at": "2026-11-20T18:46:00Z",
-    "updated_at": "2026-11-22T01:46:00Z"
+    "updated_at": "2026-11-22T01:46:00Z",
+    "amount_spent": 6820
   },
   {
     "id": "req_0095",
@@ -1327,7 +1421,8 @@
     "priority_reason": "احتياج طبي + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T19:06:00Z",
-    "updated_at": "2026-11-20T19:06:00Z"
+    "updated_at": "2026-11-20T19:06:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0096",
@@ -1341,7 +1436,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T19:19:00Z",
-    "updated_at": "2026-11-21T00:19:00Z"
+    "updated_at": "2026-11-21T00:19:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0097",
@@ -1355,7 +1451,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T19:21:00Z",
-    "updated_at": "2026-11-21T03:21:00Z"
+    "updated_at": "2026-11-21T03:21:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0098",
@@ -1369,7 +1466,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T19:52:00Z",
-    "updated_at": "2026-11-20T19:52:00Z"
+    "updated_at": "2026-11-20T19:52:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0099",
@@ -1383,7 +1481,8 @@
     "priority_reason": "احتياج مياه + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T20:43:00Z",
-    "updated_at": "2026-11-20T20:43:00Z"
+    "updated_at": "2026-11-20T20:43:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0100",
@@ -1397,7 +1496,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "delivered",
     "created_at": "2026-11-20T20:48:00Z",
-    "updated_at": "2026-11-21T15:48:00Z"
+    "updated_at": "2026-11-21T15:48:00Z",
+    "amount_spent": 3790
   },
   {
     "id": "req_0101",
@@ -1411,7 +1511,8 @@
     "priority_reason": "احتياج إيواء + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T21:28:00Z",
-    "updated_at": "2026-11-21T16:28:00Z"
+    "updated_at": "2026-11-21T16:28:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0102",
@@ -1425,7 +1526,8 @@
     "priority_reason": "احتياج أخرى + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T23:26:00Z",
-    "updated_at": "2026-11-22T23:26:00Z"
+    "updated_at": "2026-11-22T23:26:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0103",
@@ -1439,7 +1541,8 @@
     "priority_reason": "احتياج أخرى + منتظر من 3 يوم",
     "status": "new",
     "created_at": "2026-11-20T23:28:00Z",
-    "updated_at": "2026-11-20T23:28:00Z"
+    "updated_at": "2026-11-20T23:28:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0104",
@@ -1453,7 +1556,8 @@
     "priority_reason": "احتياج أخرى + منتظر من 3 يوم",
     "status": "in_review",
     "created_at": "2026-11-20T23:29:00Z",
-    "updated_at": "2026-11-21T14:29:00Z"
+    "updated_at": "2026-11-21T14:29:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0105",
@@ -1467,7 +1571,8 @@
     "priority_reason": "احتياج مياه + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T08:29:00Z",
-    "updated_at": "2026-11-23T02:29:00Z"
+    "updated_at": "2026-11-23T02:29:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0106",
@@ -1481,7 +1586,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T08:40:00Z",
-    "updated_at": "2026-11-21T08:40:00Z"
+    "updated_at": "2026-11-21T08:40:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0107",
@@ -1495,7 +1601,8 @@
     "priority_reason": "احتياج مياه + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T08:52:00Z",
-    "updated_at": "2026-11-21T08:52:00Z"
+    "updated_at": "2026-11-21T08:52:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0108",
@@ -1509,7 +1616,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-21T08:56:00Z",
-    "updated_at": "2026-11-21T20:56:00Z"
+    "updated_at": "2026-11-21T20:56:00Z",
+    "amount_spent": 690
   },
   {
     "id": "req_0109",
@@ -1523,7 +1631,8 @@
     "priority_reason": "احتياج طبي + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T09:46:00Z",
-    "updated_at": "2026-11-21T09:46:00Z"
+    "updated_at": "2026-11-21T09:46:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0110",
@@ -1537,7 +1646,8 @@
     "priority_reason": "احتياج طبي + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T09:50:00Z",
-    "updated_at": "2026-11-21T09:50:00Z"
+    "updated_at": "2026-11-21T09:50:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0111",
@@ -1551,7 +1661,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T11:07:00Z",
-    "updated_at": "2026-11-21T14:07:00Z"
+    "updated_at": "2026-11-21T14:07:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0112",
@@ -1565,7 +1676,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-21T11:10:00Z",
-    "updated_at": "2026-11-23T04:10:00Z"
+    "updated_at": "2026-11-23T04:10:00Z",
+    "amount_spent": 800
   },
   {
     "id": "req_0113",
@@ -1579,7 +1691,8 @@
     "priority_reason": "احتياج إيواء + 15 أفراد",
     "status": "delivered",
     "created_at": "2026-11-21T11:42:00Z",
-    "updated_at": "2026-11-22T21:42:00Z"
+    "updated_at": "2026-11-22T21:42:00Z",
+    "amount_spent": 10550
   },
   {
     "id": "req_0114",
@@ -1593,12 +1706,13 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-21T12:27:00Z",
-    "updated_at": "2026-11-22T04:27:00Z"
+    "updated_at": "2026-11-22T04:27:00Z",
+    "amount_spent": 2390
   },
   {
     "id": "req_0115",
     "tracking_code": "MZ-1993",
-    "text": "m7tageen dawa daght le abuya",
+    "text": "محتاجين دوا ضغط لابويا",
     "need_type": "medical",
     "people_count": 1,
     "center_id": "ctr_008",
@@ -1607,7 +1721,8 @@
     "priority_reason": "احتياج طبي + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T13:06:00Z",
-    "updated_at": "2026-11-22T10:06:00Z"
+    "updated_at": "2026-11-22T10:06:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0116",
@@ -1621,7 +1736,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + حالة عاجلة + 8 أفراد",
     "status": "delivered",
     "created_at": "2026-11-21T13:31:00Z",
-    "updated_at": "2026-11-22T18:31:00Z"
+    "updated_at": "2026-11-22T18:31:00Z",
+    "amount_spent": 940
   },
   {
     "id": "req_0117",
@@ -1635,7 +1751,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T13:31:00Z",
-    "updated_at": "2026-11-21T13:31:00Z"
+    "updated_at": "2026-11-21T13:31:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0118",
@@ -1649,7 +1766,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-21T15:02:00Z",
-    "updated_at": "2026-11-23T14:02:00Z"
+    "updated_at": "2026-11-23T14:02:00Z",
+    "amount_spent": 3370
   },
   {
     "id": "req_0119",
@@ -1663,7 +1781,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "delivered",
     "created_at": "2026-11-21T16:42:00Z",
-    "updated_at": "2026-11-22T16:42:00Z"
+    "updated_at": "2026-11-22T16:42:00Z",
+    "amount_spent": 770
   },
   {
     "id": "req_0120",
@@ -1677,7 +1796,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + حالة عاجلة + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T16:55:00Z",
-    "updated_at": "2026-11-21T16:55:00Z"
+    "updated_at": "2026-11-21T16:55:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0121",
@@ -1691,7 +1811,8 @@
     "priority_reason": "احتياج غذاء + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T18:25:00Z",
-    "updated_at": "2026-11-21T18:25:00Z"
+    "updated_at": "2026-11-21T18:25:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0122",
@@ -1705,7 +1826,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T18:45:00Z",
-    "updated_at": "2026-11-22T14:45:00Z"
+    "updated_at": "2026-11-22T14:45:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0123",
@@ -1719,7 +1841,8 @@
     "priority_reason": "احتياج طبي",
     "status": "delivered",
     "created_at": "2026-11-21T19:03:00Z",
-    "updated_at": "2026-11-22T20:03:00Z"
+    "updated_at": "2026-11-22T20:03:00Z",
+    "amount_spent": 2170
   },
   {
     "id": "req_0124",
@@ -1733,7 +1856,8 @@
     "priority_reason": "احتياج طبي + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T19:47:00Z",
-    "updated_at": "2026-11-22T19:47:00Z"
+    "updated_at": "2026-11-22T19:47:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0125",
@@ -1747,7 +1871,8 @@
     "priority_reason": "احتياج مياه + 5 أفراد + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T20:05:00Z",
-    "updated_at": "2026-11-22T18:05:00Z"
+    "updated_at": "2026-11-22T18:05:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0126",
@@ -1761,7 +1886,8 @@
     "priority_reason": "احتياج طبي + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T20:39:00Z",
-    "updated_at": "2026-11-21T20:39:00Z"
+    "updated_at": "2026-11-21T20:39:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0127",
@@ -1775,7 +1901,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-21T20:45:00Z",
-    "updated_at": "2026-11-22T09:45:00Z"
+    "updated_at": "2026-11-22T09:45:00Z",
+    "amount_spent": 2410
   },
   {
     "id": "req_0128",
@@ -1789,7 +1916,8 @@
     "priority_reason": "احتياج مياه + منتظر من 2 يوم",
     "status": "new",
     "created_at": "2026-11-21T21:28:00Z",
-    "updated_at": "2026-11-21T21:28:00Z"
+    "updated_at": "2026-11-21T21:28:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0129",
@@ -1803,7 +1931,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T22:19:00Z",
-    "updated_at": "2026-11-22T01:19:00Z"
+    "updated_at": "2026-11-22T01:19:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0130",
@@ -1817,7 +1946,8 @@
     "priority_reason": "احتياج إيواء + 7 أفراد + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T22:24:00Z",
-    "updated_at": "2026-11-23T11:24:00Z"
+    "updated_at": "2026-11-23T11:24:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0131",
@@ -1831,7 +1961,8 @@
     "priority_reason": "احتياج إيواء + 6 أفراد",
     "status": "delivered",
     "created_at": "2026-11-21T22:38:00Z",
-    "updated_at": "2026-11-22T06:38:00Z"
+    "updated_at": "2026-11-22T06:38:00Z",
+    "amount_spent": 5320
   },
   {
     "id": "req_0132",
@@ -1845,7 +1976,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة + منتظر من 2 يوم",
     "status": "in_review",
     "created_at": "2026-11-21T23:45:00Z",
-    "updated_at": "2026-11-23T15:45:00Z"
+    "updated_at": "2026-11-23T15:45:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0133",
@@ -1859,7 +1991,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "in_review",
     "created_at": "2026-11-22T06:11:00Z",
-    "updated_at": "2026-11-23T03:11:00Z"
+    "updated_at": "2026-11-23T03:11:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0134",
@@ -1873,7 +2006,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + 5 أفراد",
     "status": "new",
     "created_at": "2026-11-22T06:16:00Z",
-    "updated_at": "2026-11-22T06:16:00Z"
+    "updated_at": "2026-11-22T06:16:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0135",
@@ -1887,7 +2021,8 @@
     "priority_reason": "احتياج مياه + 30 أفراد",
     "status": "new",
     "created_at": "2026-11-22T07:28:00Z",
-    "updated_at": "2026-11-22T07:28:00Z"
+    "updated_at": "2026-11-22T07:28:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0136",
@@ -1901,7 +2036,8 @@
     "priority_reason": "احتياج مياه",
     "status": "new",
     "created_at": "2026-11-22T08:11:00Z",
-    "updated_at": "2026-11-22T08:11:00Z"
+    "updated_at": "2026-11-22T08:11:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0137",
@@ -1915,7 +2051,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-22T08:41:00Z",
-    "updated_at": "2026-11-22T08:41:00Z"
+    "updated_at": "2026-11-22T08:41:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0138",
@@ -1929,7 +2066,8 @@
     "priority_reason": "احتياج طبي",
     "status": "in_review",
     "created_at": "2026-11-22T09:28:00Z",
-    "updated_at": "2026-11-23T06:28:00Z"
+    "updated_at": "2026-11-23T06:28:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0139",
@@ -1943,7 +2081,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T09:49:00Z",
-    "updated_at": "2026-11-22T09:49:00Z"
+    "updated_at": "2026-11-22T09:49:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0140",
@@ -1957,7 +2096,8 @@
     "priority_reason": "احتياج طبي + حالة عاجلة",
     "status": "delivered",
     "created_at": "2026-11-22T09:55:00Z",
-    "updated_at": "2026-11-23T05:55:00Z"
+    "updated_at": "2026-11-23T05:55:00Z",
+    "amount_spent": 2690
   },
   {
     "id": "req_0141",
@@ -1971,7 +2111,8 @@
     "priority_reason": "احتياج مياه",
     "status": "new",
     "created_at": "2026-11-22T10:31:00Z",
-    "updated_at": "2026-11-22T10:31:00Z"
+    "updated_at": "2026-11-22T10:31:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0142",
@@ -1985,7 +2126,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "in_review",
     "created_at": "2026-11-22T10:40:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0143",
@@ -1999,7 +2141,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-22T11:12:00Z",
-    "updated_at": "2026-11-23T19:12:00Z"
+    "updated_at": "2026-11-23T19:12:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0144",
@@ -2013,7 +2156,8 @@
     "priority_reason": "احتياج طبي",
     "status": "new",
     "created_at": "2026-11-22T11:30:00Z",
-    "updated_at": "2026-11-22T11:30:00Z"
+    "updated_at": "2026-11-22T11:30:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0145",
@@ -2027,7 +2171,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "in_review",
     "created_at": "2026-11-22T12:40:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0146",
@@ -2041,7 +2186,8 @@
     "priority_reason": "احتياج طبي",
     "status": "new",
     "created_at": "2026-11-22T13:49:00Z",
-    "updated_at": "2026-11-22T13:49:00Z"
+    "updated_at": "2026-11-22T13:49:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0147",
@@ -2055,7 +2201,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T13:51:00Z",
-    "updated_at": "2026-11-22T13:51:00Z"
+    "updated_at": "2026-11-22T13:51:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0148",
@@ -2069,7 +2216,8 @@
     "priority_reason": "احتياج غذاء + 8 أفراد",
     "status": "in_review",
     "created_at": "2026-11-22T13:54:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0149",
@@ -2083,7 +2231,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-22T14:37:00Z",
-    "updated_at": "2026-11-22T14:37:00Z"
+    "updated_at": "2026-11-22T14:37:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0150",
@@ -2097,7 +2246,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T16:25:00Z",
-    "updated_at": "2026-11-22T16:25:00Z"
+    "updated_at": "2026-11-22T16:25:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0151",
@@ -2111,7 +2261,8 @@
     "priority_reason": "احتياج غذاء + حالة عاجلة",
     "status": "new",
     "created_at": "2026-11-22T16:27:00Z",
-    "updated_at": "2026-11-22T16:27:00Z"
+    "updated_at": "2026-11-22T16:27:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0152",
@@ -2125,7 +2276,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-22T16:29:00Z",
-    "updated_at": "2026-11-22T16:29:00Z"
+    "updated_at": "2026-11-22T16:29:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0153",
@@ -2139,7 +2291,8 @@
     "priority_reason": "احتياج مياه",
     "status": "in_review",
     "created_at": "2026-11-22T16:45:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0154",
@@ -2153,7 +2306,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T17:05:00Z",
-    "updated_at": "2026-11-22T17:05:00Z"
+    "updated_at": "2026-11-22T17:05:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0155",
@@ -2167,7 +2321,8 @@
     "priority_reason": "احتياج غذاء + 6 أفراد",
     "status": "new",
     "created_at": "2026-11-22T17:14:00Z",
-    "updated_at": "2026-11-22T17:14:00Z"
+    "updated_at": "2026-11-22T17:14:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0156",
@@ -2181,12 +2336,13 @@
     "priority_reason": "احتياج مياه",
     "status": "in_review",
     "created_at": "2026-11-22T17:27:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0157",
     "tracking_code": "MZ-2188",
-    "text": "m7tageen makan nnam feeh",
+    "text": "محتاجين مكان ننام فيه",
     "need_type": "shelter",
     "people_count": null,
     "center_id": "ctr_004",
@@ -2195,7 +2351,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T17:33:00Z",
-    "updated_at": "2026-11-22T17:33:00Z"
+    "updated_at": "2026-11-22T17:33:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0158",
@@ -2209,7 +2366,8 @@
     "priority_reason": "احتياج مياه",
     "status": "new",
     "created_at": "2026-11-22T18:17:00Z",
-    "updated_at": "2026-11-22T18:17:00Z"
+    "updated_at": "2026-11-22T18:17:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0159",
@@ -2223,7 +2381,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة",
     "status": "new",
     "created_at": "2026-11-22T18:31:00Z",
-    "updated_at": "2026-11-22T18:31:00Z"
+    "updated_at": "2026-11-22T18:31:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0160",
@@ -2237,7 +2396,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-22T18:54:00Z",
-    "updated_at": "2026-11-22T18:54:00Z"
+    "updated_at": "2026-11-22T18:54:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0161",
@@ -2251,7 +2411,8 @@
     "priority_reason": "احتياج مياه + حالة عاجلة",
     "status": "new",
     "created_at": "2026-11-22T19:38:00Z",
-    "updated_at": "2026-11-22T19:38:00Z"
+    "updated_at": "2026-11-22T19:38:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0162",
@@ -2265,7 +2426,8 @@
     "priority_reason": "احتياج إيواء + 5 أفراد",
     "status": "new",
     "created_at": "2026-11-22T19:53:00Z",
-    "updated_at": "2026-11-22T19:53:00Z"
+    "updated_at": "2026-11-22T19:53:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0163",
@@ -2279,7 +2441,8 @@
     "priority_reason": "احتياج أخرى",
     "status": "new",
     "created_at": "2026-11-22T20:22:00Z",
-    "updated_at": "2026-11-22T20:22:00Z"
+    "updated_at": "2026-11-22T20:22:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0164",
@@ -2293,7 +2456,8 @@
     "priority_reason": "احتياج أخرى",
     "status": "new",
     "created_at": "2026-11-22T21:35:00Z",
-    "updated_at": "2026-11-22T21:35:00Z"
+    "updated_at": "2026-11-22T21:35:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0165",
@@ -2307,7 +2471,8 @@
     "priority_reason": "احتياج غذاء + حالة عاجلة",
     "status": "in_review",
     "created_at": "2026-11-22T21:40:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0166",
@@ -2321,7 +2486,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T22:05:00Z",
-    "updated_at": "2026-11-22T22:05:00Z"
+    "updated_at": "2026-11-22T22:05:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0167",
@@ -2335,7 +2501,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-22T22:35:00Z",
-    "updated_at": "2026-11-22T22:35:00Z"
+    "updated_at": "2026-11-22T22:35:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0168",
@@ -2349,7 +2516,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-22T22:37:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0169",
@@ -2363,7 +2531,8 @@
     "priority_reason": "احتياج طبي",
     "status": "new",
     "created_at": "2026-11-22T22:52:00Z",
-    "updated_at": "2026-11-22T22:52:00Z"
+    "updated_at": "2026-11-22T22:52:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0170",
@@ -2377,7 +2546,8 @@
     "priority_reason": "احتياج مياه",
     "status": "new",
     "created_at": "2026-11-22T23:01:00Z",
-    "updated_at": "2026-11-22T23:01:00Z"
+    "updated_at": "2026-11-22T23:01:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0171",
@@ -2391,7 +2561,8 @@
     "priority_reason": "احتياج مياه",
     "status": "new",
     "created_at": "2026-11-22T23:46:00Z",
-    "updated_at": "2026-11-22T23:46:00Z"
+    "updated_at": "2026-11-22T23:46:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0172",
@@ -2405,7 +2576,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "in_review",
     "created_at": "2026-11-23T06:46:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0173",
@@ -2419,7 +2591,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + 50 أفراد",
     "status": "new",
     "created_at": "2026-11-23T08:17:00Z",
-    "updated_at": "2026-11-23T08:17:00Z"
+    "updated_at": "2026-11-23T08:17:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0174",
@@ -2433,7 +2606,8 @@
     "priority_reason": "احتياج مياه",
     "status": "new",
     "created_at": "2026-11-23T08:17:00Z",
-    "updated_at": "2026-11-23T08:17:00Z"
+    "updated_at": "2026-11-23T08:17:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0175",
@@ -2447,7 +2621,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + حالة عاجلة",
     "status": "new",
     "created_at": "2026-11-23T08:41:00Z",
-    "updated_at": "2026-11-23T08:41:00Z"
+    "updated_at": "2026-11-23T08:41:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0176",
@@ -2461,7 +2636,8 @@
     "priority_reason": "احتياج غذاء + 12 أفراد",
     "status": "in_review",
     "created_at": "2026-11-23T08:42:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0177",
@@ -2475,7 +2651,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + 5 أفراد",
     "status": "in_review",
     "created_at": "2026-11-23T08:43:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0178",
@@ -2489,7 +2666,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-23T10:04:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0179",
@@ -2503,7 +2681,8 @@
     "priority_reason": "احتياج مياه + 7 أفراد",
     "status": "delivered",
     "created_at": "2026-11-23T12:16:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": 880
   },
   {
     "id": "req_0180",
@@ -2517,7 +2696,8 @@
     "priority_reason": "احتياج إيواء + حالة عاجلة",
     "status": "new",
     "created_at": "2026-11-23T13:36:00Z",
-    "updated_at": "2026-11-23T13:36:00Z"
+    "updated_at": "2026-11-23T13:36:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0181",
@@ -2531,7 +2711,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-23T13:41:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0182",
@@ -2545,7 +2726,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "in_review",
     "created_at": "2026-11-23T13:45:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0183",
@@ -2559,7 +2741,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-23T14:02:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0184",
@@ -2573,7 +2756,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "new",
     "created_at": "2026-11-23T14:39:00Z",
-    "updated_at": "2026-11-23T14:39:00Z"
+    "updated_at": "2026-11-23T14:39:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0185",
@@ -2587,7 +2771,8 @@
     "priority_reason": "احتياج إيواء",
     "status": "new",
     "created_at": "2026-11-23T15:06:00Z",
-    "updated_at": "2026-11-23T15:06:00Z"
+    "updated_at": "2026-11-23T15:06:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0186",
@@ -2601,7 +2786,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "in_review",
     "created_at": "2026-11-23T15:28:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0187",
@@ -2615,7 +2801,8 @@
     "priority_reason": "احتياج طبي + فئة أولى بالرعاية + حالة عاجلة",
     "status": "in_review",
     "created_at": "2026-11-23T16:01:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0188",
@@ -2629,7 +2816,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + حالة عاجلة",
     "status": "new",
     "created_at": "2026-11-23T16:47:00Z",
-    "updated_at": "2026-11-23T16:47:00Z"
+    "updated_at": "2026-11-23T16:47:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0189",
@@ -2643,7 +2831,8 @@
     "priority_reason": "احتياج أخرى",
     "status": "in_review",
     "created_at": "2026-11-23T16:55:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0190",
@@ -2657,7 +2846,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية + 5 أفراد",
     "status": "new",
     "created_at": "2026-11-23T19:21:00Z",
-    "updated_at": "2026-11-23T19:21:00Z"
+    "updated_at": "2026-11-23T19:21:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0191",
@@ -2671,7 +2861,8 @@
     "priority_reason": "احتياج مياه + 6 أفراد",
     "status": "new",
     "created_at": "2026-11-23T19:34:00Z",
-    "updated_at": "2026-11-23T19:34:00Z"
+    "updated_at": "2026-11-23T19:34:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0192",
@@ -2685,7 +2876,8 @@
     "priority_reason": "احتياج إيواء + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-23T19:55:00Z",
-    "updated_at": "2026-11-23T19:55:00Z"
+    "updated_at": "2026-11-23T19:55:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0193",
@@ -2699,7 +2891,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "new",
     "created_at": "2026-11-23T20:56:00Z",
-    "updated_at": "2026-11-23T20:56:00Z"
+    "updated_at": "2026-11-23T20:56:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0194",
@@ -2713,7 +2906,8 @@
     "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-23T21:04:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0195",
@@ -2727,7 +2921,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-23T21:53:00Z",
-    "updated_at": "2026-11-23T21:53:00Z"
+    "updated_at": "2026-11-23T21:53:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0196",
@@ -2741,7 +2936,8 @@
     "priority_reason": "احتياج طبي",
     "status": "new",
     "created_at": "2026-11-23T21:55:00Z",
-    "updated_at": "2026-11-23T21:55:00Z"
+    "updated_at": "2026-11-23T21:55:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0197",
@@ -2755,7 +2951,8 @@
     "priority_reason": "احتياج مياه + فئة أولى بالرعاية",
     "status": "in_review",
     "created_at": "2026-11-23T22:29:00Z",
-    "updated_at": "2026-11-24T00:00:00Z"
+    "updated_at": "2026-11-24T00:00:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0198",
@@ -2769,7 +2966,8 @@
     "priority_reason": "احتياج غذاء",
     "status": "new",
     "created_at": "2026-11-23T23:01:00Z",
-    "updated_at": "2026-11-23T23:01:00Z"
+    "updated_at": "2026-11-23T23:01:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0199",
@@ -2783,20 +2981,22 @@
     "priority_reason": "احتياج طبي",
     "status": "new",
     "created_at": "2026-11-23T23:24:00Z",
-    "updated_at": "2026-11-23T23:24:00Z"
+    "updated_at": "2026-11-23T23:24:00Z",
+    "amount_spent": null
   },
   {
     "id": "req_0200",
     "tracking_code": "MZ-8397",
-    "text": "e7na m7tageen akl 3ashan el 3eyal",
+    "text": "احنا محتاجين اكل عشان العيال",
     "need_type": "food",
     "people_count": null,
     "center_id": "ctr_008",
     "governorate": "القاهرة",
-    "priority_score": 35,
-    "priority_reason": "احتياج غذاء",
+    "priority_score": 50,
+    "priority_reason": "احتياج غذاء + فئة أولى بالرعاية",
     "status": "new",
     "created_at": "2026-11-23T23:43:00Z",
-    "updated_at": "2026-11-23T23:43:00Z"
+    "updated_at": "2026-11-23T23:43:00Z",
+    "amount_spent": null
   }
 ]

@@ -6,3 +6,5 @@ plan.pdf
 data/source/**/*.json
 # Python service delivered by the AI team (not formatted by Prettier)
 ai/
+# Approved data schema, kept byte-for-byte as delivered by the team
+data/schemas/malaz-data-schema.md

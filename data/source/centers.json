@@ -490,9 +490,9 @@
     "phone": null,
     "source": "osm",
     "managed_by": null,
-    "operational_status": "active",
-    "status_note": null,
-    "status_updated_at": "2026-11-24T00:00:00Z"
+    "operational_status": "out_of_service",
+    "status_note": "انقطاع الكهرباء والمولد عطلان",
+    "status_updated_at": "2026-11-20T09:00:00Z"
   },
   {
     "id": "ctr_034",
@@ -5740,9 +5740,9 @@
     "phone": null,
     "source": "osm",
     "managed_by": null,
-    "operational_status": "active",
-    "status_note": null,
-    "status_updated_at": "2026-11-24T00:00:00Z"
+    "operational_status": "out_of_service",
+    "status_note": "الخط الرئيسي اتضرر ومفيش مياه",
+    "status_updated_at": "2026-11-20T09:00:00Z"
   },
   {
     "id": "ctr_384",
