@@ -41,7 +41,21 @@ export const INTENTS = Object.freeze([
   'decline',
   'greeting',
   'not_request',
+  'question', // a question about MALAZ (answered from approved text)
+  'out_of_scope', // unrelated to assistance or MALAZ
   'unclear',
+]);
+// Questions about MALAZ are answered ONLY with MALAZ's approved texts
+// (conversation.policy.js FAQ_ANSWERS); the provider just picks the topic.
+export const FAQ_TOPICS = Object.freeze([
+  'how_it_works',
+  'tracking',
+  'privacy',
+  'centers',
+  'emergency',
+  'offline',
+  'after_submission',
+  'regular_form',
 ]);
 
 const needList = z
@@ -119,6 +133,10 @@ export const providerOutputSchema = z
         'value must be set exactly when stated or proposed',
       ),
     adds_detail: z.boolean(),
+    // Danger to life now (bleeding, labour, unconscious…): MALAZ shows its
+    // approved emergency advisory. It never changes the workflow.
+    is_urgent: z.boolean(),
+    faq_topic: z.enum(FAQ_TOPICS).nullable(),
     confidence: z.object({ need_types: ratio, people_count: ratio }).strict(),
     next_question: z
       .object({
@@ -132,7 +150,11 @@ export const providerOutputSchema = z
     provider_version: version,
     fallback_used: z.boolean(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (output) => (output.faq_topic !== null) === (output.intent === 'question'),
+    'faq_topic is set exactly when the intent is a question',
+  );
 
 // Express → browser.
 const suggestionSchema = z
@@ -162,6 +184,8 @@ export const turnResponseSchema = z
         need_types_added: needList,
         need_types_removed: needList,
         people_count_changed: z.boolean(),
+        is_urgent: z.boolean(),
+        faq_topic: z.enum(FAQ_TOPICS).nullable(),
         confidence: z
           .object({ need_types: ratio, people_count: ratio })
           .strict(),

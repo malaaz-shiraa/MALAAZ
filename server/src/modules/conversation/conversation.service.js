@@ -67,10 +67,13 @@ export function createConversationService({
     async turn(turn) {
       const { output, mode } = await understand(providerInputFrom(turn));
       const { draft, changes } = mergeTurn(turn, output);
-      const step = decideNext(draft, turn.asked, turn.pending_field);
-      const asked = ASKABLE_FIELDS.includes(step)
-        ? [...turn.asked, step].slice(-14)
-        : turn.asked;
+      const step = decideNext(draft, turn.asked, turn.pending_field, output);
+      // Answering a question about MALAZ is not asking the citizen again.
+      const sideTrack = ['question', 'out_of_scope'].includes(output.intent);
+      const asked =
+        ASKABLE_FIELDS.includes(step) && !sideTrack
+          ? [...turn.asked, step].slice(-14)
+          : turn.asked;
       const reply = composeReply({
         step,
         draft,
@@ -89,6 +92,8 @@ export function createConversationService({
           need_types_added: changes.needsAdded,
           need_types_removed: changes.needsRemoved,
           people_count_changed: changes.countChanged,
+          is_urgent: output.is_urgent,
+          faq_topic: output.faq_topic,
           confidence: output.confidence,
         },
         provenance: {

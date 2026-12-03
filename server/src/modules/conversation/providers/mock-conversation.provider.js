@@ -1,5 +1,6 @@
 import { normalizeArabic, tokensOf } from '../../ai/providers/arabic-text.js';
 import {
+  detectIndicators,
   scoreNeeds,
   toNumber,
 } from '../../ai/providers/mock-classification.provider.js';
@@ -177,6 +178,29 @@ function understandNeeds(message) {
   return { added, removed: [...removed], hits };
 }
 
+// Questions about MALAZ (answered by the policy's approved texts).
+const QUESTION_MARK =
+  /[؟?]|^ (?:ازاي|كيف|فين|امتي|متي|هل|ليه|عايز اعرف|عاوز اعرف|ممكن اعرف|يعني ايه)(?: |$)/;
+const FAQ_RULES = [
+  [
+    'emergency',
+    /(?:طوارئ|رقم الاسعاف|الاسعاف رقم|نمره الاسعاف|نجده|البوليس|الشرطه)/,
+  ],
+  ['tracking', /(?:كود|اتابع|متابعه|حاله الطلب|حاله طلبي)/],
+  ['privacy', /(?:بياناتي|خصوصي|اسمي|رقم تليفوني|رقمي|موقعي|مكاني)/],
+  ['offline', /(?:من غير نت|النت|انترنت|اوفلاين|offline)/],
+  [
+    'after_submission',
+    /(?:بعد ما ابعت|هيحصل ايه|هيوصل امتي|هيردوا|امتي هيوصل)/,
+  ],
+  ['regular_form', /(?:النموذج|الفورم|استماره)/],
+  ['centers', /(?:المراكز|مركز|اروح فين)/],
+  ['how_it_works', /(?:ملاذ|بتشتغل|اقدم|اطلب|الموقع ده|التطبيق)/],
+];
+// Plainly unrelated requests (the assistant is not a general chatbot).
+const OUT_OF_SCOPE =
+  /(?:ماتش|الكوره|نكته|قصيده|اغنيه|حظك اليوم|اسعار الذهب|البورصه|سياسه|انتخابات|اكتبلي|ترجملي|اعملي واجب)/;
+
 const ASKED_ANSWER = new Set(['description', 'needs', 'people_count']);
 
 const COUNT_ONLY =
@@ -213,8 +237,16 @@ export function understandMessage({ message, context }) {
       tokensOf(message).words.length >= 5);
 
   const changedCount = people.status !== 'not_mentioned';
+  const nothingExtracted = !extractedNeeds && people.status === 'not_mentioned';
+  // Explicit questions about MALAZ are answered even if they mention a need
+  // word ("عايز اعرف رقم الاسعاف"); the need is not added from a question.
+  const faqTopic = QUESTION_MARK.test(text)
+    ? (FAQ_RULES.find(([, pattern]) => pattern.test(text))?.[0] ?? null)
+    : null;
   let intent = 'unclear';
-  if (greeting) intent = 'greeting';
+  if (faqTopic) intent = 'question';
+  else if (nothingExtracted && OUT_OF_SCOPE.test(text)) intent = 'out_of_scope';
+  else if (greeting) intent = 'greeting';
   else if (thanks) intent = 'not_request';
   else if (
     (CORRECTION.test(text) || needs.removed.length > 0) &&
@@ -233,9 +265,15 @@ export function understandMessage({ message, context }) {
 
   return {
     intent,
-    need_types: { add: needs.added, remove: needs.removed },
-    people_count: people,
-    adds_detail,
+    need_types: faqTopic
+      ? { add: [], remove: [] }
+      : { add: needs.added, remove: needs.removed },
+    people_count: faqTopic ? { value: null, status: 'not_mentioned' } : people,
+    adds_detail: ['question', 'out_of_scope'].includes(intent)
+      ? false
+      : adds_detail,
+    is_urgent: detectIndicators(message).isUrgent,
+    faq_topic: faqTopic,
     confidence: {
       need_types: needs.added.length
         ? Math.min(0.95, 0.55 + 0.1 * needs.hits)

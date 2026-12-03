@@ -31,6 +31,40 @@ export const QUESTIONS = Object.freeze({
   review: 'راجع طلبك بالتعديل الجديد، وأكّد لما تكون جاهز.',
 });
 
+// Approved answers to questions about MALAZ. Facts only from the
+// application itself (emergency numbers, privacy, tracking, offline). The
+// provider never writes these; it only names the topic.
+export const FAQ_ANSWERS = Object.freeze({
+  how_it_works:
+    'ملاذ بيوصّل طلبك لمركز مساعدة نشط: بتكتب احتياجك، تختار المركز، تراجع الطلب وتأكده، وبعدها بتاخد كود متابعة.',
+  tracking:
+    'بعد ما تبعت الطلب هتاخد كود متابعة. من صفحة «متابعة طلب» تكتب الكود وتشوف حالة طلبك. الكود ده بس اللي بيوصلك لطلبك، فاحتفظ بيه.',
+  privacy:
+    'مش بنطلب اسمك ولا رقم تليفونك. موقعك بيتستخدم على جهازك بس لاختيار أقرب مركز، ومش بيتبعت. مسودة المحادثة محفوظة على جهازك لحد 24 ساعة.',
+  centers:
+    'إنت اللي بتختار مركز المساعدة من المراكز النشطة، أو تستخدم «أقرب مركز لموقعي». تقدر كمان تشوف كل المراكز من صفحة «مراكز المساعدة».',
+  emergency:
+    'لو في خطر على الحياة دلوقتي، اتصل بالإسعاف على 123، والشرطة على 122. ملاذ بيوصّل طلبات المساعدة، لكنه مش بديل عن الطوارئ.',
+  offline:
+    'لو النت فصل، طلبك بيتحفظ على جهازك ويتبعت لوحده لما الاتصال يرجع. تقدر تتابعه من «الطلبات المحفوظة على الجهاز».',
+  after_submission:
+    'بعد التأكيد، طلبك بيوصل لفريق المركز اللي اخترته، والفريق هو اللي بيراجعه ويقرر. مش بنقدر نضمن معاد للاستجابة.',
+  regular_form:
+    'تقدر تستخدم النموذج العادي في أي وقت من صفحة «طلب مساعدة»، أو من زرار «النموذج العادي» تحت.',
+});
+const URGENT_ADVISORY =
+  'لو في خطر على الحياة دلوقتي، اتصل بالإسعاف على 123 حالًا.';
+const OUT_OF_SCOPE =
+  'أنا هنا عشان أساعدك تقدّم طلب مساعدة، أو أجاوب على أسئلة عن ملاذ.';
+const RESUME = Object.freeze({
+  description: 'لو محتاج مساعدة، احكيلي محتاج إيه.',
+  center: 'تقدر تكمل وتختار المركز.',
+  review: 'تقدر تكمل وتراجع طلبك.',
+});
+// A model-worded question is shown only if it carries no numbers, links or
+// addresses (it must never introduce a phone number or a site).
+const UNSAFE_PROVIDER_TEXT = /[0-9٠-٩۰-۹]|https?:|www\.|@|\.com/i;
+
 const count = (list, item) => list.filter((entry) => entry === item).length;
 const joinArabic = (items) =>
   items.length <= 1
@@ -105,7 +139,11 @@ export function mergeTurn(turn, output) {
 }
 
 // Returns the step the citizen is taken to next.
-export function decideNext(draft, asked, pending) {
+export function decideNext(draft, asked, pending, output = null) {
+  // A question about MALAZ (or an unrelated one) does not move the
+  // conversation: the citizen goes back to where they were.
+  if (output && ['question', 'out_of_scope'].includes(output.intent))
+    return pending ?? 'description';
   if (!draft.has_description) return 'description';
   if (
     draft.people_count_status === 'conflicting' &&
@@ -198,6 +236,7 @@ export function composeReply({ step, draft, output, changes, pending, asked }) {
     ];
   } else if (step === 'people_count') {
     const retry =
+      !['question', 'out_of_scope'].includes(output.intent) &&
       pending === 'people_count' &&
       !changes.countChanged &&
       count(asked, 'people_count') >= 1;
@@ -215,11 +254,31 @@ export function composeReply({ step, draft, output, changes, pending, asked }) {
     question = QUESTIONS[step];
   }
 
+  const sideTrack = ['question', 'out_of_scope'].includes(output.intent);
+  if (sideTrack) {
+    const answer =
+      output.intent === 'question'
+        ? FAQ_ANSWERS[output.faq_topic]
+        : OUT_OF_SCOPE;
+    const resume = RESUME[step] ?? question;
+    return {
+      message: [
+        output.is_urgent && output.faq_topic !== 'emergency' && URGENT_ADVISORY,
+        answer,
+        resume,
+      ]
+        .filter(Boolean)
+        .join(' '),
+      suggestions,
+    };
+  }
+
   const providerQuestion = output.next_question;
   if (
     providerQuestion &&
     providerQuestion.field === step &&
-    output.fallback_used === false
+    output.fallback_used === false &&
+    !UNSAFE_PROVIDER_TEXT.test(providerQuestion.text)
   ) {
     question = providerQuestion.text;
     if (output.suggested_replies.length && step !== 'people_count')
@@ -232,7 +291,9 @@ export function composeReply({ step, draft, output, changes, pending, asked }) {
 
   const ack = acknowledgement(output, changes, draft, pending);
   return {
-    message: [ack, question].filter(Boolean).join(' '),
+    message: [output.is_urgent && URGENT_ADVISORY, ack, question]
+      .filter(Boolean)
+      .join(' '),
     suggestions,
   };
 }

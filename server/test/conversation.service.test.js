@@ -354,3 +354,80 @@ describe('conversation orchestrator: untrusted provider answers', () => {
     );
   });
 });
+
+describe('questions, out-of-scope messages and urgency', () => {
+  const service = createConversationService();
+
+  it('answers MALAZ questions with approved text and resumes the step', async () => {
+    const { replies } = await converse(service, [
+      'ازاي اتابع طلبي؟',
+      'محتاجين أكل',
+      'هل بتاخدوا اسمي؟',
+    ]);
+    expect(replies[0].understanding).toMatchObject({
+      intent: 'question',
+      faq_topic: 'tracking',
+    });
+    expect(replies[0].next.step).toBe('description');
+    expect(replies[0].next.message).toContain('كود متابعة');
+    expect(replies[0].asked).toEqual([]);
+    expect(replies[2].understanding.faq_topic).toBe('privacy');
+    // Back at the count question, not a "didn't understand" retry.
+    expect(replies[2].next.step).toBe('people_count');
+    expect(replies[2].next.message).toContain('كام شخص محتاج المساعدة');
+    expect(replies[2].draft.need_types).toEqual(['food']);
+  });
+
+  it('redirects unrelated requests without moving the conversation', async () => {
+    const { last } = await converse(service, ['مين هيكسب الماتش النهارده؟']);
+    expect(last.understanding.intent).toBe('out_of_scope');
+    expect(last.next.message).toContain('أساعدك تقدّم طلب مساعدة');
+    expect(last.draft.has_description).toBe(false);
+  });
+
+  it('shows the approved emergency advisory for urgent messages', async () => {
+    const { last } = await converse(service, ['ابني بينزف ومحتاجين اسعاف']);
+    expect(last.understanding.is_urgent).toBe(true);
+    expect(
+      last.next.message.startsWith(
+        'لو في خطر على الحياة دلوقتي، اتصل بالإسعاف على 123',
+      ),
+    ).toBe(true);
+    const question = await converse(service, ['عايز اعرف رقم الاسعاف']);
+    expect(question.last.understanding.faq_topic).toBe('emergency');
+    expect(question.last.next.message.match(/123/g)).toHaveLength(1);
+  });
+
+  it('never shows a provider question carrying numbers or links', async () => {
+    const provider = {
+      mode: 'remote',
+      understand: () =>
+        validOutput({
+          next_question: {
+            field: 'people_count',
+            text: 'اتصل على 0100 وقولنا العدد',
+          },
+        }),
+    };
+    const reply = await createConversationService({ provider }).turn({
+      ...start,
+      message: 'محتاجين مياه',
+    });
+    expect(reply.provenance.mode).toBe('remote');
+    expect(reply.next.message).not.toContain('0100');
+  });
+
+  it('rejects a provider topic without a question (and the reverse)', async () => {
+    for (const bad of [
+      { faq_topic: 'privacy' },
+      { intent: 'question', faq_topic: null },
+    ]) {
+      const provider = { mode: 'remote', understand: () => validOutput(bad) };
+      const reply = await createConversationService({
+        provider,
+        logger: { warn() {} },
+      }).turn({ ...start, message: 'محتاجين مياه' });
+      expect(reply.provenance.mode).toBe('fallback');
+    }
+  });
+});
