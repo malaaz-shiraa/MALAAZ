@@ -205,7 +205,10 @@ export function understandMessage({ message, context }) {
     !dontKnowOnly &&
     !countOnly &&
     !NEGATE_ANSWER.test(text) &&
+    // A retraction ("مش محتاجين أكل") is kept too: staff must see it in
+    // the citizen's own words next to the original request.
     (needs.added.length > 0 ||
+      needs.removed.length > 0 ||
       [null, 'description', 'needs'].includes(pending) ||
       tokensOf(message).words.length >= 5);
 

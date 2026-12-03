@@ -48,8 +48,19 @@ describe('deterministic conversation input normalization', () => {
       'نحتاج مياه\nعددنا 5 أفراد',
     );
     expect(formatConversationRequest('نحتاج مياه', '')).toBe('نحتاج مياه');
+    // The citizen's words are never altered.
+    expect(formatConversationRequest('احنا 5 أفراد محتاجين مياه', '5')).toBe(
+      'احنا 5 أفراد محتاجين مياه',
+    );
+    expect(
+      formatConversationRequest(
+        'نحن أسرة مكونة من خمسة أفراد ونحتاج مياه',
+        '5',
+      ),
+    ).toBe('نحن أسرة مكونة من خمسة أفراد ونحتاج مياه');
+    // A corrected count goes first, without altering the original text.
     expect(formatConversationRequest('احنا 5 أفراد محتاجين مياه', '6')).toBe(
-      'محتاجين مياه\nعددنا 6 أفراد',
+      'تصحيح من المواطن: عددنا 6\nاحنا 5 أفراد محتاجين مياه',
     );
   });
 });

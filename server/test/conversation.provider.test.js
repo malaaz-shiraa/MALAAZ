@@ -50,6 +50,8 @@ describe('mock conversation provider: needs', () => {
     });
     expect(output.need_types).toEqual({ add: ['shelter'], remove: ['food'] });
     expect(output.intent).toBe('correction');
+    // Kept in the description, so staff see the retraction.
+    expect(output.adds_detail).toBe(true);
     expect(
       understand('مش محتاجين اكل ولا مياه', {
         pending: 'review',

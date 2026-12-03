@@ -77,6 +77,11 @@ const PEOPLE_COUNT_PHRASE = new RegExp(
   `(?:${GROUP_LEAD_PATTERN}\\s+(?:حوالي\\s*)?${NUMBER_PATTERN}\\s+${PEOPLE_PATTERN}|${NUMBER_PATTERN}\\s+${PEOPLE_PATTERN})`,
 );
 const PEOPLE_COUNT_PHRASE_GLOBAL = new RegExp(PEOPLE_COUNT_PHRASE.source, 'g');
+// Group statements without a noun ("احنا 6", "عددنا ۶ نفر").
+const GROUP_COUNT_GLOBAL = new RegExp(
+  `${GROUP_LEAD_PATTERN}\\s+(?:حوالي\\s*)?${NUMBER_PATTERN}`,
+  'g',
+);
 
 export function extractPeopleCountFromDescription(value) {
   const normalized = normalizeDigits(value).trim();
@@ -88,11 +93,23 @@ export function extractPeopleCountFromDescription(value) {
   return parsed.valid ? parsed.value : '';
 }
 
+// The text sent to the existing POST /requests. The citizen's own words are
+// never altered. A count confirmed in the conversation is added only when
+// the text does not already say it:
+// - no count in the text: "عددنا N أفراد" is appended;
+// - a different count in the text (the citizen corrected it): a short
+//   correction line goes first, phrased so the assessment reads it before
+//   the outdated number instead of adding both together.
 export function formatConversationRequest(description, peopleCount) {
   const clean = String(description ?? '').trim();
-  const withoutOldCount = clean
-    .replace(PEOPLE_COUNT_PHRASE_GLOBAL, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  return peopleCount ? `${withoutOldCount}\nعددنا ${peopleCount} أفراد` : clean;
+  if (!peopleCount) return clean;
+  const normalized = normalizeDigits(clean);
+  const stated =
+    normalized.match(PEOPLE_COUNT_PHRASE_GLOBAL) ??
+    normalized.match(GROUP_COUNT_GLOBAL) ??
+    [];
+  if (!stated.length) return `${clean}\nعددنا ${peopleCount} أفراد`;
+  if (extractPeopleCountFromDescription(clean) === String(peopleCount))
+    return clean;
+  return `تصحيح من المواطن: عددنا ${peopleCount}\n${clean}`;
 }
