@@ -9,6 +9,10 @@
 > The citizen chat uses a second, separate contract for understanding chat
 > messages: [conversation-contract.md](conversation-contract.md).
 
+> Implementation status: the delivered classifier is wrapped as
+> `ai/assess_api.py` and integrated behind this contract; see
+> [assessment-service.md](assessment-service.md).
+
 ## 1. Who does what
 
 | MALAZ (Express + PostgreSQL)                                     | AI service (FastAPI)              |

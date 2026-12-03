@@ -7,6 +7,10 @@ machine-readable form is
 [assessment-contract.openapi.json](assessment-contract.openapi.json).
 **The contract is proposed and pending confirmation by the AI team.**
 
+The AI team's delivered classifier now runs as an internal, assessment-only
+service implementing this contract (Gemini disabled until approved):
+[assessment-service.md](assessment-service.md).
+
 The citizen chat has its **own, separate** conversation provider, with its
 own `CONVERSATION_AI_*` configuration:
 [conversation-contract.md](conversation-contract.md).
