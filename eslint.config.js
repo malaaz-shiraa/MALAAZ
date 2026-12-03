@@ -6,6 +6,7 @@ export default [
     ignores: [
       '**/dist/**',
       '**/dist-preview/**',
+      '**/dist-ai-demo/**',
       '**/coverage/**',
       '**/node_modules/**',
       'server/src/generated/prisma/**',

@@ -30,8 +30,14 @@ TOKEN = re.compile(r"^[\x21-\x7e]{32,512}$")
 MAX_TEXT_CHARS = 5000
 # MALAZ waits 3000 ms in total (AI_REMOTE_TIMEOUT_MS); the service must
 # answer, or fail, well before that.
-MAX_DEADLINE_MS = 2800
-MAX_CONVERSATION_DEADLINE_MS = 2300
+# Configurable application deadlines (defaults: 2500 ms assessment, 2000 ms
+# conversation, inside MALAZ's default 3000/2500 ms). They may be raised
+# (e.g. the live demo: 4000/5000 ms with MALAZ at 5000/6000 ms) but always
+# stay under Google's 10 s server deadline (GOOGLE_MIN_DEADLINE_MS), so the
+# service's own deadline fires first and answers in time. The caller's
+# timeout must exceed these (checked by scripts/demo/ai-demo.sh).
+MAX_DEADLINE_MS = 9000
+MAX_CONVERSATION_DEADLINE_MS = 9000
 
 
 class ConfigError(ValueError):

@@ -367,3 +367,55 @@ MALAZ falls back to its local rules and records local provenance. The smoke
 test stops making model calls after the first 429. For regular use, check
 the Gemini plan's limits; a free tier allows only a few requests per
 minute.
+
+## 15. Live interactive demo (isolated)
+
+```bash
+scripts/demo/ai-demo.sh start     # then open http://127.0.0.1:4180/
+scripts/demo/ai-demo.sh status    # health only, no model calls
+scripts/demo/ai-demo.sh logs      # AI service failures (codes only)
+scripts/demo/ai-demo.sh stop
+```
+
+The demo runs on loopback ports: web 4180, API 3201, AI service 8010.
+- **Database:** an isolated database named in
+  `~/.config/malaz-ai-demo/demo.env` (mode 600). The script refuses the
+  preview and dev databases.
+- **AI:** both providers are remote, with real Gemini via `ai/.env` and
+  MALAZ's local rules as the fallback.
+- **The team preview stays in mock mode.**
+
+**Demo deadlines** (validated by the script; not a production default):
+
+| Hop | Conversation | Assessment |
+| --- | --- | --- |
+| Python service | 5000 ms | 4000 ms |
+| Express → Python | 6000 ms (+250 ms safety margin) | 5000 ms (+250 ms) |
+| Browser → Express | 8000 ms | — |
+| Google SDK | 10000 ms minimum, no retries | same |
+
+Each outer limit exceeds its inner one, and every Python deadline stays
+under Google's 10 s minimum (the service allows up to 9000 ms). The
+defaults remain 2500 ms (assessment) and 2000 ms (conversation).
+
+### Quota limits vs integration errors
+
+In the chat, the footer and header show who answered: "Gemini" only for a
+genuine model answer; "Gemini مش متاح دلوقتي" when MALAZ fell back to its
+local rules. `scripts/demo/ai-demo.sh logs` shows the reason:
+
+| Log code (upstream) | Meaning | Kind |
+| --- | --- | --- |
+| `GEMINI_QUOTA` (429 `RESOURCE_EXHAUSTED`, "exceeded your current quota") | account or plan limit, per minute or per day | **quota**: wait, or raise the plan |
+| `GEMINI_UNAVAILABLE` (503 `UNAVAILABLE`, "high demand") | Google capacity | **provider**: retry later |
+| `GEMINI_TIMEOUT` | the answer was slower than the demo deadline | **latency**: an occasional outlier is normal |
+| `GEMINI_REJECTED` (400 `INVALID_ARGUMENT`) | the request was refused, e.g. a deadline under 10 s | **integration error**: investigate |
+| `GEMINI_REJECTED` (401/403) | the key was refused | **configuration**: check the key |
+| `MODEL_OUTPUT_INVALID` | the answer failed strict validation | **integration or model**: investigate if repeated |
+| `GEMINI_DISABLED` | the service started without Gemini | **configuration** |
+| API log `AI_AUTH_FAILED` | the MALAZ ↔ service token doesn't match | **configuration** |
+
+Quota and capacity errors come and go with time and load, and every other
+message still works. Integration errors repeat on every message. In either
+case the citizen can finish the request: MALAZ's local rules answer, and
+the request is created once.

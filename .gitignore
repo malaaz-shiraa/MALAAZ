@@ -9,6 +9,7 @@ node_modules/
 # Build and test output
 dist/
 dist-preview/
+client/dist-ai-demo/
 build/
 coverage/
 server/src/generated/prisma/
