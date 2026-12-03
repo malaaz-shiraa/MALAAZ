@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { disconnectDatabase, prisma } from '../src/database/prisma.js';
@@ -12,10 +13,15 @@ import {
 
 const runDatabaseTests =
   process.env.MALAZ_RUN_IDEMPOTENCY_DATABASE_TESTS === '1';
-const sourceId = 'test_idempotency_center';
-const firstKey = '123e4567-e89b-42d3-a456-426614174000';
-const secondKey = '123e4567-e89b-42d3-a456-426614174001';
-const thirdKey = '123e4567-e89b-42d3-a456-426614174002';
+// Unique per run, like every other database suite. With a fixed center and
+// fixed keys, two overlapping runs (or the leftovers of an interrupted one)
+// shared the same rows: one run replayed the other's submissions and
+// deleted its requests in cleanup.
+const marker = randomUUID().slice(0, 8);
+const sourceId = `test_idempotency_${marker}`;
+const firstKey = randomUUID();
+const secondKey = randomUUID();
+const thirdKey = randomUUID();
 let centerId;
 
 function requestsService() {
@@ -62,12 +68,10 @@ describe.skipIf(!runDatabaseTests)('PostgreSQL idempotency concurrency', () => {
         'Idempotency database tests require the rehearsal database',
       );
     }
-    const center = await prisma.center.upsert({
-      where: { sourceId },
-      update: {},
-      create: {
+    const center = await prisma.center.create({
+      data: {
         sourceId,
-        name: 'Idempotency Test Center',
+        name: `Idempotency Test Center ${marker}`,
         centerType: 'aid_center',
         latitude: 30.0444,
         longitude: 31.2357,

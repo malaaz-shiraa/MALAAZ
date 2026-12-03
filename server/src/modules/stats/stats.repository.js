@@ -16,13 +16,19 @@ export function createStatsRepository(prisma) {
         donationsByDay,
         donationsByChannel,
         earmarkedByNeedType,
+        donationsByEarmark,
+        centersByTypeAndStatus,
       ] = await prisma.$transaction(
         [
           prisma.donation.aggregate({
             _sum: { amount: true },
             _count: { _all: true },
           }),
-          prisma.assistanceRequest.aggregate({ _sum: { amountSpent: true } }),
+          prisma.assistanceRequest.aggregate({
+            where: { amountSpent: { not: null } },
+            _sum: { amountSpent: true },
+            _count: { _all: true },
+          }),
           prisma.assistanceRequest.groupBy({
             by: ['aiNeedType'],
             where: { amountSpent: { not: null } },
@@ -59,6 +65,19 @@ export function createStatsRepository(prisma) {
             _sum: { amount: true },
             orderBy: { earmarkNeedType: 'asc' },
           }),
+          // Only whether a donation names a need type and/or a center.
+          prisma.$queryRaw(Prisma.sql`
+            SELECT ("earmark_need_type" IS NOT NULL) AS "toNeedType",
+                   ("earmark_center_id" IS NOT NULL) AS "toCenter",
+                   SUM("amount") AS "amount",
+                   COUNT(*)::int AS "count"
+            FROM "donations"
+            GROUP BY 1, 2`),
+          prisma.center.groupBy({
+            by: ['centerType', 'operationalStatus'],
+            _count: { _all: true },
+            orderBy: [{ centerType: 'asc' }, { operationalStatus: 'asc' }],
+          }),
         ],
         { isolationLevel: 'RepeatableRead' },
       );
@@ -78,6 +97,8 @@ export function createStatsRepository(prisma) {
         donationsByDay,
         donationsByChannel,
         earmarkedByNeedType,
+        donationsByEarmark,
+        centersByTypeAndStatus,
         centers,
       };
     },

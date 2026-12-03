@@ -5,9 +5,29 @@ import { z } from 'zod';
 // never pick up floating-point error.
 export const MAX_AMOUNT_EGP = 10_000_000;
 
+const DECIMAL_TEXT = /^(-?)(\d+)(?:\.(\d+))?$/;
+
+// Whole piasters from a DECIMAL (Prisma Decimal or its string), a numeric
+// string or a number. Decimal text is converted digit by digit, so a stored
+// amount or a database SUM is never passed through a binary fraction;
+// beyond two decimals it rounds half away from zero.
 export function toPiasters(value) {
   if (value === null || value === undefined) return 0;
-  return Math.round(Number(value) * 100);
+  const text =
+    typeof value === 'number' ? value.toFixed(2) : String(value).trim();
+  const match = DECIMAL_TEXT.exec(text);
+  if (!match) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) throw new TypeError('Invalid money amount');
+    return Math.round(number * 100);
+  }
+  const [, sign, whole, fraction = ''] = match;
+  const digits = `${fraction}000`;
+  let piasters = Number(whole) * 100 + Number(digits.slice(0, 2));
+  if (Number(digits[2]) >= 5) piasters += 1;
+  if (!Number.isSafeInteger(piasters))
+    throw new RangeError('Money amount out of range');
+  return sign ? -piasters : piasters;
 }
 
 export const fromPiasters = (piasters) => piasters / 100;

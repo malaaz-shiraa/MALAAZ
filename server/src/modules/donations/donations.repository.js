@@ -38,22 +38,66 @@ function buildWhere(filters) {
   return where;
 }
 
-export function createDonationsRepository(prisma) {
+// Methods usable on the client or inside a transaction.
+function methods(client) {
   return {
     // Donations may be earmarked for an aid center (the same centers that
     // receive requests); any other center type is not a valid earmark.
     findEarmarkCenter(id) {
-      return prisma.center.findFirst({
+      return client.center.findFirst({
         where: { id, centerType: 'aid_center' },
         select: { id: true, name: true },
       });
     },
 
     create(data) {
-      return prisma.donation.create({
+      return client.donation.create({
         data,
         select: donationSelect,
       });
+    },
+
+    findIdempotencyRecord(keyDigest) {
+      return client.donationIdempotencyRecord.findUnique({
+        where: { keyDigest },
+        select: {
+          keyVersion: true,
+          payloadFingerprint: true,
+          expiresAt: true,
+          donation: { select: donationSelect },
+        },
+      });
+    },
+
+    createIdempotencyRecord(data) {
+      return client.donationIdempotencyRecord.create({
+        data,
+        select: { id: true },
+      });
+    },
+
+    deleteIdempotencyRecordsBefore(cutoff) {
+      return client.donationIdempotencyRecord.deleteMany({
+        where: { createdAt: { lt: cutoff } },
+      });
+    },
+  };
+}
+
+export function createDonationsRepository(prisma) {
+  return {
+    ...methods(prisma),
+
+    // The donation and its idempotency record commit together. Read
+    // committed is enough: the unique key digest is what stops duplicates
+    // (a concurrent same-key submission fails on it and its retry replays
+    // the winner), while donations with different keys never conflict.
+    // Serializable made unrelated concurrent donations abort each other.
+    transaction(operation) {
+      return prisma.$transaction(
+        (transaction) => operation(methods(transaction)),
+        { isolationLevel: 'ReadCommitted' },
+      );
     },
 
     async list(filters) {

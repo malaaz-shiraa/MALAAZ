@@ -2,6 +2,10 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
 import { toDecimalString } from '../../lib/money.js';
+import {
+  isSerializationFailure,
+  isUniqueViolationOn,
+} from '../../lib/prisma-errors.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
 import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
@@ -303,25 +307,12 @@ export function createRequestsService(
             },
           };
         } catch (error) {
-          const target = error.meta?.target;
-          const normalizedTarget = (
-            Array.isArray(target) ? target.join(',') : String(target)
-          )
-            .replace(/[_-]/g, '')
-            .toLowerCase();
           const concurrentIdempotencyConflict =
-            error.code === 'P2034' ||
-            error.originalCode === '40001' ||
-            error.cause?.originalCode === '40001' ||
-            error.kind === 'TransactionWriteConflict' ||
-            error.cause?.kind === 'TransactionWriteConflict' ||
-            (error.code === 'P2002' &&
-              normalizedTarget.includes('keydigest')) ||
+            isSerializationFailure(error) ||
+            isUniqueViolationOn(error, 'keydigest') ||
             // Two submissions racing for the same short code: retry, the
             // next transaction sees it taken and picks another candidate.
-            (shortCodes &&
-              error.code === 'P2002' &&
-              normalizedTarget.includes('trackingcodedigest'));
+            (shortCodes && isUniqueViolationOn(error, 'trackingcodedigest'));
           if (!concurrentIdempotencyConflict || attempt === 3) throw error;
         }
       }

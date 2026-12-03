@@ -21,7 +21,12 @@ const read = (name) =>
 
 // The repository's snapshot shape (Prisma aggregates; decimals as strings),
 // built from plain donation and request records.
-function snapshotFrom({ donations, requests, centers = [] }) {
+function snapshotFrom({
+  donations,
+  requests,
+  centers = [],
+  centersByTypeAndStatus = [],
+}) {
   const sum = (rows, field) =>
     rows.length
       ? rows
@@ -42,7 +47,10 @@ function snapshotFrom({ donations, requests, centers = [] }) {
       _sum: { amount: sum(donations, 'amount') },
       _count: { _all: donations.length },
     },
-    expenses: { _sum: { amountSpent: sum(requests, 'amountSpent') } },
+    expenses: {
+      _sum: { amountSpent: sum(spent, 'amountSpent') },
+      _count: { _all: spent.length },
+    },
     expensesByNeedType: group(spent, (row) => row.aiNeedType).map(
       ([aiNeedType, rows]) => ({
         aiNeedType,
@@ -81,8 +89,28 @@ function snapshotFrom({ donations, requests, centers = [] }) {
         _sum: { amount: sum(rows, 'amount') },
       }),
     ),
+    donationsByEarmark: group(
+      donations,
+      (row) =>
+        `${Boolean(row.earmarkNeedType)}|${Boolean(row.earmarkCenterId)}`,
+    ).map(([, rows]) => ({
+      toNeedType: Boolean(rows[0].earmarkNeedType),
+      toCenter: Boolean(rows[0].earmarkCenterId),
+      amount: sum(rows, 'amount'),
+      count: rows.length,
+    })),
+    centersByTypeAndStatus,
     centers,
   };
+}
+
+function group(rows, keyOf) {
+  const groups = new Map();
+  for (const row of rows) {
+    const key = keyOf(row);
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  return [...groups];
 }
 
 const cairoDay = (iso) =>
@@ -95,6 +123,7 @@ function suppliedSnapshot() {
     amount: donation.amount,
     channel: donation.channel,
     earmarkNeedType: donation.earmark_need_type,
+    earmarkCenterId: donation.earmark_center_id,
     day: cairoDay(donation.created_at),
     donorName: donation.donor_name,
   }));
@@ -113,7 +142,24 @@ function suppliedSnapshot() {
       city: center.city,
       governorate: center.governorate,
     }));
-  return snapshotFrom({ donations, requests, centers });
+  // The importer stores the dataset's out_of_service as temporarily_closed.
+  const centersByTypeAndStatus = group(
+    read('centers'),
+    (center) => `${center.type}|${center.operational_status}`,
+  ).map(([, rows]) => ({
+    centerType: rows[0].type,
+    operationalStatus:
+      rows[0].operational_status === 'out_of_service'
+        ? 'temporarily_closed'
+        : rows[0].operational_status,
+    _count: { _all: rows.length },
+  }));
+  return snapshotFrom({
+    donations,
+    requests,
+    centers,
+    centersByTypeAndStatus,
+  });
 }
 
 const fixedNow = () => new Date('2026-12-03T12:00:00Z');
@@ -133,6 +179,22 @@ describe('public statistics from the supplied datasets (plan-add.pdf)', () => {
       balance: 36030,
       donationCount: 300,
       deliveredRequests: 62,
+      // 118,770 ÷ 62 = 1,915.645… → 191,565 piasters.
+      averageExpensePerDelivered: 1915.65,
+    });
+    expect(stats.funding).toEqual({
+      general: { amount: 55800, count: 121 },
+      earmarked: { amount: 99000, count: 179 },
+      earmarkedToNeedType: { amount: 99000, count: 179 },
+      earmarkedToCenter: { amount: 13750, count: 55 },
+    });
+    expect(stats.funding.general.amount + stats.funding.earmarked.amount).toBe(
+      stats.totals.incoming,
+    );
+    expect(stats.centers).toEqual({
+      total: 495,
+      byType: { aid_center: 12, hospital: 226, clinic: 131, water_point: 126 },
+      byOperationalStatus: { active: 493, temporarily_closed: 2 },
     });
     expect(stats.currency).toBe('EGP');
     expect(stats.expensesByNeedType).toEqual([
@@ -266,7 +328,10 @@ describe('calculation edge cases', () => {
       balance: 0,
       donationCount: 0,
       deliveredRequests: 0,
+      averageExpensePerDelivered: null,
     });
+    expect(stats.funding.general).toEqual({ amount: 0, count: 0 });
+    expect(stats.centers.total).toBe(0);
     expect(stats.donationsByDate).toEqual([]);
     expect(stats.expensesByCenter).toEqual([]);
   });

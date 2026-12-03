@@ -63,6 +63,23 @@ It adds one table, one foreign key, required unique constraints and indexes, and
 five manually maintained CHECK constraints. Future Prisma migrations must keep
 those checks and `db:verify-constraints` must continue to validate all 42 checks.
 
+## Donations
+
+`POST /donations` uses the same contract (migration
+`20261203120000_donation_idempotency`, table `donation_idempotency_records`):
+a UUID v4 `Idempotency-Key`, an HMAC-SHA-256 digest under a separate domain
+(`MALAZ:donation-idempotency-key:v<n>`, so a request key and a donation key
+never collide), and a SHA-256 fingerprint of the validated donation (amount in
+piasters, channel, donor fields, earmarks). The donation and its record are
+written in one transaction. That transaction is **read committed**, not
+serializable: the unique key digest alone prevents duplicates (a concurrent
+same-key submission fails on it, retries and replays the winner), while
+serializable isolation made unrelated concurrent donations abort each other
+through index predicate locks. With the PostgreSQL driver adapter a unique
+violation names its index in `meta.driverAdapterError`, not `meta.target`;
+`server/src/lib/prisma-errors.js` reads both. The cleanup command removes
+donation records older than 90 days too, never the donations.
+
 ## Privacy limits
 
 The server stores a digest of a random identifier and a one-way payload

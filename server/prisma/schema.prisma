@@ -454,11 +454,30 @@ model Donation {
   inKindDescription String?         @map("in_kind_description")
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  earmarkCenter Center? @relation(fields: [earmarkCenterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  earmarkCenter     Center?                    @relation(fields: [earmarkCenterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  idempotencyRecord DonationIdempotencyRecord?
 
   @@index([createdAt(sort: Desc)], map: "donations_created_at_idx")
   @@index([channel], map: "donations_channel_idx")
   @@index([earmarkNeedType], map: "donations_earmark_need_type_idx")
   @@index([earmarkCenterId], map: "donations_earmark_center_idx")
   @@map("donations")
+}
+
+// Duplicate-submission protection for POST /donations (same design as
+// IdempotencyRecord for citizen requests).
+model DonationIdempotencyRecord {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  keyDigest          Bytes    @unique(map: "donation_idempotency_records_key_digest_key") @map("key_digest")
+  keyVersion         Int      @map("key_version") @db.SmallInt
+  payloadFingerprint Bytes    @map("payload_fingerprint")
+  donationId         String   @unique(map: "donation_idempotency_records_donation_id_key") @map("donation_id") @db.Uuid
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt          DateTime @map("expires_at") @db.Timestamptz(6)
+
+  donation Donation @relation(fields: [donationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([expiresAt], map: "donation_idempotency_records_expires_at_idx")
+  @@index([createdAt], map: "donation_idempotency_records_created_at_idx")
+  @@map("donation_idempotency_records")
 }

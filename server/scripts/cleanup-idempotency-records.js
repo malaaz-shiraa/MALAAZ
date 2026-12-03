@@ -1,5 +1,6 @@
 import { disconnectDatabase, prisma } from '../src/database/prisma.js';
 import { IDEMPOTENCY_RETENTION_DAYS } from '../src/modules/idempotency/index.js';
+import { createDonationsRepository } from '../src/modules/donations/donations.repository.js';
 import { createRequestsRepository } from '../src/modules/requests/requests.repository.js';
 
 const confirmation = '--confirm-idempotency-cleanup';
@@ -13,10 +14,16 @@ async function main() {
   const cutoff = new Date(
     Date.now() - IDEMPOTENCY_RETENTION_DAYS * 24 * 60 * 60 * 1000,
   );
-  const repository = createRequestsRepository(prisma);
-  const result = await repository.deleteIdempotencyRecordsBefore(cutoff);
+  const requests =
+    await createRequestsRepository(prisma).deleteIdempotencyRecordsBefore(
+      cutoff,
+    );
+  const donations =
+    await createDonationsRepository(prisma).deleteIdempotencyRecordsBefore(
+      cutoff,
+    );
   console.log(
-    `Idempotency cleanup completed: ${result.count} eligible record(s) removed; assistance requests were not deleted.`,
+    `Idempotency cleanup completed: ${requests.count} request and ${donations.count} donation record(s) removed; assistance requests and donations were not deleted.`,
   );
 }
 

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabase, prisma } from '../src/database/prisma.js';
 import { createDonationsRepository } from '../src/modules/donations/donations.repository.js';
 import { createDonationsService } from '../src/modules/donations/donations.service.js';
+import { createIdempotencyService } from '../src/modules/idempotency/index.js';
 import {
   FinanceImportError,
   runFinanceImport,
@@ -14,6 +15,7 @@ import { createRequestsRepository } from '../src/modules/requests/requests.repos
 import { createRequestsService } from '../src/modules/requests/requests.service.js';
 import { createStatsRepository } from '../src/modules/stats/stats.repository.js';
 import { createStatsService } from '../src/modules/stats/stats.service.js';
+import { createDashboardService } from '../src/modules/dashboard/dashboard.service.js';
 import {
   assertRehearsalDatabase,
   REQUEST_HISTORY_TRIGGERS,
@@ -25,17 +27,36 @@ import {
 // transactions. Every row is created here, marked, and removed afterwards.
 const enabled = process.env.MALAZ_RUN_FINANCE_DATABASE_TESTS === '1';
 const marker = randomUUID().slice(0, 8);
-const created = { centers: [], requests: [], staff: null, runs: [] };
+const created = {
+  centers: [],
+  requests: [],
+  staff: null,
+  runs: [],
+  organizations: [],
+};
 
 const requests = createRequestsService(createRequestsRepository(prisma));
-const donations = createDonationsService(createDonationsRepository(prisma));
+// One HMAC key per run, so key digests never meet another run's records.
+const runKey = randomBytes(32);
+const donations = createDonationsService(createDonationsRepository(prisma), {
+  idempotencyService: createIdempotencyService({
+    idempotencyKeyProvider: () => ({ keyVersion: 1, key: runKey }),
+    trackingDerivationKeyProvider: () => ({
+      keyVersion: 1,
+      key: Buffer.alloc(32, 9),
+    }),
+  }),
+});
+const donate = async (body, idempotencyKey = randomUUID()) =>
+  (await donations.submitPublic(body, { idempotencyKey })).data;
 const stats = createStatsService(createStatsRepository(prisma));
 const imports = createImportsRepository(prisma);
 let actor;
 
-async function createCenter(centerType = 'aid_center') {
+async function createCenter(centerType = 'aid_center', organizationId) {
   const center = await prisma.center.create({
     data: {
+      organizationId,
       sourceId: `finance_${marker}_${created.centers.length}`,
       name: `Finance QA ${marker}`,
       centerType,
@@ -90,14 +111,16 @@ describe.skipIf(!enabled)('donations and expenses on PostgreSQL', () => {
   });
 
   afterAll(async () => {
-    await prisma.donation.deleteMany({
-      where: {
-        OR: [
-          { country: `QA ${marker}` },
-          { sourceId: { startsWith: `don_qa_${marker}` } },
-        ],
-      },
+    const qaDonations = {
+      OR: [
+        { country: `QA ${marker}` },
+        { sourceId: { startsWith: `don_qa_${marker}` } },
+      ],
+    };
+    await prisma.donationIdempotencyRecord.deleteMany({
+      where: { donation: qaDonations },
     });
+    await prisma.donation.deleteMany({ where: qaDonations });
     await withTriggersDisabled(prisma, REQUEST_HISTORY_TRIGGERS, async () => {
       await prisma.assistanceRequest.deleteMany({
         where: { id: { in: created.requests } },
@@ -109,6 +132,10 @@ describe.skipIf(!enabled)('donations and expenses on PostgreSQL', () => {
     if (created.centers.length)
       await prisma.center.deleteMany({
         where: { id: { in: created.centers } },
+      });
+    if (created.organizations.length)
+      await prisma.organization.deleteMany({
+        where: { id: { in: created.organizations } },
       });
     if (created.staff)
       await prisma.staffUser.delete({ where: { id: created.staff.id } });
@@ -228,7 +255,7 @@ describe.skipIf(!enabled)('donations and expenses on PostgreSQL', () => {
   it('stores public donations (anonymous, in kind) with database checks', async () => {
     const center = await createCenter();
     const hospital = await createCenter('hospital');
-    const anonymous = await donations.submitPublic({
+    const anonymous = await donate({
       amount: 25.5,
       channel: 'instapay',
       donor_type: 'individual',
@@ -249,7 +276,7 @@ describe.skipIf(!enabled)('donations and expenses on PostgreSQL', () => {
     expect(stored.donorName).toBeNull();
     expect(stored.createdAt).toBeInstanceOf(Date);
 
-    await donations.submitPublic({
+    await donate({
       amount: 700,
       channel: 'in_kind',
       donor_type: 'company',
@@ -260,7 +287,7 @@ describe.skipIf(!enabled)('donations and expenses on PostgreSQL', () => {
       in_kind_description: '100 بطانية',
     });
     await expect(
-      donations.submitPublic({
+      donate({
         amount: 5,
         channel: 'card',
         donor_type: 'individual',
@@ -297,12 +324,181 @@ describe.skipIf(!enabled)('donations and expenses on PostgreSQL', () => {
     ).rejects.toThrow();
   });
 
+  it('creates exactly one donation for simultaneous identical submissions', async () => {
+    const key = randomUUID();
+    const body = {
+      amount: 250,
+      channel: 'vodafone_cash',
+      donor_type: 'individual',
+      donor_name: null,
+      country: `QA ${marker}`,
+      earmark_need_type: 'water',
+      earmark_center_id: null,
+      in_kind_description: null,
+    };
+    const results = await Promise.all(
+      Array.from({ length: 6 }, () =>
+        donations.submitPublic(body, { idempotencyKey: key }),
+      ),
+    );
+
+    expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+    expect(new Set(results.map((result) => result.data.id)).size).toBe(1);
+    const id = results[0].data.id;
+    expect(
+      await prisma.donationIdempotencyRecord.count({
+        where: { donationId: id },
+      }),
+    ).toBe(1);
+    expect(
+      await prisma.donation.count({
+        where: { country: `QA ${marker}`, amount: '250.00' },
+      }),
+    ).toBe(1);
+  });
+
+  it('creates independent donations for simultaneous different keys', async () => {
+    const body = {
+      amount: 260,
+      channel: 'card',
+      donor_type: 'company',
+      donor_name: 'شركة QA',
+      country: `QA ${marker}`,
+      earmark_need_type: null,
+      earmark_center_id: null,
+      in_kind_description: null,
+    };
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () =>
+        donations.submitPublic(body, {
+          idempotencyKey: randomUUID(),
+        }),
+      ),
+    );
+
+    expect(results.every((result) => !result.replayed)).toBe(true);
+    expect(new Set(results.map((result) => result.data.id)).size).toBe(4);
+    expect(
+      await prisma.donation.count({
+        where: { country: `QA ${marker}`, amount: '260.00' },
+      }),
+    ).toBe(4);
+  });
+
+  it('refuses a reused key for a different donation and writes nothing', async () => {
+    const key = randomUUID();
+    const body = {
+      amount: 270,
+      channel: 'instapay',
+      donor_type: 'individual',
+      donor_name: null,
+      country: `QA ${marker}`,
+      earmark_need_type: null,
+      earmark_center_id: null,
+      in_kind_description: null,
+    };
+    await donations.submitPublic(body, { idempotencyKey: key });
+    await expect(
+      donations.submitPublic({ ...body, amount: 271 }, { idempotencyKey: key }),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'IDEMPOTENCY_PAYLOAD_MISMATCH',
+    });
+    expect(
+      await prisma.donation.count({
+        where: {
+          country: `QA ${marker}`,
+          amount: { in: ['270.00', '271.00'] },
+        },
+      }),
+    ).toBe(1);
+  });
+
+  it('keeps each organization to its own finance summary', async () => {
+    const dashboard = createDashboardService(prisma);
+    const [orgA, orgB] = await Promise.all(
+      ['A', 'B'].map((label) =>
+        prisma.organization.create({
+          data: { name: `Finance QA ${label} ${marker}` },
+        }),
+      ),
+    );
+    created.organizations.push(orgA.id, orgB.id);
+    const centerA = await createCenter('aid_center', orgA.id);
+    const centerB = await createCenter('aid_center', orgB.id);
+    for (const [center, amount] of [
+      [centerA, 111.11],
+      [centerB, 999.99],
+    ]) {
+      const row = await createRequest(center, 'in_review');
+      await requests.changeStatus({
+        id: row.id,
+        nextStatus: 'delivered',
+        amountSpent: amount,
+        actor,
+      });
+      await donate({
+        amount,
+        channel: 'card',
+        donor_type: 'individual',
+        donor_name: `مانح سري ${marker}`,
+        country: `QA ${marker}`,
+        earmark_need_type: null,
+        earmark_center_id: center.id,
+        in_kind_description: null,
+      });
+    }
+
+    const a = await dashboard.finance({
+      platformAdmin: false,
+      organizationIds: [orgA.id],
+    });
+    expect(a.scope).toBe('organizations');
+    expect(a.requests).toMatchObject({ total: 1, delivered: 1 });
+    expect(a.expenses.total).toBe(111.11);
+    expect(a.expenses.averagePerDelivered).toBe(111.11);
+    expect(a.expenses.byCenter.map((row) => row.centerId)).toEqual([
+      centerA.id,
+    ]);
+    expect(a.donations).toMatchObject({ total: 111.11, count: 1 });
+    expect(a.donations.byCenter.map((row) => row.centerId)).toEqual([
+      centerA.id,
+    ]);
+    expect(a.centers.total).toBe(1);
+    const text = JSON.stringify(a);
+    expect(text).not.toContain(centerB.id);
+    expect(text).not.toContain('مانح سري');
+
+    const none = await dashboard.finance({
+      platformAdmin: false,
+      organizationIds: [],
+    });
+    expect(none).toMatchObject({
+      requests: { total: 0 },
+      expenses: { total: 0, averagePerDelivered: null },
+      donations: { total: 0, count: 0 },
+      centers: { total: 0 },
+    });
+
+    const platform = await dashboard.finance({
+      platformAdmin: true,
+      organizationIds: [],
+    });
+    const publicStats = await stats.publicStats();
+    expect(platform.expenses.total).toBe(publicStats.totals.expenses);
+    expect(platform.donations.total).toBe(publicStats.totals.incoming);
+    expect(platform.donations.funding).toEqual(publicStats.funding);
+    expect(platform.expenses.averagePerDelivered).toBe(
+      publicStats.totals.averageExpensePerDelivered,
+    );
+  });
+
   it('updates the public figures immediately after a donation and a delivery', async () => {
     const before = await stats.publicStats();
     const beforeShortages = await stats.shortages();
     const center = await createCenter();
     const request = await createRequest(center, 'in_review');
-    await donations.submitPublic({
+    await donate({
       amount: 123.45,
       channel: 'card',
       donor_type: 'individual',

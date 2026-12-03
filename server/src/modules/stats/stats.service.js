@@ -53,6 +53,35 @@ export function createStatsService(
       snapshot.donationsByChannel.map((row) => [row.channel, row]),
     );
 
+    // General (no need type and no center) versus earmarked donations.
+    const funding = {
+      general: { amount: 0, count: 0 },
+      earmarked: { amount: 0, count: 0 },
+      earmarkedToNeedType: { amount: 0, count: 0 },
+      earmarkedToCenter: { amount: 0, count: 0 },
+    };
+    for (const row of snapshot.donationsByEarmark ?? []) {
+      const buckets = [
+        row.toNeedType || row.toCenter ? funding.earmarked : funding.general,
+        ...(row.toNeedType ? [funding.earmarkedToNeedType] : []),
+        ...(row.toCenter ? [funding.earmarkedToCenter] : []),
+      ];
+      for (const bucket of buckets) {
+        bucket.amount += toPiasters(row.amount);
+        bucket.count += Number(row.count);
+      }
+    }
+    const centers = { total: 0, byType: {}, byOperationalStatus: {} };
+    for (const row of snapshot.centersByTypeAndStatus ?? []) {
+      const count = row._count._all;
+      centers.total += count;
+      centers.byType[row.centerType] =
+        (centers.byType[row.centerType] ?? 0) + count;
+      centers.byOperationalStatus[row.operationalStatus] =
+        (centers.byOperationalStatus[row.operationalStatus] ?? 0) + count;
+    }
+    const withExpense = snapshot.expenses._count?._all ?? 0;
+
     return {
       currency: 'EGP',
       generatedAt: now().toISOString(),
@@ -65,7 +94,18 @@ export function createStatsService(
           (sum, entry) => sum + entry.delivered,
           0,
         ),
+        // Total expenses ÷ requests with a recorded expense, in piasters.
+        averageExpensePerDelivered: withExpense
+          ? fromPiasters(Math.round(expenses / withExpense))
+          : null,
       },
+      funding: Object.fromEntries(
+        Object.entries(funding).map(([key, bucket]) => [
+          key,
+          { amount: fromPiasters(bucket.amount), count: bucket.count },
+        ]),
+      ),
+      centers,
       expensesByNeedType: Object.entries(spentByNeed).map(
         ([needType, amount]) => ({ needType, amount: fromPiasters(amount) }),
       ),

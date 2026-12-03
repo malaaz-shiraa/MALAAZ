@@ -7,7 +7,10 @@ import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createApp } from '../src/app.js';
-import { digestSecret } from '../src/middleware/authorization.js';
+import {
+  digestSecret,
+  permissionsByRole,
+} from '../src/middleware/authorization.js';
 import { createCenterOwnershipService } from '../src/modules/center-ownership/center-ownership.service.js';
 import { requestCapabilities } from '../src/modules/requests/requests.policy.js';
 import {
@@ -598,19 +601,81 @@ describe('RBAC matrix: dashboards use the session scope only', () => {
     const dashboardService = {
       summary: vi.fn((scope) => (scopes.push(scope), Promise.resolve({}))),
       centers: vi.fn((scope) => (scopes.push(scope), Promise.resolve([]))),
+      finance: vi.fn((scope) => (scopes.push(scope), Promise.resolve({}))),
     };
     const { app } = appFor(role, { dashboardService });
     for (const path of [
       `/api/v1/dashboard/summary?organizationId=${ORG_B}`,
       `/api/v1/dashboard/centers?organizationId=${ORG_B}`,
+      `/api/v1/dashboard/finance?organizationId=${ORG_B}`,
     ]) {
       const response = await send(app, 'get', path);
       expect([200, 400]).toContain(response.status);
     }
+    expect(scopes).toHaveLength(3);
     for (const scope of scopes) {
       expect(scope.platformAdmin).toBe(role === 'platform_admin');
       expect(scope.organizationIds).toEqual(actorFor(role).organizationIds);
     }
+  });
+});
+
+// -------------------------------------------------------------- donations
+describe('RBAC matrix: donations (real role permissions)', () => {
+  const donationsService = () => ({
+    list: vi.fn(async () => ({ data: [], meta: {} })),
+    submitPublic: vi.fn(async () => ({
+      replayed: false,
+      data: { id: '00000000-0000-4000-8000-000000000001' },
+    })),
+  });
+  const appWithRealPermissions = (role, service) =>
+    createApp({
+      staffAuthenticator: (req, _res, next) => {
+        if (role)
+          req.auth = {
+            ...actorFor(role),
+            permissions: [...permissionsByRole[role]],
+          };
+        next();
+      },
+      donationsService: service,
+      donationRateLimiter: (_req, _res, next) => next(),
+    });
+
+  it('grants donations:read (donor names) to platform administrators only', () => {
+    for (const role of ROLES)
+      expect(permissionsByRole[role].includes('donations:read')).toBe(
+        role === 'platform_admin',
+      );
+  });
+
+  it.each(ROLES)('%s and GET /donations', async (role) => {
+    const service = donationsService();
+    const response = await request(appWithRealPermissions(role, service)).get(
+      '/api/v1/donations',
+    );
+    expect(response.status).toBe(role === 'platform_admin' ? 200 : 403);
+    expect(service.list).toHaveBeenCalledTimes(
+      role === 'platform_admin' ? 1 : 0,
+    );
+  });
+
+  it('refuses GET /donations without a session', async () => {
+    const response = await request(
+      appWithRealPermissions(null, donationsService()),
+    ).get('/api/v1/donations');
+    expect(response.status).toBe(401);
+  });
+
+  it('lets anyone donate without a session', async () => {
+    const service = donationsService();
+    const response = await request(appWithRealPermissions(null, service))
+      .post('/api/v1/donations')
+      .set('Idempotency-Key', '6f1f0a3e-4b4c-4d1e-9f2a-1b2c3d4e5f60')
+      .send({ amount: 10, channel: 'card', donor_type: 'individual' });
+    expect(response.status).toBe(201);
+    expect(service.submitPublic).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -5,7 +5,7 @@ export const STAFF_SESSION_COOKIE = 'malaz_staff_session';
 export const STAFF_CSRF_COOKIE = 'malaz_staff_csrf';
 // donations:read lists donors' names (GET /donations): platform
 // administrators only. Organization roles see the aggregated public figures.
-const permissionsByRole = {
+export const permissionsByRole = Object.freeze({
   platform_admin: [
     'dashboard:read',
     'requests:read',
@@ -15,7 +15,7 @@ const permissionsByRole = {
   ngo_admin: ['dashboard:read', 'requests:read'],
   ngo_operator: ['dashboard:read', 'requests:read'],
   ngo_viewer: ['dashboard:read', 'requests:read'],
-};
+});
 function parseCookies(header = '') {
   return Object.fromEntries(
     header

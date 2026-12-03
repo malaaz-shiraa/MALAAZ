@@ -27,5 +27,20 @@ export function createDashboardRouter(service) {
       });
     },
   );
+  // Financial summary: expenses at the session's own centers and the
+  // donations it may see (all for platform administrators; earmarked for
+  // its centers for organization staff). Aggregates only, never donors.
+  router.get(
+    '/finance',
+    requireAuthenticatedStaff,
+    requirePermission('dashboard:read'),
+    async (request, response) => {
+      response.set('Cache-Control', 'no-store');
+      response.json({
+        success: true,
+        data: await service.finance(request.auth),
+      });
+    },
+  );
   return router;
 }

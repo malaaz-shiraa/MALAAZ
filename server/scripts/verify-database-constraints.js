@@ -265,6 +265,26 @@ const expectedConstraints = [
     'donations_in_kind_description_check',
     `CHECK (("channel" = 'in_kind') = ("in_kind_description" IS NOT NULL AND btrim("in_kind_description") <> ''))`,
   ],
+  [
+    'donation_idempotency_records',
+    'donation_idempotency_records_key_digest_length_check',
+    `CHECK (octet_length("key_digest") = 32)`,
+  ],
+  [
+    'donation_idempotency_records',
+    'donation_idempotency_records_key_version_check',
+    `CHECK ("key_version" > 0)`,
+  ],
+  [
+    'donation_idempotency_records',
+    'donation_idempotency_records_payload_fingerprint_length_check',
+    `CHECK (octet_length("payload_fingerprint") = 32)`,
+  ],
+  [
+    'donation_idempotency_records',
+    'donation_idempotency_records_expiration_order_check',
+    `CHECK ("expires_at" > "created_at")`,
+  ],
 ].map(([tableName, name, definition]) => ({
   tableName,
   name,

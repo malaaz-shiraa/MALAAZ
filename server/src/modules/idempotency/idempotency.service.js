@@ -78,6 +78,45 @@ function fingerprintPayload(centerId, text) {
     .digest();
 }
 
+// The donation fields that define "the same donation", in a fixed order,
+// after validation (so equivalent bodies fingerprint the same).
+const DONATION_FINGERPRINT_FIELDS = [
+  'amount',
+  'channel',
+  'donor_type',
+  'donor_name',
+  'country',
+  'earmark_need_type',
+  'earmark_center_id',
+  'in_kind_description',
+];
+
+function fingerprintDonation(body) {
+  const hash = createHash('sha256').update(
+    'MALAZ:donation-payload:v1\0',
+    'utf8',
+  );
+  for (const field of DONATION_FINGERPRINT_FIELDS) {
+    const value = body[field] ?? null;
+    // Amounts are compared in piasters, so 100 and 100.00 are one amount.
+    const text =
+      value === null
+        ? '\u0000null'
+        : field === 'amount'
+          ? String(Math.round(Number(value) * 100))
+          : field === 'earmark_center_id'
+            ? String(value).toLowerCase()
+            : String(value);
+    hash
+      .update(field, 'utf8')
+      .update('\0', 'utf8')
+      .update(String(Buffer.byteLength(text, 'utf8')), 'utf8')
+      .update('\0', 'utf8')
+      .update(text, 'utf8');
+  }
+  return hash.digest();
+}
+
 function sameBuffer(first, second) {
   return (
     first.length === second.length &&
@@ -157,6 +196,50 @@ export function createIdempotencyService({
         }),
         request: record.request,
       };
+    },
+
+    // Donations (POST /donations): same key handling as requests, under a
+    // separate HMAC domain so a request key and a donation key never collide.
+    prepareDonation({ rawKey, body }) {
+      const normalizedKey = normalizeIdempotencyKey(rawKey);
+      const idempotencyKey = idempotencyKeyProvider();
+      const keyDigest = createHmac('sha256', idempotencyKey.key)
+        .update(
+          `MALAZ:donation-idempotency-key:v${idempotencyKey.keyVersion}\0`,
+          'utf8',
+        )
+        .update(normalizedKey, 'utf8')
+        .digest();
+      const createdAt = now();
+      return {
+        keyDigest,
+        keyVersion: idempotencyKey.keyVersion,
+        payloadFingerprint: fingerprintDonation(body),
+        expiresAt: new Date(
+          createdAt.getTime() + IDEMPOTENCY_RETRY_DAYS * 24 * 60 * 60 * 1000,
+        ),
+      };
+    },
+
+    // The stored donation for a retried submission, or a conflict when the
+    // key was used for a different donation or its retry window has passed.
+    replayDonation(record, prepared) {
+      if (
+        record.keyVersion !== prepared.keyVersion ||
+        !sameBuffer(record.payloadFingerprint, prepared.payloadFingerprint)
+      ) {
+        throw conflict(
+          'IDEMPOTENCY_PAYLOAD_MISMATCH',
+          'Idempotency-Key was already used for a different donation',
+        );
+      }
+      if (now().getTime() > record.expiresAt.getTime()) {
+        throw conflict(
+          'IDEMPOTENCY_RETRY_EXPIRED',
+          'The retry window for this donation has expired',
+        );
+      }
+      return record.donation;
     },
 
     retentionCutoff() {

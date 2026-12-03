@@ -37,6 +37,10 @@ function governorateCounts(prisma, scope) {
 }
 
 import { canChangeCenterStatus } from '../center-ownership/center-status.policy.js';
+import {
+  buildFinanceSummary,
+  loadFinanceSnapshot,
+} from './dashboard-finance.js';
 
 const REQUEST_STATUSES = [
   'new',
@@ -59,8 +63,16 @@ export function centerScopeWhere(scope) {
   return { organizationId: { in: scope.organizationIds ?? [] } };
 }
 
-export function createDashboardService(prisma) {
+export function createDashboardService(
+  prisma,
+  { now = () => new Date() } = {},
+) {
   return {
+    // Aggregates only, scoped by center ownership (dashboard-finance.js).
+    async finance(scope) {
+      const snapshot = await loadFinanceSnapshot(prisma, scope);
+      return buildFinanceSummary(snapshot, scope, now());
+    },
     async centers(scope) {
       const where = centerScopeWhere(scope);
       const [centers, counts] = await prisma.$transaction([

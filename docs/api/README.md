@@ -216,6 +216,35 @@ Each item has `id`, `name`, `type`, `operationalStatus`, `statusNote`,
 `organization`, and `requests` (`total`, `open` = new + in review, and
 `byStatus`). Query parameters are ignored; scope comes only from the session.
 
+### `GET /dashboard/finance`
+
+Requires an authenticated staff session with `dashboard:read` (every staff
+role, read-only). Aggregates only, `Cache-Control: no-store`, one
+repeatable-read snapshot, money summed in piasters. The scope comes only from
+the session and follows explicit center ownership, like the rest of the
+dashboard:
+
+| Figure    | Platform administrators | Organization staff                               |
+| --------- | ----------------------- | ------------------------------------------------ |
+| Requests  | all                     | requests at the organization's own centers       |
+| Expenses  | all                     | `amount_spent` of requests at its own centers    |
+| Donations | all donations           | only donations **earmarked for its own centers** |
+| Centers   | all centers             | its own centers                                  |
+
+`donationsBasis` says which (`all_donations` or
+`donations_earmarked_to_own_centers`). No donor name, type or country is ever
+returned here, for any role; donor names stay on `GET /donations`
+(`donations:read`, platform administrators only). An account without an active
+membership gets an empty scope (all zeros).
+
+Fields: `scope`, `requests` (`total`, `byStatus`, `delivered`,
+`withRecordedExpense`, `deliveredWithoutExpense`), `expenses` (`total`,
+`averagePerDelivered` = total ÷ requests with a recorded expense, `byNeedType`,
+`byCenter` with `deliveredRequests`), `donations` (`total`, `count`, `funding`
+= `general` / `earmarked` / `earmarkedToNeedType` / `earmarkedToCenter` each
+`{ amount, count }`, `earmarkedByNeedType`, `byCenter`), `centers` (`total`,
+`byType`, `byOperationalStatus`).
+
 ## Staff center status
 
 See `center-status-policy.md` for `GET`/`PATCH /centers/:id/status`.
@@ -326,6 +355,18 @@ are EGP; an in-kind donation records its estimated value.
 
 ### `POST /donations` (public)
 
+Requires an `Idempotency-Key: <UUID v4>` header (`400` without one), exactly
+like `POST /requests`. A retry with the same key and the same donation returns
+the original receipt with `200` and `Idempotency-Replayed: true` instead of
+recording a second donation; the first submission answers `201` with
+`Idempotency-Replayed: false`. The same key with a different donation is
+`409 IDEMPOTENCY_PAYLOAD_MISMATCH` and records nothing; after 30 days a retry is
+`409 IDEMPOTENCY_RETRY_EXPIRED`. Simultaneous submissions with one key create
+exactly one donation (unique key digest in `donation_idempotency_records`);
+different keys are independent. Only an HMAC digest of the key and a SHA-256
+fingerprint of the donation are stored, and they are removed after 90 days by
+`npm run db:cleanup-idempotency` (the donations themselves are kept).
+
 ```json
 {
   "amount": 500,
@@ -379,7 +420,12 @@ Data schema v1: `incoming = SUM(donations.amount)`,
 `expenses = SUM(requests.amount_spent)`, `balance = incoming − expenses`.
 
 - `totals`: `incoming`, `expenses`, `balance`, `donationCount`,
-  `deliveredRequests`
+  `deliveredRequests`, `averageExpensePerDelivered` (expenses ÷ requests with a
+  recorded expense, rounded to the piaster; `null` without one)
+- `funding`: `general` (no need type and no center), `earmarked`,
+  `earmarkedToNeedType`, `earmarkedToCenter`, each `{ amount, count }`;
+  `general + earmarked = incoming`
+- `centers`: `total`, `byType`, `byOperationalStatus` (counts only)
 - `expensesByNeedType`: `[{ needType, amount }]`
 - `expensesByCenter`: `[{ centerId, centerName, city, governorate, amount }]`
 - `deliveredRequestsByNeedType`: `[{ needType, delivered, total }]`
