@@ -1,0 +1,356 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  decideNext,
+  mergeTurn,
+} from '../src/modules/conversation/conversation.policy.js';
+import { createConversationService } from '../src/modules/conversation/conversation.service.js';
+import { understandMessage } from '../src/modules/conversation/providers/mock-conversation.provider.js';
+
+const fresh = {
+  has_description: false,
+  need_types: [],
+  people_count: null,
+  people_count_status: 'not_mentioned',
+};
+const start = { pending_field: null, asked: [], draft: fresh };
+
+// Runs a whole conversation through the orchestrator, carrying the state
+// the browser would carry between turns.
+async function converse(service, messages, state = start) {
+  const replies = [];
+  let current = state;
+  for (const message of messages) {
+    const reply = await service.turn({ ...current, message });
+    replies.push(reply);
+    current = {
+      pending_field: reply.next.step,
+      asked: reply.asked,
+      draft: reply.draft,
+    };
+  }
+  return { replies, state: current, last: replies.at(-1) };
+}
+
+const validOutput = (overrides = {}) => ({
+  ...understandMessage({ message: 'محتاجين مياه', context: { ...start } }),
+  provider: 'gemini',
+  provider_version: 'test-1',
+  ...overrides,
+});
+
+describe('conversation policy', () => {
+  it('never lets an implied count replace a stated one', () => {
+    const turn = {
+      pending_field: 'review',
+      draft: {
+        ...fresh,
+        has_description: true,
+        people_count: 5,
+        people_count_status: 'stated',
+      },
+    };
+    const { draft } = mergeTurn(turn, {
+      ...validOutput(),
+      people_count: { value: 3, status: 'proposed' },
+    });
+    expect(draft).toMatchObject({
+      people_count: 5,
+      people_count_status: 'stated',
+    });
+  });
+
+  it('only accepts "not sure" as an answer to the count question', () => {
+    const output = {
+      ...validOutput(),
+      people_count: { value: null, status: 'declined' },
+    };
+    expect(
+      mergeTurn({ pending_field: null, draft: fresh }, output).draft
+        .people_count_status,
+    ).toBe('not_mentioned');
+    expect(
+      mergeTurn({ pending_field: 'people_count', draft: fresh }, output).draft
+        .people_count_status,
+    ).toBe('declined');
+  });
+
+  it('asks each question at most once, the count is optional', () => {
+    const described = { ...fresh, has_description: true };
+    expect(decideNext(fresh, [], null)).toBe('description');
+    expect(decideNext(described, [], null)).toBe('needs');
+    expect(decideNext(described, ['needs'], 'needs')).toBe('people_count');
+    expect(decideNext(described, ['needs', 'people_count'], null)).toBe(
+      'center',
+    );
+    expect(
+      decideNext(
+        { ...described, need_types: ['food'], people_count_status: 'declined' },
+        ['people_count'],
+        'people_count',
+      ),
+    ).toBe('center');
+    // Corrections at the center choice or the review return there.
+    expect(
+      decideNext({ ...described, need_types: ['food'] }, [], 'review'),
+    ).toBe('review');
+  });
+});
+
+describe('conversation orchestrator (mock provider)', () => {
+  const service = createConversationService();
+
+  it('does not ask again for what the first message already said', async () => {
+    const { replies } = await converse(service, [
+      'احنا 6 افراد ومحتاجين أكل ومياه',
+    ]);
+    expect(replies[0].draft).toEqual({
+      has_description: true,
+      need_types: ['food', 'water'],
+      people_count: 6,
+      people_count_status: 'stated',
+    });
+    expect(replies[0].next.step).toBe('center');
+    expect(replies[0].next.message).toContain('أكل ومياه');
+  });
+
+  it('confirms an implied count instead of assuming it', async () => {
+    const { replies } = await converse(service, [
+      'أنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين',
+      'أيوه',
+    ]);
+    expect(replies[0].next).toMatchObject({
+      step: 'people_count',
+      message: expect.stringContaining('3 أشخاص'),
+    });
+    expect(replies[0].next.suggestions.map((s) => s.kind)).toEqual([
+      'reply',
+      'compose',
+      'reply',
+    ]);
+    expect(replies[1].draft).toMatchObject({
+      people_count: 3,
+      people_count_status: 'stated',
+    });
+    expect(replies[1].next.step).toBe('center');
+  });
+
+  it('keeps context across messages and asks one clear question at a time', async () => {
+    const { replies } = await converse(service, [
+      'السلام عليكم',
+      'محتاج مساعدة ضروري',
+      'أكل للعيال',
+      'مش متأكد',
+    ]);
+    expect(replies.map((r) => r.next.step)).toEqual([
+      'description',
+      'needs',
+      'people_count',
+      'center',
+    ]);
+    expect(replies[2].draft.need_types).toEqual(['food']);
+    expect(replies[3].draft).toMatchObject({
+      people_count: null,
+      people_count_status: 'declined',
+    });
+    expect(replies[3].next.message).toContain('مش ضروري');
+  });
+
+  it('applies corrections made at the review and returns to it', async () => {
+    const state = {
+      pending_field: 'review',
+      asked: ['people_count'],
+      draft: {
+        has_description: true,
+        need_types: ['food', 'water'],
+        people_count: 3,
+        people_count_status: 'stated',
+      },
+    };
+    const { replies } = await converse(
+      service,
+      ['لا احنا 5 مش 3', 'وكمان محتاجين بطاطين', 'مش محتاجين أكل'],
+      state,
+    );
+    expect(replies.map((r) => r.next.step)).toEqual([
+      'review',
+      'review',
+      'review',
+    ]);
+    expect(replies.at(-1).draft).toEqual({
+      has_description: true,
+      need_types: ['water', 'shelter'],
+      people_count: 5,
+      people_count_status: 'stated',
+    });
+    expect(replies[0].next.message).toContain('عدّلت العدد لـ 5');
+  });
+
+  it('asks again (once) when two different counts are given', async () => {
+    const { replies } = await converse(service, [
+      'احنا 4 افراد وعددنا 6 ومحتاجين أكل',
+      '6',
+    ]);
+    expect(replies[0].next).toMatchObject({
+      step: 'people_count',
+      message: expect.stringContaining('أكتر من عدد'),
+    });
+    expect(replies[1].draft).toMatchObject({
+      people_count: 6,
+      people_count_status: 'stated',
+    });
+  });
+
+  it('reports mock provenance', async () => {
+    const { last } = await converse(service, ['محتاجين مياه']);
+    expect(last.provenance).toEqual({
+      provider: 'malaz_conversation_mock',
+      provider_version: '1',
+      mode: 'mock',
+    });
+  });
+});
+
+describe('conversation orchestrator: untrusted provider answers', () => {
+  const run = async (provider, logger = { warn: vi.fn() }) => {
+    const service = createConversationService({
+      provider,
+      timeoutMs: 100,
+      logger,
+    });
+    const reply = await service.turn({
+      ...start,
+      message: 'محتاجين مياه للعيال',
+    });
+    return { reply, logger };
+  };
+
+  it('uses a valid provider answer and its question for the same field', async () => {
+    const provider = {
+      mode: 'remote',
+      understand: () =>
+        validOutput({
+          next_question: {
+            field: 'people_count',
+            text: 'تمام، كام واحد معاك؟',
+          },
+        }),
+    };
+    const { reply } = await run(provider);
+    expect(reply.provenance).toEqual({
+      provider: 'gemini',
+      provider_version: 'test-1',
+      mode: 'remote',
+    });
+    expect(reply.next.step).toBe('people_count');
+    expect(reply.next.message).toContain('كام واحد معاك');
+  });
+
+  it('ignores a provider question for a field the rules did not choose', async () => {
+    const provider = {
+      mode: 'remote',
+      understand: () =>
+        validOutput({
+          next_question: { field: 'description', text: 'احكيلي تاني' },
+        }),
+    };
+    const { reply } = await run(provider);
+    expect(reply.next.step).toBe('people_count');
+    expect(reply.next.message).not.toContain('احكيلي تاني');
+  });
+
+  it.each([
+    ['an unexpected field', () => ({ ...validOutput(), center_id: 'x' })],
+    [
+      'an unsupported need',
+      () => validOutput({ need_types: { add: ['cash'], remove: [] } }),
+    ],
+    ['a string boolean', () => validOutput({ adds_detail: 'true' })],
+    [
+      'a count without status agreement',
+      () =>
+        validOutput({ people_count: { value: 4, status: 'not_mentioned' } }),
+    ],
+    [
+      'a count out of range',
+      () => validOutput({ people_count: { value: 900, status: 'stated' } }),
+    ],
+    [
+      'a missing field',
+      () => {
+        const o = validOutput();
+        delete o.intent;
+        return o;
+      },
+    ],
+    ['not an object', () => 'محتاجين مياه'],
+    [
+      'an invalid provider label',
+      () => validOutput({ provider: 'Gemini Pro!' }),
+    ],
+    [
+      'an over-long question',
+      () =>
+        validOutput({
+          next_question: { field: 'needs', text: 'x'.repeat(301) },
+        }),
+    ],
+  ])('falls back on %s, logging only a code', async (_label, understand) => {
+    const { reply, logger } = await run({ mode: 'remote', understand });
+    expect(reply.provenance).toEqual({
+      provider: 'malaz_conversation_mock',
+      provider_version: '1',
+      mode: 'fallback',
+    });
+    expect(reply.draft.need_types).toEqual(['water']);
+    expect(logger.warn).toHaveBeenCalledWith(
+      { code: 'AI_INVALID_OUTPUT' },
+      expect.any(String),
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('مياه');
+  });
+
+  it('falls back when the provider times out', async () => {
+    const { reply, logger } = await run({
+      mode: 'remote',
+      understand: () => new Promise(() => {}),
+    });
+    expect(reply.provenance.mode).toBe('fallback');
+    expect(logger.warn).toHaveBeenCalledWith(
+      { code: 'AI_TIMEOUT' },
+      expect.any(String),
+    );
+  });
+
+  it('falls back when the provider is unavailable', async () => {
+    const error = Object.assign(new Error('down'), { code: 'AI_UNREACHABLE' });
+    const { reply, logger } = await run({
+      mode: 'remote',
+      understand: () => Promise.reject(error),
+    });
+    expect(reply.provenance.mode).toBe('fallback');
+    expect(reply.next.step).toBe('people_count');
+    expect(logger.warn).toHaveBeenCalledWith(
+      { code: 'AI_UNREACHABLE' },
+      expect.any(String),
+    );
+  });
+
+  it('never returns identity, center, tracking, status or priority data', async () => {
+    const { reply } = await run({
+      mode: 'remote',
+      understand: () => validOutput(),
+    });
+    expect(Object.keys(reply).sort()).toEqual([
+      'adds_detail',
+      'asked',
+      'draft',
+      'next',
+      'provenance',
+      'understanding',
+    ]);
+    expect(JSON.stringify(reply)).not.toMatch(
+      /"(?:center_id|tracking_code|status|priority_score|organization_id|id)"/,
+    );
+  });
+});

@@ -41,6 +41,10 @@ import { createCenterOwnershipController } from './modules/center-ownership/cent
 import { createCenterOwnershipRouter } from './modules/center-ownership/center-ownership.routes.js';
 import { createCenterStatusRouter } from './modules/center-ownership/center-status.routes.js';
 import { createCenterOwnershipService } from './modules/center-ownership/center-ownership.service.js';
+import {
+  createConfiguredConversationService,
+  createConversationRouter,
+} from './modules/conversation/index.js';
 
 const logger = pino(
   {
@@ -82,6 +86,8 @@ export function createApp({
   centerOwnershipService,
   dashboardService,
   aiService,
+  conversationService,
+  conversationRateLimiter,
   submissionRateLimiter,
   trackingRateLimiter,
   trustProxy = env.TRUST_PROXY,
@@ -105,6 +111,9 @@ export function createApp({
     createRequestsService(createRequestsRepository(prismaClient), {
       aiService: resolvedAiService,
     });
+  const resolvedConversationService =
+    conversationService ??
+    createConfiguredConversationService({ config: env, logger });
   const resolvedGuideService =
     guideService ?? createGuideService(createGuideRepository());
   const resolvedTrackingService =
@@ -174,6 +183,14 @@ export function createApp({
     }),
   );
   application.use('/api/v1/ai', createAiRouter(resolvedAiService));
+  application.use(
+    '/api/v1/conversation',
+    createConversationRouter(resolvedConversationService, {
+      ...(conversationRateLimiter
+        ? { rateLimiter: conversationRateLimiter }
+        : {}),
+    }),
+  );
   application.use(
     '/api/v1/tracking',
     createTrackingRouter(createTrackingController(resolvedTrackingService), {

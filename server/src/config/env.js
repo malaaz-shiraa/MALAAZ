@@ -142,6 +142,34 @@ export const envSchema = z
       .min(200)
       .max(15_000)
       .default(3000),
+    // Citizen conversation provider (docs/ai/conversation-contract.md),
+    // separate from the assessment provider above. "mock" (default) is the
+    // local deterministic understanding; "remote" calls a future
+    // conversation service, with the local one as fallback.
+    CONVERSATION_AI_PROVIDER: z.enum(['mock', 'remote']).default('mock'),
+    CONVERSATION_AI_REMOTE_BASE_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().optional(),
+    ),
+    CONVERSATION_AI_REMOTE_TURN_PATH: remotePathSchema.default(
+      '/v1/conversation/turn',
+    ),
+    CONVERSATION_AI_REMOTE_HEALTH_PATH: remotePathSchema.default('/health'),
+    CONVERSATION_AI_REMOTE_API_KEY: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .min(16, 'must be at least 16 characters')
+        .max(512)
+        .regex(/^[\x21-\x7e]+$/, 'must be printable ASCII without spaces')
+        .optional(),
+    ),
+    CONVERSATION_AI_REMOTE_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(200)
+      .max(10_000)
+      .default(2500),
     MALAZ_IDEMPOTENCY_HMAC_SECRET: optionalStrongHmacSecretSchema,
     MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION: optionalKeyVersionSchema,
     MALAZ_TRACKING_DERIVATION_HMAC_SECRET: optionalStrongHmacSecretSchema,
@@ -172,6 +200,27 @@ export const envSchema = z
           code: 'custom',
           path: ['AI_REMOTE_API_KEY'],
           message: 'is required when AI_PROVIDER=remote in production',
+        });
+    }
+    if (value.CONVERSATION_AI_PROVIDER === 'remote') {
+      const issue = value.CONVERSATION_AI_REMOTE_BASE_URL
+        ? remoteBaseUrlIssue(value.CONVERSATION_AI_REMOTE_BASE_URL)
+        : 'is required when CONVERSATION_AI_PROVIDER=remote';
+      if (issue)
+        context.addIssue({
+          code: 'custom',
+          path: ['CONVERSATION_AI_REMOTE_BASE_URL'],
+          message: issue,
+        });
+      if (
+        value.NODE_ENV === 'production' &&
+        !value.CONVERSATION_AI_REMOTE_API_KEY
+      )
+        context.addIssue({
+          code: 'custom',
+          path: ['CONVERSATION_AI_REMOTE_API_KEY'],
+          message:
+            'is required when CONVERSATION_AI_PROVIDER=remote in production',
         });
     }
     if (value.MALAZ_PREVIEW_MODE === '1') {
