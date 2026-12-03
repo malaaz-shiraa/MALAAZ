@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { disconnectDatabase, prisma } from '../src/database/prisma.js';
 import { createConfiguredAiService } from '../src/modules/ai/index.js';
+import { createConfiguredConversationService } from '../src/modules/conversation/index.js';
 import { createIdempotencyService } from '../src/modules/idempotency/index.js';
 import { createRequestsRepository } from '../src/modules/requests/requests.repository.js';
 import { createRequestsService } from '../src/modules/requests/requests.service.js';
@@ -64,6 +65,16 @@ function appFor(baseUrl) {
   return createApp({
     staffAuthenticator: (_req, _res, next) => next(),
     requestsService,
+    conversationService: createConfiguredConversationService({
+      config: {
+        CONVERSATION_AI_PROVIDER: 'remote',
+        CONVERSATION_AI_REMOTE_BASE_URL: baseUrl,
+        CONVERSATION_AI_REMOTE_TURN_PATH: '/v1/conversation/turn',
+        CONVERSATION_AI_REMOTE_HEALTH_PATH: '/health',
+        CONVERSATION_AI_REMOTE_API_KEY: TOKEN,
+        CONVERSATION_AI_REMOTE_TIMEOUT_MS: 2500,
+      },
+    }),
   });
 }
 
@@ -155,6 +166,56 @@ describe.skipIf(!enabled)('Express → Python service → PostgreSQL', () => {
     ]);
   });
 
+  it('a whole remote conversation, reviewed and confirmed, is stored with its summary', async () => {
+    const fresh = {
+      has_description: false,
+      need_types: [],
+      people_count: null,
+      people_count_status: 'not_mentioned',
+    };
+    let state = { pending_field: null, asked: [], draft: fresh };
+    const words = [];
+    const say = async (message) => {
+      const response = await request(app)
+        .post('/api/v1/conversation/turn')
+        .send({ ...state, message });
+      expect(response.status).toBe(200);
+      const reply = response.body.data;
+      expect(reply.provenance.mode).toBe('remote');
+      if (reply.adds_detail) words.push(message);
+      state = {
+        pending_field: reply.next.step,
+        asked: reply.asked,
+        draft: reply.draft,
+      };
+      return reply;
+    };
+    await say(`عندي طفلين ومحتاج أكل ومياه [${marker}] d`);
+    await say('أيوه');
+    state.pending_field = 'review'; // the citizen chose a center
+    await say('لا احنا 5 مش 3');
+    const last = await say('مش محتاجين أكل');
+    expect(last.draft).toMatchObject({
+      need_types: ['water'],
+      people_count: 5,
+      people_count_status: 'stated',
+    });
+    // What the browser submits after the citizen confirms the review.
+    const text = `[ملخص راجعه المواطن] الاحتياجات: مياه | عدد الأشخاص: 5\n${words.join('\n')}`;
+    const { response, rows } = await submit(text);
+    expect(response.status).toBe(201);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      aiNeedType: 'water',
+      aiPeopleCount: 5,
+      // water 45 + vulnerable 15 (children in the citizen's words) + 5 people
+      aiPriorityScore: 65,
+    });
+    expect(new Set(provenance(rows[0]))).toEqual(
+      new Set(['malaz_ai_service:gemini|production|fake-gemini-test']),
+    );
+  });
+
   it('a Gemini failure inside the service falls back to MALAZ rules', async () => {
     const { response, rows } = await submit(
       `محتاجين مياه #quota [${marker}] b`,
@@ -169,6 +230,26 @@ describe.skipIf(!enabled)('Express → Python service → PostgreSQL', () => {
 
   it('with the Python service stopped, the request is still created exactly once', async () => {
     await service.stop();
+    // The conversation keeps working on the local provider.
+    const turn = await request(app)
+      .post('/api/v1/conversation/turn')
+      .send({
+        pending_field: null,
+        asked: [],
+        draft: {
+          has_description: false,
+          need_types: [],
+          people_count: null,
+          people_count_status: 'not_mentioned',
+        },
+        message: 'احنا ٩ افراد والاكل مش مكفي',
+      });
+    expect(turn.status).toBe(200);
+    expect(turn.body.data.provenance.mode).toBe('fallback');
+    expect(turn.body.data.draft).toMatchObject({
+      need_types: ['food'],
+      people_count: 9,
+    });
     const text = `احنا ٩ افراد والاكل مش مكفي [${marker}] c`;
     const first = await submit(text);
     expect(first.response.status).toBe(201);

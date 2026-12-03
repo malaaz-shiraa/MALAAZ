@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { createConfiguredAiService } from '../src/modules/ai/index.js';
+import { createConfiguredConversationService } from '../src/modules/conversation/index.js';
 import {
   pythonServiceAvailable,
   startPythonAiService,
@@ -122,5 +123,142 @@ describe.skipIf(!enabled)('MALAZ adapter ↔ Python assessment service', () => {
       reachable: true,
       status: 200,
     });
+  });
+
+  const fresh = {
+    has_description: false,
+    need_types: [],
+    people_count: null,
+    people_count_status: 'not_mentioned',
+  };
+  const conversation = (logger) =>
+    createConfiguredConversationService({
+      config: {
+        CONVERSATION_AI_PROVIDER: 'remote',
+        CONVERSATION_AI_REMOTE_BASE_URL: service.baseUrl,
+        CONVERSATION_AI_REMOTE_TURN_PATH: '/v1/conversation/turn',
+        CONVERSATION_AI_REMOTE_HEALTH_PATH: '/health',
+        CONVERSATION_AI_REMOTE_API_KEY: TOKEN,
+        CONVERSATION_AI_REMOTE_TIMEOUT_MS: 2500,
+      },
+      logger,
+    });
+
+  it('runs a whole conversation through the Python service (Gemini faked)', async () => {
+    const logger = { warn: vi.fn() };
+    const chat = conversation(logger);
+    let state = { pending_field: null, asked: [], draft: fresh };
+    const say = async (message) => {
+      const reply = await chat.turn({ ...state, message });
+      state = {
+        pending_field: reply.next.step,
+        asked: reply.asked,
+        draft: reply.draft,
+      };
+      return reply;
+    };
+    const first = await say('عندي طفلين ومحتاج أكل ومياه');
+    expect(first.provenance).toEqual({
+      provider: 'gemini',
+      provider_version: 'fake-gemini-test',
+      mode: 'remote',
+    });
+    expect(first.draft).toMatchObject({
+      people_count: 3,
+      people_count_status: 'proposed',
+    });
+    expect([...first.draft.need_types].sort()).toEqual(['food', 'water']);
+    expect(first.next.message).toContain('3 أشخاص');
+    const question = await say('ازاي اتابع طلبي بالكود؟');
+    expect(question.understanding.faq_topic).toBe('tracking');
+    expect(question.next.step).toBe('people_count');
+    const confirmed = await say('أيوه');
+    expect(confirmed.draft).toMatchObject({
+      people_count: 3,
+      people_count_status: 'stated',
+    });
+    expect(confirmed.next.step).toBe('center');
+    state.pending_field = 'review';
+    const corrected = await say('لا احنا 5 مش 3');
+    expect(corrected.draft.people_count).toBe(5);
+    const removed = await say('مش محتاجين أكل');
+    expect(removed.draft.need_types).toEqual(['water']);
+    expect(removed.next.step).toBe('review');
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it.each(['#quota', '#unavailable', '#extra-field', '#bad-topic', '#timeout'])(
+    'falls back to the local conversation provider on %s',
+    async (marker) => {
+      const logger = { warn: vi.fn() };
+      const reply = await conversation(logger).turn({
+        pending_field: null,
+        asked: [],
+        draft: fresh,
+        message: `محتاجين مياه ${marker}`,
+      });
+      expect(reply.provenance).toMatchObject({
+        provider: 'malaz_conversation_mock',
+        mode: 'fallback',
+      });
+      expect(reply.draft.need_types).toEqual(['water']);
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toContain('محتاجين');
+    },
+  );
+
+  it('supports every combination of assessment and conversation providers', async () => {
+    const combos = [
+      ['mock', 'mock', 'mock', 'mock'],
+      ['remote', 'mock', 'production', 'mock'],
+      ['mock', 'remote', 'mock', 'remote'],
+      ['remote', 'remote', 'production', 'remote'],
+    ];
+    for (const [assessment, chat, assessmentMode, chatMode] of combos) {
+      const ai = createConfiguredAiService({
+        config: {
+          AI_PROVIDER: assessment,
+          AI_REMOTE_BASE_URL: service.baseUrl,
+          AI_REMOTE_ASSESS_PATH: '/v1/assess',
+          AI_REMOTE_HEALTH_PATH: '/health',
+          AI_REMOTE_API_KEY: TOKEN,
+          AI_REMOTE_TIMEOUT_MS: 3000,
+        },
+      });
+      const conv = createConfiguredConversationService({
+        config: {
+          CONVERSATION_AI_PROVIDER: chat,
+          CONVERSATION_AI_REMOTE_BASE_URL: service.baseUrl,
+          CONVERSATION_AI_REMOTE_TURN_PATH: '/v1/conversation/turn',
+          CONVERSATION_AI_REMOTE_HEALTH_PATH: '/health',
+          CONVERSATION_AI_REMOTE_API_KEY: TOKEN,
+          CONVERSATION_AI_REMOTE_TIMEOUT_MS: 2500,
+        },
+      });
+      expect(
+        (await ai.assessRequest('محتاجين مياه')).classification.providerMode,
+      ).toBe(assessmentMode);
+      expect(
+        (
+          await conv.turn({
+            pending_field: null,
+            asked: [],
+            draft: fresh,
+            message: 'محتاجين مياه',
+          })
+        ).provenance.mode,
+      ).toBe(chatMode);
+    }
+  });
+
+  it('applies the reviewed summary on the Python assessment path too', async () => {
+    const result = await configured({ warn: vi.fn() }).assessRequest(
+      '[ملخص راجعه المواطن] الاحتياجات: مياه، مأوى | عدد الأشخاص: 5\nاحنا 3 ومحتاجين أكل ومياه\nمش محتاجين أكل',
+    );
+    expect(result.classification).toMatchObject({
+      needType: 'water',
+      peopleCount: 5,
+      provider: 'malaz_ai_service:gemini',
+    });
+    expect(result.priority.priorityScore).toBe(50);
   });
 });
