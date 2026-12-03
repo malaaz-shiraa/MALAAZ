@@ -208,7 +208,7 @@ describe('Citizen portal', () => {
     expect(submissions).toHaveLength(1);
     expect(JSON.parse(submissions[0][1].body)).toEqual({
       center_id: center.id,
-      text: 'نحتاج مياه شرب\nالمية مقطوعة من يومين\nعددنا 5 أفراد',
+      text: '[ملخص راجعه المواطن] الاحتياجات: غير محدد | عدد الأشخاص: 5\nنحتاج مياه شرب\nالمية مقطوعة من يومين',
     });
     expect(submissions[0][1].headers['Idempotency-Key']).toMatch(
       /^[0-9a-f-]{36}$/,
@@ -319,7 +319,9 @@ describe('Citizen portal', () => {
     expect(posts[0][1].headers['Idempotency-Key']).toBe(
       posts[1][1].headers['Idempotency-Key'],
     );
-    expect(JSON.parse(posts[1][1].body).text).toBe('محتاجين علاج لأمي');
+    expect(JSON.parse(posts[1][1].body).text).toBe(
+      '[ملخص راجعه المواطن] الاحتياجات: غير محدد | عدد الأشخاص: غير محدد\nمحتاجين علاج لأمي',
+    );
   });
 
   it('understands a natural message, confirms, takes corrections and submits once', async () => {
@@ -469,8 +471,72 @@ describe('Citizen portal', () => {
     expect(posts).toHaveLength(1);
     expect(JSON.parse(posts[0][1].body)).toEqual({
       center_id: center.id,
-      text: 'أنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين\nعددنا 5 أفراد',
+      text: '[ملخص راجعه المواطن] الاحتياجات: أكل، مياه | عدد الأشخاص: 5\nأنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين',
     });
+  });
+
+  it('says honestly whether Gemini, a fallback or local rules answered', async () => {
+    const reply = (mode, message, step = 'description') => ({
+      success: true,
+      data: {
+        draft: {
+          has_description: false,
+          need_types: [],
+          people_count: null,
+          people_count_status: 'not_mentioned',
+        },
+        asked: [],
+        adds_detail: false,
+        next: { step, message, suggestions: [] },
+        understanding: {
+          intent: 'question',
+          need_types_added: [],
+          need_types_removed: [],
+          people_count_changed: false,
+          is_urgent: false,
+          faq_topic: 'tracking',
+          confidence: { need_types: 0, people_count: 0 },
+        },
+        provenance: {
+          provider: mode === 'remote' ? 'gemini' : 'malaz_conversation_mock',
+          provider_version: '1',
+          mode,
+        },
+      },
+    });
+    const replies = [
+      reply(
+        'remote',
+        'بعد ما تبعت الطلب هتاخد كود متابعة. لو محتاج مساعدة، احكيلي محتاج إيه.',
+      ),
+      reply('fallback', 'أهلًا بيك. احكيلي باختصار: محتاج مساعدة في إيه؟'),
+    ];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      if (String(url).includes('/centers'))
+        return response({ success: true, data: [center], meta: { total: 1 } });
+      if (String(url).endsWith('/conversation/turn'))
+        return response(replies.shift());
+      throw new Error(`Unexpected request: ${url}`);
+    });
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+    // Before any reply, no provider is claimed.
+    expect(await screen.findByText(/مساعد آلي · متاح/)).toBeInTheDocument();
+    expect(screen.queryByText(/Gemini/)).toBeNull();
+    const box = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(box, { target: { value: 'ازاي اتابع طلبي؟' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByText(/هتاخد كود متابعة/)).toBeInTheDocument();
+    expect(screen.getByText(/اتفهمت بنموذج Gemini/)).toBeInTheDocument();
+    expect(screen.getByText(/مساعد آلي · Gemini/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('وصف احتياجك'), {
+      target: { value: 'السلام عليكم' },
+    });
+    fireEvent.keyDown(screen.getByLabelText('وصف احتياجك'), { key: 'Enter' });
+    expect(
+      await screen.findByText(/Gemini مش متاح دلوقتي/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/مساعد آلي · قواعد محلية/)).toBeInTheDocument();
   });
 
   it('falls back to guided questions when the assistant is unavailable', async () => {

@@ -101,27 +101,31 @@ describe('assistant state', () => {
     expect(next.editing).toBeNull();
   });
 
-  it('submits the citizen text plus a confirmed count only', () => {
-    const base = { ...initialState(), description: 'محتاجين أكل' };
-    expect(
-      submissionTextOf({
-        ...base,
-        structured: { ...reply().draft, people_count_status: 'stated' },
-      }),
-    ).toBe('محتاجين أكل\nعددنا 3 أفراد');
-    expect(submissionTextOf({ ...base, structured: reply().draft })).toBe(
-      'محتاجين أكل',
+  it('submits the reviewed summary first, then the citizen’s words verbatim', () => {
+    const base = {
+      ...initialState(),
+      description: 'محتاجين أكل\nمش محتاجين مياه',
+    };
+    const stated = { ...reply().draft, people_count_status: 'stated' };
+    expect(submissionTextOf({ ...base, structured: stated })).toBe(
+      '[ملخص راجعه المواطن] الاحتياجات: أكل، مياه | عدد الأشخاص: 3\nمحتاجين أكل\nمش محتاجين مياه',
     );
+    // A proposed (unconfirmed) count is never sent as a count.
+    expect(submissionTextOf({ ...base, structured: reply().draft })).toBe(
+      '[ملخص راجعه المواطن] الاحتياجات: أكل، مياه | عدد الأشخاص: غير محدد\nمحتاجين أكل\nمش محتاجين مياه',
+    );
+    // Nothing confirmed: only the citizen's words.
     expect(
       submissionTextOf({
         ...base,
         structured: {
           ...reply().draft,
+          need_types: [],
           people_count: null,
-          people_count_status: 'declined',
+          people_count_status: 'not_mentioned',
         },
       }),
-    ).toBe('محتاجين أكل');
+    ).toBe('محتاجين أكل\nمش محتاجين مياه');
   });
 
   it('restores drafts saved by the first (guided) chat version', () => {

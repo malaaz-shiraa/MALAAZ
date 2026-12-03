@@ -1,6 +1,5 @@
 import {
   extractPeopleCountFromDescription,
-  formatConversationRequest,
   parsePeopleCount,
 } from './conversation.js';
 
@@ -270,14 +269,27 @@ export function startEdit(state, field) {
   };
 }
 
-// The text sent to the existing POST /requests: the citizen's own words,
-// plus a confirmed count in a form the assessment understands. Proposed or
-// declined counts are never added.
+// The text sent to the existing POST /requests (unchanged API):
+//
+//   [ملخص راجعه المواطن] الاحتياجات: مياه، مأوى | عدد الأشخاص: 5
+//   <the citizen's own words, verbatim>
+//
+// The first line is the summary the citizen reviewed and confirmed. Every
+// assessment provider applies it (server/src/modules/ai/reviewed-summary.js,
+// ai/reviewed_summary.py): it supersedes retracted needs and corrected
+// counts in the free text, which is kept verbatim for staff. Without a
+// confirmed need or count, only the citizen's words are sent.
+export const SUMMARY_PREFIX = '[ملخص راجعه المواطن]';
+export const MAX_REQUEST_TEXT = 5000;
+
 export function submissionTextOf(state) {
-  const count =
-    state.structured.people_count_status === 'stated' &&
-    state.structured.people_count
-      ? String(state.structured.people_count)
-      : '';
-  return formatConversationRequest(state.description, count);
+  const description = String(state.description ?? '').trim();
+  const { need_types: needs, people_count: count } = state.structured;
+  const status = state.structured.people_count_status;
+  const countKnown = status === 'stated' && count;
+  if (!needs.length && !countKnown && status !== 'declined') return description;
+  const needText = needs.length
+    ? needs.map((need) => NEED_LABELS[need]).join('، ')
+    : 'غير محدد';
+  return `${SUMMARY_PREFIX} الاحتياجات: ${needText} | عدد الأشخاص: ${countKnown ? count : 'غير محدد'}\n${description}`;
 }

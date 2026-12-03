@@ -40,6 +40,7 @@ import {
   LocalInputError,
   localGuidedTurn,
   makeMessage,
+  MAX_REQUEST_TEXT,
   migrateDraft,
   NEED_LABELS,
   startEdit,
@@ -59,6 +60,16 @@ import {
 // citizen reviews and confirms, through the existing POST /requests, once.
 
 const MAX_LENGTH = 5000;
+// Who understood the last message, said plainly (never claim a live model
+// when local rules answered).
+const PROVENANCE_NOTES = {
+  remote:
+    'رسالتك اتفهمت بنموذج Gemini. القرار النهائي بتأكيدك إنت وفريق المركز.',
+  fallback: 'نموذج Gemini مش متاح دلوقتي، فرسالتك اتفهمت بقواعد ثابتة.',
+  mock: 'بيفهم رسالتك بقواعد ثابتة، من غير ذكاء اصطناعي.',
+  local: 'المساعد مش متاح، فبنكمل بأسئلة بسيطة على جهازك.',
+  none: 'المساعد بيجهّز الطلب، وإنت اللي بتأكده قبل ما يتبعت.',
+};
 const TURN_TIMEOUT_MS = 8000;
 
 const NEED_STARTERS = [
@@ -437,6 +448,12 @@ export function ConversationPage({
     // same idempotency key, so the server never creates a duplicate.
     if (submittingRef.current || submission.isPending) return;
     if (!selectedCenter || !submissionText) return;
+    if (submissionText.length > MAX_REQUEST_TEXT) {
+      setSubmitError(
+        'وصف الطلب طويل جدًا. اختصره من زرار «تعديل» جنب الوصف قبل الإرسال.',
+      );
+      return;
+    }
     const identity = `${centerId}\0${submissionText}`;
     if (submissionIdentity.current?.identity !== identity) {
       submissionIdentity.current = { identity, key: generateIdempotencyKey() };
@@ -501,7 +518,14 @@ export function ConversationPage({
           <small className={online ? 'is-available' : 'is-offline'}>
             <span className="chat-status-dot" aria-hidden="true" />
             {online
-              ? 'مساعد آلي · متاح'
+              ? `مساعد آلي · ${
+                  {
+                    remote: 'Gemini',
+                    fallback: 'قواعد محلية',
+                    mock: 'قواعد محلية',
+                    local: 'أسئلة بسيطة',
+                  }[provenanceMode] ?? 'متاح'
+                }`
               : 'غير متصل · المسودة محفوظة على جهازك'}
           </small>
         </span>
@@ -885,9 +909,7 @@ export function ConversationPage({
             </div>
             <div className="chat-footer">
               <span>
-                {provenanceMode === 'remote'
-                  ? 'بيستخدم نموذج ذكاء اصطناعي لفهم رسالتك.'
-                  : 'بيفهم رسالتك بقواعد ثابتة، من غير ذكاء اصطناعي.'}
+                {PROVENANCE_NOTES[provenanceMode] ?? PROVENANCE_NOTES.none}
               </span>
               <Link to="/request" onClick={() => embedded && onClose?.()}>
                 النموذج العادي <ArrowLeft size={15} aria-hidden="true" />
