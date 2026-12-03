@@ -57,11 +57,37 @@ export const NEED_SUGGESTIONS = Object.freeze([
   { label: 'مأوى', value: 'محتاجين مأوى', kind: 'reply' },
 ]);
 
-export function makeMessage(role, text) {
+export function makeMessage(role, text, extra = {}) {
   return {
     id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
     role,
     text,
+    ...extra,
+  };
+}
+
+// Optimistic citizen messages. A message is shown the moment it is sent
+// (status "pending"), then reconciled by its id when the reply arrives
+// ("sent"), or kept visible as "failed" (with the value to retry) or
+// "rejected" (the guided questions could not use it; the citizen edits it).
+// `value` is what is sent; `text` is what is shown (a chip label may differ).
+export function addPendingMessage(state, message) {
+  return { ...state, messages: [...state.messages, message] };
+}
+
+export function setMessageStatus(state, id, status, extra = {}) {
+  return {
+    ...state,
+    messages: state.messages.map((message) =>
+      message.id === id ? { ...message, status, ...extra } : message,
+    ),
+  };
+}
+
+export function removeMessage(state, id) {
+  return {
+    ...state,
+    messages: state.messages.filter((message) => message.id !== id),
   };
 }
 
@@ -96,7 +122,15 @@ export function migrateDraft(record) {
       ...base,
       ...record,
       structured: { ...EMPTY_DRAFT, ...record.structured },
-      messages: record.messages?.length ? record.messages : base.messages,
+      // A message still pending when the page closed never got its reply:
+      // keep it and offer a retry.
+      messages: record.messages?.length
+        ? record.messages.map((message) =>
+            message.status === 'pending'
+              ? { ...message, status: 'failed' }
+              : message,
+          )
+        : base.messages,
     };
   }
   const count = record.peopleCount ? Number(record.peopleCount) : null;
@@ -137,7 +171,7 @@ export function turnRequest(state, message) {
 }
 
 // Applies an assistant answer (server or local) to the state.
-export function applyTurn(state, { message, shown }, reply) {
+export function applyTurn(state, { message, shown, messageId }, reply) {
   const replacing = state.editing === 'description';
   let description = state.description;
   if (replacing) description = message.trim();
@@ -160,8 +194,21 @@ export function applyTurn(state, { message, shown }, reply) {
     suggestions: reply.next.suggestions,
     editing: null,
     messages: [
-      ...state.messages.slice(-48),
-      makeMessage('user', shown ?? message.trim()),
+      // The citizen's own message is already in the transcript (optimistic):
+      // mark it delivered; only add it if it is missing.
+      ...(messageId && state.messages.some((item) => item.id === messageId)
+        ? state.messages.map((item) =>
+            item.id === messageId
+              ? {
+                  id: item.id,
+                  role: item.role,
+                  text: item.text,
+                  status: 'sent',
+                }
+              : item,
+          )
+        : [...state.messages, makeMessage('user', shown ?? message.trim())]
+      ).slice(-49),
       makeMessage('assistant', reply.next.message),
     ],
   };

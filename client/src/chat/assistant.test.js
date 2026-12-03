@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  addPendingMessage,
   applyTurn,
   initialState,
   LocalInputError,
   localGuidedTurn,
+  makeMessage,
   migrateDraft,
+  setMessageStatus,
   startEdit,
   submissionTextOf,
   turnRequest,
@@ -201,5 +204,54 @@ describe('local guided fallback', () => {
     expect(
       applyTurn(atReview, { message: 'وكمان بطاطين' }, turn).description,
     ).toBe('محتاجين أكل\nوكمان بطاطين');
+  });
+});
+
+describe('optimistic message lifecycle', () => {
+  it('reconciles the pending message by id instead of adding another', () => {
+    const pending = makeMessage('user', 'أيوه، 3', {
+      value: 'أيوه',
+      status: 'pending',
+    });
+    let state = addPendingMessage(initialState(), pending);
+    state = applyTurn(
+      state,
+      { message: 'أيوه', shown: 'أيوه، 3', messageId: pending.id },
+      reply(),
+    );
+    const users = state.messages.filter((m) => m.role === 'user');
+    expect(users).toEqual([
+      { id: pending.id, role: 'user', text: 'أيوه، 3', status: 'sent' },
+    ]);
+    expect(state.messages.at(-1)).toMatchObject({
+      role: 'assistant',
+      text: 'يعني انتو 3 أشخاص؟',
+    });
+  });
+
+  it('marks failures without losing the message, and recovers pending ones as failed', () => {
+    const pending = makeMessage('user', 'محتاجين مياه', {
+      value: 'محتاجين مياه',
+      status: 'pending',
+    });
+    const failed = setMessageStatus(
+      addPendingMessage(initialState(), pending),
+      pending.id,
+      'failed',
+      { note: 'x' },
+    );
+    expect(failed.messages.at(-1)).toMatchObject({
+      id: pending.id,
+      status: 'failed',
+      value: 'محتاجين مياه',
+    });
+    const restored = migrateDraft({
+      ...addPendingMessage(initialState(), pending),
+      version: 2,
+    });
+    expect(restored.messages.at(-1)).toMatchObject({
+      id: pending.id,
+      status: 'failed',
+    });
   });
 });

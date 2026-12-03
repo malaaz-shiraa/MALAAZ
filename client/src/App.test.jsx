@@ -1,6 +1,13 @@
 import '@testing-library/jest-dom/vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  getDefaultNormalizer,
+  render,
+  screen,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -472,6 +479,191 @@ describe('Citizen portal', () => {
     expect(JSON.parse(posts[0][1].body)).toEqual({
       center_id: center.id,
       text: '[ملخص راجعه المواطن] الاحتياجات: أكل، مياه | عدد الأشخاص: 5\nأنا عندي طفلين ومحتاج أكل ومياه ومش عارف أروح فين',
+    });
+  });
+
+  describe('optimistic messages (delayed fake AI, no network)', () => {
+    const fresh = {
+      has_description: false,
+      need_types: [],
+      people_count: null,
+      people_count_status: 'not_mentioned',
+    };
+    const turnReply = (message, mode = 'remote') => ({
+      success: true,
+      data: {
+        draft: { ...fresh, has_description: true, need_types: ['water'] },
+        asked: ['people_count'],
+        adds_detail: true,
+        next: { step: 'people_count', message, suggestions: [] },
+        understanding: null,
+        provenance: {
+          provider: mode === 'remote' ? 'gemini' : 'malaz_conversation_mock',
+          provider_version: 'x',
+          mode,
+        },
+      },
+    });
+    // A turn endpoint that answers only when the test says so.
+    function delayedTurns() {
+      const pending = [];
+      vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+        if (String(url).includes('/centers'))
+          return response({
+            success: true,
+            data: [center],
+            meta: { total: 1 },
+          });
+        if (String(url).endsWith('/conversation/turn'))
+          return new Promise((resolve) => pending.push(resolve));
+        throw new Error(`Unexpected request: ${url}`);
+      });
+      return {
+        pending,
+        answer: async (body, status = 200) => {
+          await act(async () => {
+            pending.shift()({
+              ok: status < 300,
+              status,
+              json: () => Promise.resolve(body),
+            });
+          });
+        },
+      };
+    }
+    // Exact text, line breaks included (no whitespace collapsing).
+    const bubbles = (text) =>
+      screen.queryAllByText(text, {
+        selector: '.chat-message-user p',
+        normalizer: getDefaultNormalizer({ collapseWhitespace: false }),
+      });
+    const open = async () => {
+      renderApp('/');
+      fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+      return screen.findByLabelText('وصف احتياجك');
+    };
+
+    it('shows the message and clears the composer before the reply, then reconciles once', async () => {
+      const turns = delayedTurns();
+      const box = await open();
+      fireEvent.change(box, { target: { value: 'محتاجين مياه للعيلة' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+
+      // Immediately: bubble visible, composer empty, typing indicator below.
+      expect(bubbles('محتاجين مياه للعيلة')).toHaveLength(1);
+      expect(box).toHaveValue('');
+      expect(screen.getByText('بنراجع رسالتك…')).toBeInTheDocument();
+      expect(turns.pending).toHaveLength(1);
+      const transcript = document.querySelector('.chat-transcript');
+      const last = [...transcript.querySelectorAll('.chat-message')].at(-1);
+      expect(last).toHaveClass('chat-typing');
+
+      // Typing the next message while waiting is fine; sending it is not.
+      fireEvent.change(box, { target: { value: 'وكمان بطاطين' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      expect(turns.pending).toHaveLength(1);
+      expect(bubbles('وكمان بطاطين')).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'إرسال' })).toBeDisabled();
+
+      await turns.answer(turnReply('تمام، وصلتني. كام شخص؟'));
+      expect(
+        await screen.findByText('تمام، وصلتني. كام شخص؟'),
+      ).toBeInTheDocument();
+      expect(bubbles('محتاجين مياه للعيلة')).toHaveLength(1);
+      expect(
+        document.querySelector('.chat-message-user.is-pending'),
+      ).toBeNull();
+      // The text typed while waiting is kept.
+      expect(screen.getByLabelText('عدد الأشخاص')).toHaveValue('وكمان بطاطين');
+    });
+
+    it('sends a multiline Arabic message with Shift+Enter, exactly once', async () => {
+      const turns = delayedTurns();
+      const box = await open();
+      fireEvent.change(box, { target: { value: 'السطر الأول' } });
+      expect(fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })).toBe(
+        true,
+      );
+      expect(turns.pending).toHaveLength(0);
+      fireEvent.change(box, {
+        target: { value: 'السطر الأول\nالسطر التاني محتاجين أكل' },
+      });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
+      expect(turns.pending).toHaveLength(1);
+      expect(bubbles('السطر الأول\nالسطر التاني محتاجين أكل')).toHaveLength(1);
+      await turns.answer(turnReply('تمام.', 'fallback'));
+      expect(
+        await screen.findByText(/Gemini مش متاح دلوقتي/),
+      ).toBeInTheDocument();
+      expect(bubbles('السطر الأول\nالسطر التاني محتاجين أكل')).toHaveLength(1);
+    });
+
+    it('keeps the pending message through minimize and restore', async () => {
+      const turns = delayedTurns();
+      const box = await open();
+      fireEvent.change(box, { target: { value: 'محتاجين علاج' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      fireEvent.click(screen.getByRole('button', { name: 'تصغير المحادثة' }));
+      fireEvent.click(screen.getByRole('button', { name: 'توسيع المحادثة' }));
+      expect(bubbles('محتاجين علاج')).toHaveLength(1);
+      await turns.answer(turnReply('سلامتك. كام شخص؟'));
+      expect(await screen.findByText('سلامتك. كام شخص؟')).toBeInTheDocument();
+      expect(bubbles('محتاجين علاج')).toHaveLength(1);
+    });
+
+    it('recovers a message left pending when the page closed, with a retry', async () => {
+      await saveChatDraft({
+        version: 2,
+        step: 'description',
+        description: '',
+        structured: fresh,
+        asked: [],
+        centerId: '',
+        suggestions: [],
+        editing: null,
+        messages: [
+          { id: 'w', role: 'assistant', text: 'أهلًا بيك في ملاذ.' },
+          {
+            id: 'p1',
+            role: 'user',
+            text: 'محتاجين مياه',
+            value: 'محتاجين مياه',
+            status: 'pending',
+          },
+        ],
+      });
+      const turns = delayedTurns();
+      await open();
+      expect(bubbles('محتاجين مياه')).toHaveLength(1);
+      const retry = await screen.findByRole('button', {
+        name: 'إعادة المحاولة',
+      });
+      fireEvent.click(retry);
+      expect(turns.pending).toHaveLength(1);
+      await turns.answer(turnReply('تمام. كام شخص؟'));
+      expect(await screen.findByText('تمام. كام شخص؟')).toBeInTheDocument();
+      expect(bubbles('محتاجين مياه')).toHaveLength(1);
+      expect(
+        screen.queryByRole('button', { name: 'إعادة المحاولة' }),
+      ).toBeNull();
+    });
+
+    it('a message the guided questions reject stays visible and can be edited', async () => {
+      const turns = delayedTurns();
+      const box = await open();
+      fireEvent.change(box, { target: { value: 'اكل' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      // Server down → guided questions locally, which need more detail.
+      await turns.answer({ success: false }, 503);
+      expect(await screen.findByText(/تفاصيل أكتر/)).toBeInTheDocument();
+      expect(bubbles('اكل')).toHaveLength(1);
+      fireEvent.change(box, { target: { value: 'نص جديد' } });
+      fireEvent.click(screen.getByRole('button', { name: 'تعديل' }));
+      // Newer text in the composer is never overwritten.
+      expect(box).toHaveValue('نص جديد');
+      expect(bubbles('اكل')).toHaveLength(0);
     });
   });
 

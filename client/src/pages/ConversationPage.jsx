@@ -35,6 +35,7 @@ import { TrackingCodeBox } from '../components/TrackingCode.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 import {
+  addPendingMessage,
   applyTurn,
   initialState,
   LocalInputError,
@@ -43,6 +44,8 @@ import {
   MAX_REQUEST_TEXT,
   migrateDraft,
   NEED_LABELS,
+  removeMessage,
+  setMessageStatus,
   startEdit,
   submissionTextOf,
   turnRequest,
@@ -304,41 +307,84 @@ export function ConversationPage({
     return localGuidedTurn(current, text);
   }
 
-  async function sendMessage(text, shown) {
-    const clean = text.trim();
-    if (!clean || turnInFlight.current || submission.isPending) return;
-    if (clean.length > MAX_LENGTH) {
-      setInputError(`الحد الأقصى ${MAX_LENGTH} حرف.`);
-      return;
-    }
+  // Runs one turn for a message already shown in the transcript. The
+  // citizen's bubble stays put whatever happens; nothing is appended twice.
+  async function runTurn(messageId, value, shown) {
     turnInFlight.current = true;
     followRef.current = true;
-    setInputError('');
     setSubmitError('');
     setThinking(true);
     try {
-      const reply = await understand(state, clean);
+      const reply = await understand(state, value);
       setProvenanceMode(reply.provenance?.mode ?? null);
       setState((current) =>
-        applyTurn(current, { message: clean, shown }, reply),
+        applyTurn(current, { message: value, shown, messageId }, reply),
       );
-      setInput('');
       if (reply.next.step === 'review' || (state.editing && state.centerId))
         window.setTimeout(
           () => reviewHeadingRef.current?.focus({ preventScroll: true }),
           0,
         );
     } catch (error) {
-      // The text stays in the composer; nothing was sent or lost.
-      setInputError(
+      setState((current) =>
         error instanceof LocalInputError
-          ? error.message
-          : 'حصلت مشكلة. حاول تاني.',
+          ? setMessageStatus(current, messageId, 'rejected', {
+              note: error.message,
+            })
+          : setMessageStatus(current, messageId, 'failed', {
+              note: 'الرسالة موصلتش. جرّب تاني.',
+            }),
       );
     } finally {
       turnInFlight.current = false;
       setThinking(false);
     }
+  }
+
+  // Optimistic send: the message appears and the composer clears at once;
+  // the reply is added when it arrives. One turn at a time keeps the order;
+  // the citizen can keep typing the next message meanwhile.
+  function sendMessage(text, shown, { fromComposer = false } = {}) {
+    const clean = text.trim();
+    if (!clean || turnInFlight.current || submission.isPending) return;
+    if (clean.length > MAX_LENGTH) {
+      setInputError(`الحد الأقصى ${MAX_LENGTH} حرف.`);
+      return;
+    }
+    setInputError('');
+    const message = makeMessage('user', shown ?? clean, {
+      value: clean,
+      status: 'pending',
+    });
+    followRef.current = true;
+    setState((current) => addPendingMessage(current, message));
+    if (fromComposer) {
+      setInput('');
+      // Desktop: keep typing (the Send button must not take the focus).
+      const finePointer =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: fine)').matches;
+      if (finePointer) composerRef.current?.focus({ preventScroll: true });
+    }
+    runTurn(message.id, clean, shown);
+  }
+
+  function retryMessage(message) {
+    if (turnInFlight.current || submission.isPending) return;
+    setState((current) =>
+      setMessageStatus(current, message.id, 'pending', { note: undefined }),
+    );
+    runTurn(message.id, message.value ?? message.text, message.text);
+  }
+
+  // A message the guided questions could not use: back into the composer
+  // (only if the citizen is not already typing something new).
+  function editRejected(message) {
+    setState((current) => removeMessage(current, message.id));
+    setInput((current) =>
+      current.trim() ? current : (message.value ?? message.text),
+    );
+    window.setTimeout(() => composerRef.current?.focus(), 0);
   }
 
   function pickStarter(chip) {
@@ -722,6 +768,7 @@ export function ConversationPage({
                       `chat-message-${message.role}`,
                       grouped && 'is-grouped',
                       index === lastIndex && 'is-latest',
+                      message.status && `is-${message.status}`,
                     ]
                       .filter(Boolean)
                       .join(' ')}
@@ -730,6 +777,32 @@ export function ConversationPage({
                       {message.role === 'assistant' ? 'مساعد ملاذ:' : 'أنت:'}
                     </span>
                     <p dir="auto">{message.text}</p>
+                    {message.status === 'pending' && (
+                      <span className="chat-message-status">
+                        <span className="visually-hidden">جارٍ الإرسال</span>
+                      </span>
+                    )}
+                    {['failed', 'rejected'].includes(message.status) && (
+                      <span className="chat-message-failure" role="alert">
+                        <span>{message.note}</span>
+                        {message.status === 'failed' ? (
+                          <button
+                            type="button"
+                            onClick={() => retryMessage(message)}
+                            disabled={thinking}
+                          >
+                            إعادة المحاولة
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => editRejected(message)}
+                          >
+                            تعديل
+                          </button>
+                        )}
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -900,7 +973,9 @@ export function ConversationPage({
                   setInput(value);
                   if (inputError) setInputError('');
                 }}
-                onSend={(value) => sendMessage(value)}
+                onSend={(value) =>
+                  sendMessage(value, undefined, { fromComposer: true })
+                }
                 busy={busy}
                 error={inputError}
                 maxLength={MAX_LENGTH}

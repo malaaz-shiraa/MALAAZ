@@ -6039,6 +6039,49 @@ input[dir='ltr'] {
   overflow-wrap: anywhere;
   text-align: start;
 }
+.chat-message-user.is-pending {
+  opacity: 0.88;
+}
+.chat-message-status {
+  display: block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-block-start: 4px;
+  margin-inline-start: auto;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+.chat-message-user.is-failed,
+.chat-message-user.is-rejected {
+  background: var(--brand-50);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--danger-border);
+}
+.chat-message-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+  margin-block-start: 6px;
+  color: var(--danger-fg);
+  font-size: var(--text-xs);
+}
+.chat-message-failure button {
+  min-block-size: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--danger-border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--danger-fg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chat-message-failure button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
 @keyframes chat-message-in {
   from {
     opacity: 0;
