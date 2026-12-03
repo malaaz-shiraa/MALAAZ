@@ -19,6 +19,12 @@ import { TrackingTimeline } from '../components/TrackingTimeline.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { formatDateTime } from '../lib/format.js';
 import { centerStatusLabels, labelFor } from '../lib/labels.js';
+import {
+  formatTrackingInput,
+  TRACKING_PLACEHOLDER,
+  trackingCodeProblem,
+  trackingErrorMessage,
+} from '../utils/tracking-code.js';
 
 const statusCopy = {
   new: ['طلب جديد', 'تم استلام الطلب وسيظهر لفريق المنظمة.'],
@@ -30,6 +36,7 @@ const statusCopy = {
 
 export function TrackingPage() {
   const [code, setCode] = useState('');
+  const [inputProblem, setInputProblem] = useState('');
   const tracking = useMutation({ mutationFn: api.trackRequest });
   const result = tracking.data?.data;
   const resultRef = useRef(null);
@@ -59,7 +66,9 @@ export function TrackingPage() {
             className="tracking-form"
             onSubmit={(event) => {
               event.preventDefault();
-              if (code.trim()) tracking.mutate(code.trim());
+              const problem = trackingCodeProblem(code);
+              setInputProblem(problem ?? '');
+              if (!problem) tracking.mutate(code.trim());
             }}
           >
             <label className="field-label" htmlFor="tracking-code">
@@ -71,12 +80,22 @@ export function TrackingPage() {
                 className="input"
                 dir="ltr"
                 value={code}
-                onChange={(event) => setCode(event.target.value)}
-                placeholder="MZ-XXXX-XXXX-XXXX"
+                onChange={(event) => {
+                  // Typed or pasted: upper case, hyphens added, Arabic
+                  // digits and stray spaces handled.
+                  setCode(formatTrackingInput(event.target.value));
+                  setInputProblem('');
+                }}
+                placeholder={TRACKING_PLACEHOLDER}
+                aria-invalid={inputProblem ? true : undefined}
                 autoComplete="off"
                 autoCapitalize="characters"
                 spellCheck={false}
-                aria-describedby="tracking-code-hint"
+                aria-describedby={
+                  inputProblem
+                    ? 'tracking-code-error tracking-code-hint'
+                    : 'tracking-code-hint'
+                }
               />
               <Button
                 type="submit"
@@ -88,6 +107,11 @@ export function TrackingPage() {
                 {tracking.isPending ? 'جارٍ البحث...' : 'متابعة'}
               </Button>
             </div>
+            {inputProblem && (
+              <p className="field-error" id="tracking-code-error" role="alert">
+                {inputProblem}
+              </p>
+            )}
             <p className="field-hint" id="tracking-code-hint">
               <Lock aria-hidden="true" />
               لا تشارك هذا الكود إلا مع شخص تثق به.
@@ -98,7 +122,7 @@ export function TrackingPage() {
             {tracking.isError && (
               <div className="gap-top">
                 <ErrorState
-                  error={tracking.error}
+                  error={{ message: trackingErrorMessage(tracking.error) }}
                   title="لم نتمكن من عرض حالة الطلب"
                 />
               </div>

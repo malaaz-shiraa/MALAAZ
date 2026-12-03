@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
@@ -38,6 +38,8 @@ export function createRequestsService(
     aiService = createDefaultAiService(),
     idempotencyService = createDefaultIdempotencyService(),
     trackingKeyProvider = getTrackingHmacKeyV1,
+    // "long" (default, MZ-XXXX-XXXX-XXXX) or "short" (MZ-XXXX, demo only).
+    trackingCodeFormat = 'long',
   } = {},
 ) {
   async function changeStatus({ id, nextStatus, reason, actor }) {
@@ -92,6 +94,29 @@ export function createRequestsService(
     });
   }
 
+  // A replay returns exactly the code issued the first time: for a short
+  // code, the candidate whose digest matches the stored one.
+  function replayedCode(replay) {
+    const stored = replay.request;
+    if (stored?.trackingCodeVersion !== 3) return replay.trackingCode;
+    const { key } = trackingKeyProvider(stored.trackingHmacKeyVersion);
+    const match = replay.shortTrackingCodes.find((code) => {
+      const digest = createHmac('sha256', key)
+        .update(normalizeTrackingCode(code), 'utf8')
+        .digest();
+      return (
+        digest.length === stored.trackingCodeDigest.length &&
+        timingSafeEqual(digest, stored.trackingCodeDigest)
+      );
+    });
+    if (!match)
+      throw conflict(
+        'IDEMPOTENCY_RECORD_UNAVAILABLE',
+        'This submission can no longer be retried',
+      );
+    return match;
+  }
+
   return {
     async submitPublic({ centerId, text, idempotencyKey }) {
       const prepared = idempotencyService.prepare({
@@ -100,9 +125,13 @@ export function createRequestsService(
         text,
       });
       const { key, keyVersion } = trackingKeyProvider();
-      const trackingCodeDigest = createHmac('sha256', key)
-        .update(normalizeTrackingCode(prepared.trackingCode), 'utf8')
-        .digest();
+      const digestOf = (code) =>
+        createHmac('sha256', key)
+          .update(normalizeTrackingCode(code), 'utf8')
+          .digest();
+      const shortCodes = trackingCodeFormat === 'short';
+      const trackingCodeDigest = digestOf(prepared.trackingCode);
+      let issuedCode = prepared.trackingCode;
       // Assess once, outside the serializable transaction: a remote model
       // must not hold database locks during its network round trip, nor be
       // called again on each serialization retry.
@@ -126,9 +155,31 @@ export function createRequestsService(
             );
             if (existing) return { replayed: true, record: existing };
 
-            if (
-              await transaction.findRequestByTrackingDigest(trackingCodeDigest)
-            ) {
+            let digest = trackingCodeDigest;
+            let codeVersion = 2;
+            if (shortCodes) {
+              // The first short candidate not already in use; a request is
+              // never overwritten (and the digest stays unique in the
+              // database). Bounded: the space is small by design.
+              digest = null;
+              for (const code of prepared.shortTrackingCodes) {
+                const candidate = digestOf(code);
+                if (
+                  !(await transaction.findRequestByTrackingDigest(candidate))
+                ) {
+                  digest = candidate;
+                  issuedCode = code;
+                  break;
+                }
+              }
+              if (!digest)
+                throw new ApiError(
+                  503,
+                  'TRACKING_CODE_UNAVAILABLE',
+                  'No short tracking code is available; please retry',
+                );
+              codeVersion = 3;
+            } else if (await transaction.findRequestByTrackingDigest(digest)) {
               throw conflict(
                 'IDEMPOTENCY_RECORD_UNAVAILABLE',
                 'This submission can no longer be retried',
@@ -144,8 +195,8 @@ export function createRequestsService(
             assessment ??= await aiService.assessRequest(text);
             const request = await transaction.createPublicRequest({
               centerId,
-              trackingCodeDigest,
-              trackingCodeVersion: 2,
+              trackingCodeDigest: digest,
+              trackingCodeVersion: codeVersion,
               trackingHmacKeyVersion: keyVersion,
               requestText: text,
               sourceGovernorate: null,
@@ -206,7 +257,7 @@ export function createRequestsService(
             return {
               replayed: true,
               data: {
-                tracking_code: replay.trackingCode,
+                tracking_code: replayedCode(replay),
                 status: replay.request.status,
                 created_at: replay.request.createdAt.toISOString(),
                 urgent: reasonIndicators(replay.request.aiPriorityReason)
@@ -217,7 +268,7 @@ export function createRequestsService(
           return {
             replayed: false,
             data: {
-              tracking_code: prepared.trackingCode,
+              tracking_code: issuedCode,
               status: result.request.status,
               created_at: result.request.createdAt.toISOString(),
               // Advisory only (AI urgency): the citizen is reminded to call
@@ -242,7 +293,13 @@ export function createRequestsService(
             error.cause?.originalCode === '40001' ||
             error.kind === 'TransactionWriteConflict' ||
             error.cause?.kind === 'TransactionWriteConflict' ||
-            (error.code === 'P2002' && normalizedTarget.includes('keydigest'));
+            (error.code === 'P2002' &&
+              normalizedTarget.includes('keydigest')) ||
+            // Two submissions racing for the same short code: retry, the
+            // next transaction sees it taken and picks another candidate.
+            (shortCodes &&
+              error.code === 'P2002' &&
+              normalizedTarget.includes('trackingcodedigest'));
           if (!concurrentIdempotencyConflict || attempt === 3) throw error;
         }
       }

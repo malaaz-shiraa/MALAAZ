@@ -11,7 +11,8 @@
 #   web  http://127.0.0.1:4180   API 127.0.0.1:3201   AI service 127.0.0.1:8010
 #   database: an ISOLATED one named in ~/.config/malaz-ai-demo/demo.env
 # Both providers are remote (Python service, real Gemini via ai/.env) with
-# MALAZ's local rules as fallback. Use synthetic messages only.
+# MALAZ's local rules as fallback. New requests get SHORT tracking codes
+# (MZ-XXXX, demo only; see docs/api/README.md). Synthetic messages only.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -167,7 +168,7 @@ start() {
   # 3. API: both providers remote, local rules as fallback.
   pid_owned "$(pid_of api)" "src/server.js" || assert_free "$API_PORT"
   (cd "$ROOT/server" && with_demo_env launch api "src/server.js" env \
-    PORT="$API_PORT" HOST=127.0.0.1 \
+    PORT="$API_PORT" HOST=127.0.0.1 MALAZ_TRACKING_CODE_FORMAT=short \
     AI_PROVIDER=remote AI_REMOTE_BASE_URL="http://127.0.0.1:$AI_PORT" \
     AI_REMOTE_API_KEY="$token" AI_REMOTE_TIMEOUT_MS="$ASSESS_TIMEOUT_MS" \
     CONVERSATION_AI_PROVIDER=remote CONVERSATION_AI_REMOTE_BASE_URL="http://127.0.0.1:$AI_PORT" \
@@ -178,7 +179,7 @@ start() {
   # 4. Web (production build) with the same-origin /api proxy.
   if [[ "${1:-}" == "--rebuild" || ! -f "$WEB_DIR/index.html" ]]; then
     log "web: building"
-    (cd "$ROOT/client" && npx vite build --config vite.preview.config.js --outDir "$WEB_DIR" --emptyOutDir >>"$STATE/build.log" 2>&1) ||
+    (cd "$ROOT/client" && VITE_TRACKING_CODE_FORMAT=short npx vite build --config vite.preview.config.js --outDir "$WEB_DIR" --emptyOutDir >>"$STATE/build.log" 2>&1) ||
       fail "web build failed (see $STATE/build.log)"
   fi
   pid_owned "$(pid_of web)" "--port $WEB_PORT" || assert_free "$WEB_PORT"

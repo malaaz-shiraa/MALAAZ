@@ -144,7 +144,13 @@ describe.skipIf(!runDatabaseTests)('PostgreSQL idempotency concurrency', () => {
     expect(await prisma.assistanceRequest.count({ where: { centerId } })).toBe(
       2,
     );
-    expect(await prisma.idempotencyRecord.count()).toBe(2);
+    // Scoped to this test's center: the isolated database may also hold
+    // records from other (e.g. demo) use.
+    expect(
+      await prisma.idempotencyRecord.count({
+        where: { request: { centerId } },
+      }),
+    ).toBe(2);
   });
 
   it('rolls back fully when AI assessment fails', async () => {
@@ -177,6 +183,12 @@ describe.skipIf(!runDatabaseTests)('PostgreSQL idempotency concurrency', () => {
     expect(await prisma.assistanceRequest.count({ where: { centerId } })).toBe(
       0,
     );
-    expect(await prisma.idempotencyRecord.count()).toBe(0);
+    // Scoped to this test's center: the isolated database may also hold
+    // records from other (e.g. demo) use.
+    expect(
+      await prisma.idempotencyRecord.count({
+        where: { request: { centerId } },
+      }),
+    ).toBe(0);
   });
 });

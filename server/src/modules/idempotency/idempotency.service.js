@@ -3,6 +3,7 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '../../config/env.js';
 import { ApiError, conflict } from '../../lib/api-error.js';
 import { deriveTrackingCode } from '../../security/deterministic-tracking-code.js';
+import { shortTrackingCandidates } from '../../security/short-tracking-code.js';
 
 export const IDEMPOTENCY_RETRY_DAYS = 30;
 export const IDEMPOTENCY_RETENTION_DAYS = 90;
@@ -110,6 +111,12 @@ export function createIdempotencyService({
           key: trackingKey.key,
           keyVersion: trackingKey.keyVersion,
         }),
+        // Short-format candidates (used only when that format is enabled).
+        shortTrackingCodes: shortTrackingCandidates({
+          idempotencyKey: normalizedKey,
+          key: trackingKey.key,
+          keyVersion: trackingKey.keyVersion,
+        }),
         expiresAt: new Date(
           createdAt.getTime() + IDEMPOTENCY_RETRY_DAYS * 24 * 60 * 60 * 1000,
         ),
@@ -137,6 +144,13 @@ export function createIdempotencyService({
       );
       return {
         trackingCode: deriveTrackingCode({
+          idempotencyKey: prepared.normalizedKey,
+          key: trackingKey.key,
+          keyVersion: record.trackingDerivationKeyVersion,
+        }),
+        // For a short-format request the caller picks the candidate whose
+        // digest matches the stored one.
+        shortTrackingCodes: shortTrackingCandidates({
           idempotencyKey: prepared.normalizedKey,
           key: trackingKey.key,
           keyVersion: record.trackingDerivationKeyVersion,

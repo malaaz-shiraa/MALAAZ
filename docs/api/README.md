@@ -213,9 +213,50 @@ See `center-status-policy.md` for `GET`/`PATCH /centers/:id/status`.
 { "trackingCode": "MZ-1234" }
 ```
 
-Input is normalized without logging and rate-limited per process/IP. The current
-contract supports imported legacy format version 1 and new Crockford Base32
-format version 2 with HMAC key version 1.
+Input is normalized without logging and rate-limited per process/IP. Three
+formats are accepted, always (codes are never regenerated or invalidated):
+
+| Version | Format              | Issued for                                                                 | Space                            |
+| ------- | ------------------- | -------------------------------------------------------------------------- | -------------------------------- |
+| 1       | `MZ-1234`           | imported legacy requests                                                   | 10⁴                              |
+| 2       | `MZ-7K9D-4Q2H-X8PM` | new requests (**default**, `MALAZ_TRACKING_CODE_FORMAT=long`)              | 32¹² ≈ 1.2 × 10¹⁸ (60 bits)      |
+| 3       | `MZ-7K29`           | new requests only with `MALAZ_TRACKING_CODE_FORMAT=short` (demonstrations) | 32⁴ − 10⁴ = 1,038,576 (~20 bits) |
+
+**Alphabet:** Crockford base-32 (`0-9`, `A-Z` without `I`, `L`, `O`, `U`).
+Short codes are never all digits, so they can't clash with version 1.
+
+**Input** may be lowercase, contain spaces or any dash variant
+(`‐ ‑ ‒ – — −`), use Arabic-Indic or Persian digits, use the look-alikes
+`O`/`I`/`L` (read as `0`/`1`/`1`) or omit the `MZ` prefix.
+
+**Short codes (v3):**
+
+- **Generation.** The code is derived with HMAC-SHA256 (keyed with the
+  server's derivation secret) from the citizen's random idempotency key.
+  It's unpredictable without the secret, and a retried submission gets the
+  same code. Only an HMAC digest is stored.
+- **Collisions.** The birthday bound makes a collision likely after about
+  1,200 requests, so up to 8 independent candidates are tried. The first
+  one not already in the database is taken (the digest is also unique in
+  the database). An existing request is never overwritten. If every
+  candidate is taken, the answer is `503 TRACKING_CODE_UNAVAILABLE`. A
+  retried submission returns exactly the code issued the first time.
+- **Enumeration.** One guess hits an active request with probability
+  active ÷ 1,038,576. Besides the per-IP limit, failed short-code lookups
+  are capped **globally**: 30 per 10 minutes, then a 10-minute pause for
+  short codes only. Each client also has 5 per 10 minutes. The answer is
+  `429 TRACKING_TEMPORARILY_LIMITED` with `Retry-After`; long codes are
+  unaffected. Even so, an attacker can make about 4,300 wrong guesses a
+  day, which is about 4 hits a day with 1,000 active requests. The guard
+  is in memory and per process.
+- **Response.** A lookup returns only status, times and the center, never
+  the request text, for every format.
+
+**Recommendation for production:** keep the long default. If a shorter
+code is needed, use 8 characters, `MZ-XXXX-XXXX` (40 bits, about 10¹²),
+with a shared limiter. Or keep 4 characters only together with a second
+factor that the citizen knows, such as the chosen center or a short PIN.
+A 4-character code must not be the only credential.
 Successful responses contain the approved citizen-tracking contract
 (owner-approved policy):
 

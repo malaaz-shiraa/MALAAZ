@@ -170,6 +170,11 @@ export const envSchema = z
       .min(200)
       .max(10_000)
       .default(2500),
+    // Tracking code format for NEW requests. "long" (default): MZ-XXXX-XXXX-
+    // XXXX (~60 bits). "short": MZ-XXXX (~20 bits), for demonstrations only:
+    // guessable, protected by the lookup guard (docs/api/README.md).
+    // Existing codes of every format always remain valid.
+    MALAZ_TRACKING_CODE_FORMAT: z.enum(['long', 'short']).default('long'),
     MALAZ_IDEMPOTENCY_HMAC_SECRET: optionalStrongHmacSecretSchema,
     MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION: optionalKeyVersionSchema,
     MALAZ_TRACKING_DERIVATION_HMAC_SECRET: optionalStrongHmacSecretSchema,

@@ -110,6 +110,7 @@ export function createApp({
     requestsService ??
     createRequestsService(createRequestsRepository(prismaClient), {
       aiService: resolvedAiService,
+      trackingCodeFormat: env.MALAZ_TRACKING_CODE_FORMAT,
     });
   const resolvedConversationService =
     conversationService ??

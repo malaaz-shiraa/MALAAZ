@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { ApiError, notFound } from '../../lib/api-error.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
+import { createTrackingLookupGuard } from '../../security/tracking-lookup-guard.js';
 import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 
 export function supportedTrackingKeyProvider() {
@@ -9,7 +10,21 @@ export function supportedTrackingKeyProvider() {
   return [
     { ...key, formatVersion: 1 },
     { ...key, formatVersion: 2 },
+    { ...key, formatVersion: 3 },
   ];
+}
+
+const ALPHABET = '[0123456789ABCDEFGHJKMNPQRSTVWXYZ]';
+const V2 = new RegExp(`^MZ${ALPHABET}{12}$`);
+const V3 = new RegExp(`^MZ${ALPHABET}{4}$`);
+
+// v1: imported "MZ-1234"; v2: "MZ-XXXX-XXXX-XXXX"; v3: short "MZ-XXXX"
+// (never all digits, so it cannot be confused with v1).
+export function trackingFormatOf(normalized) {
+  if (/^MZ\d{4}$/.test(normalized)) return 1;
+  if (V3.test(normalized)) return 3;
+  if (V2.test(normalized)) return 2;
+  return null;
 }
 
 const timeOf = (entry) =>
@@ -44,16 +59,15 @@ export function orderStatusHistory(entries) {
 
 export function createTrackingService(
   repository,
-  { keyProvider = supportedTrackingKeyProvider } = {},
+  {
+    keyProvider = supportedTrackingKeyProvider,
+    shortCodeGuard = createTrackingLookupGuard(),
+  } = {},
 ) {
   return {
-    async lookup(rawCode) {
+    async lookup(rawCode, { client = 'unknown' } = {}) {
       const normalized = normalizeTrackingCode(rawCode);
-      const formatVersion = /^MZ\d{4}$/.test(normalized)
-        ? 1
-        : /^MZ[0123456789ABCDEFGHJKMNPQRSTVWXYZ]{12}$/.test(normalized)
-          ? 2
-          : null;
+      const formatVersion = trackingFormatOf(normalized);
       if (!formatVersion) {
         throw new ApiError(
           400,
@@ -76,8 +90,22 @@ export function createTrackingService(
           'Tracking lookup is temporarily unavailable',
         );
       }
+      // Short codes are guessable: they pass the enumeration guard first.
+      if (formatVersion === 3) {
+        const wait = shortCodeGuard.check(client);
+        if (wait > 0)
+          throw new ApiError(
+            429,
+            'TRACKING_TEMPORARILY_LIMITED',
+            'Too many unknown tracking codes; please retry later',
+            { retryAfterSeconds: wait },
+          );
+      }
       const request = await repository.findCandidate(candidates);
-      if (!request) throw notFound('Tracking code was not found');
+      if (!request) {
+        if (formatVersion === 3) shortCodeGuard.recordFailure(client);
+        throw notFound('Tracking code was not found');
+      }
       const candidate = candidates.find(
         ({ keyVersion }) => keyVersion === request.trackingHmacKeyVersion,
       );
