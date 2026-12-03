@@ -1,0 +1,7 @@
+# Runtime of the assessment-only service (assess_api.py). Pinned; see
+# requirements-assess.lock.txt for the full resolved set.
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.3
+google-genai==3.6.1
+python-dotenv==1.2.4

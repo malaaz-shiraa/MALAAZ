@@ -14,10 +14,20 @@ from schemas import RequestAnalysis
 
 load_dotenv()
 MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")  # نفس الموديل اللي اشتغل معاكي في test_API.py
-client = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY"),
-    http_options=types.HttpOptions(timeout=60000),
-)
+# MALAZ change: the client is created on first use, not at import time, so
+# this module (and its prompt) can be imported without an API key. The
+# offline tools (evaluate.py, main.py) behave exactly as before.
+_client = None
+
+
+def get_client():
+    global _client
+    if _client is None:
+        _client = genai.Client(
+            api_key=os.getenv("GEMINI_API_KEY"),
+            http_options=types.HttpOptions(timeout=60000),
+        )
+    return _client
 
 SYSTEM_PROMPT = """
 أنت جزء من منصة "ملاذ" لتنظيم المساعدات للمتضررين في مصر.
@@ -55,7 +65,7 @@ def _call_gemini(contents: str, schema, retries: int = 4) -> str:
     """بتكلم Gemini وبتتعامل مع زحمة السيرفر وحد الطلبات (429) زي llm_classification.py"""
     for attempt in range(retries):
         try:
-            response = client.models.generate_content(
+            response = get_client().models.generate_content(
                 model=MODEL_NAME,
                 contents=contents,
                 config={

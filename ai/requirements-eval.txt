@@ -1,0 +1,3 @@
+# Offline evaluation only (evaluate.py); not needed by the service.
+scikit-learn
+pandas
