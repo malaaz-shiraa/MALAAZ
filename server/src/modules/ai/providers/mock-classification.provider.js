@@ -187,13 +187,15 @@ function matches(token, entry) {
     : token === entry;
 }
 
-// The need with the most distinct keyword hits wins; a tie goes to the need
-// mentioned first (people usually lead with their main need), then to the
-// more time-critical need.
-export function classifyNeed(text) {
+// Every need with at least one distinct keyword hit, strongest first: most
+// hits, then the need mentioned first (people usually lead with their main
+// need), then the more time-critical need. The conversation assistant uses
+// the whole list (a message can ask for food and water); the assessment uses
+// the first entry.
+export function scoreNeeds(text) {
   const { words } = tokensOf(text);
-  let best = { needType: 'other', hits: 0, first: Infinity };
-  for (const needType of ORDER) {
+  const scores = [];
+  ORDER.forEach((needType, order) => {
     let hits = 0;
     let first = Infinity;
     for (const entry of LEXICON[needType]) {
@@ -205,13 +207,16 @@ export function classifyNeed(text) {
         first = Math.min(first, index);
       }
     }
-    if (
-      hits > best.hits ||
-      (hits === best.hits && hits > 0 && first < best.first)
-    )
-      best = { needType, hits, first };
-  }
-  return best.needType;
+    if (hits > 0) scores.push({ needType, hits, first, order });
+  });
+  return scores.sort(
+    (a, b) => b.hits - a.hits || a.first - b.first || a.order - b.order,
+  );
+}
+
+// The need with the most distinct keyword hits wins (see scoreNeeds).
+export function classifyNeed(text) {
+  return scoreNeeds(text)[0]?.needType ?? 'other';
 }
 
 // ------------------------------------------------------------ people_count
@@ -252,7 +257,7 @@ const KIN =
 const PLURAL_GROUP =
   /(?:^|\s)(?:احنا|نحن|عيال|ولاد|ولادي|اولادي|اطفال|ناس|اسره|عيله|اهلي|اهالي|جيران|نازحين|كلنا)(?:\s|$)/;
 
-function toNumber(raw) {
+export function toNumber(raw) {
   if (/^\d+$/.test(raw)) return Number(raw);
   return (
     NUMBER_WORDS[raw] ?? NUMBER_WORDS[raw.replace(/^(?:ل|و|ب)/, '')] ?? null

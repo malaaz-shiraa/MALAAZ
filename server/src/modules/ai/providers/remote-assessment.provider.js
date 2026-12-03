@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import { computePriority, NEED_TYPES } from '../priority-formula.js';
+import {
+  AiProviderError,
+  createRemoteJsonClient,
+  MAX_RESPONSE_BYTES,
+} from '../remote-json-client.js';
 
 // Client for the AI team's assessment-only service (proposed contract,
 // pending confirmation: docs/ai/assessment-contract.openapi.json).
@@ -19,7 +24,7 @@ import { computePriority, NEED_TYPES } from '../priority-formula.js';
 // Errors carry a code and never the request text, the response body or the
 // API key.
 
-export const MAX_RESPONSE_BYTES = 16 * 1024;
+export { AiProviderError, MAX_RESPONSE_BYTES };
 
 // Remote provider labels accepted for a genuine model assessment. Anything
 // else must declare fallback_used: true, or the response is rejected.
@@ -38,48 +43,6 @@ const responseSchema = z.object({
   fallback_used: z.boolean(),
 });
 
-export class AiProviderError extends Error {
-  constructor(code, details = {}) {
-    super(`AI provider error: ${code}`);
-    this.name = 'AiProviderError';
-    this.code = code;
-    Object.assign(this, details);
-  }
-}
-
-function errorForStatus(status) {
-  if (status === 401 || status === 403) return 'AI_AUTH_FAILED';
-  if (status === 429) return 'AI_RATE_LIMITED';
-  if (status >= 500) return 'AI_UPSTREAM_ERROR';
-  if (status >= 300 && status < 400) return 'AI_REDIRECT_REFUSED';
-  return 'AI_BAD_STATUS';
-}
-
-async function readLimitedJson(response) {
-  const declared = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declared) && declared > MAX_RESPONSE_BYTES)
-    throw new AiProviderError('AI_RESPONSE_TOO_LARGE');
-  const reader = response.body?.getReader();
-  if (!reader) throw new AiProviderError('AI_INVALID_OUTPUT');
-  const chunks = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_RESPONSE_BYTES) {
-      await reader.cancel().catch(() => {});
-      throw new AiProviderError('AI_RESPONSE_TOO_LARGE');
-    }
-    chunks.push(value);
-  }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    throw new AiProviderError('AI_INVALID_OUTPUT');
-  }
-}
-
 export function createRemoteAssessmentProvider({
   baseUrl,
   assessPath = '/v1/assess',
@@ -88,28 +51,12 @@ export function createRemoteAssessmentProvider({
   timeoutMs = 3000,
   fetchImpl = globalThis.fetch,
 }) {
-  const endpoint = (path) => new URL(path, baseUrl).toString();
-  const headers = (extra = {}) => ({
-    accept: 'application/json',
-    ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
-    ...extra,
+  const client = createRemoteJsonClient({
+    baseUrl,
+    apiKey,
+    timeoutMs,
+    fetchImpl,
   });
-
-  async function call(path, init) {
-    let response;
-    try {
-      response = await fetchImpl(endpoint(path), {
-        ...init,
-        redirect: 'manual',
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (error) {
-      const timedOut =
-        error?.name === 'TimeoutError' || error?.name === 'AbortError';
-      throw new AiProviderError(timedOut ? 'AI_TIMEOUT' : 'AI_UNREACHABLE');
-    }
-    return response;
-  }
 
   return {
     mode: 'remote',
@@ -117,32 +64,11 @@ export function createRemoteAssessmentProvider({
     async assessRequest(text) {
       // Minimum input: the text only. No tracking code, location, center,
       // staff identity, session or database identifier is ever sent.
-      const response = await call(assessPath, {
-        method: 'POST',
-        headers: headers({ 'content-type': 'application/json' }),
-        body: JSON.stringify({ text, people_count: null, days_waiting: 0 }),
+      const body = await client.postJson(assessPath, {
+        text,
+        people_count: null,
+        days_waiting: 0,
       });
-      if (response.status !== 200) {
-        await response.body?.cancel().catch(() => {});
-        throw new AiProviderError(errorForStatus(response.status), {
-          status: response.status,
-        });
-      }
-      if (
-        !/^application\/json\b/i.test(
-          response.headers.get('content-type') ?? '',
-        )
-      )
-        throw new AiProviderError('AI_INVALID_OUTPUT');
-      let body;
-      try {
-        body = await readLimitedJson(response);
-      } catch (error) {
-        if (error instanceof AiProviderError) throw error;
-        const timedOut =
-          error?.name === 'TimeoutError' || error?.name === 'AbortError';
-        throw new AiProviderError(timedOut ? 'AI_TIMEOUT' : 'AI_UNREACHABLE');
-      }
       const parsed = responseSchema.safeParse(body);
       if (!parsed.success) throw new AiProviderError('AI_INVALID_OUTPUT');
       const result = parsed.data;
@@ -186,17 +112,6 @@ export function createRemoteAssessmentProvider({
     },
 
     // Reachability for operators (no request text involved).
-    async health() {
-      try {
-        const response = await call(healthPath, {
-          method: 'GET',
-          headers: headers(),
-        });
-        await response.body?.cancel().catch(() => {});
-        return { reachable: response.status === 200, status: response.status };
-      } catch (error) {
-        return { reachable: false, code: error.code ?? 'AI_UNREACHABLE' };
-      }
-    },
+    health: () => client.health(healthPath),
   };
 }
