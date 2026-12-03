@@ -38,5 +38,8 @@ ai/**/__pycache__/
 ai/.pytest_cache/
 ai/.vscode/
 ai/.env
+ai/.env.*
+!ai/.env.example
+ai/*.local.json
 ai/Data/
 ai/predictions*.jsonl

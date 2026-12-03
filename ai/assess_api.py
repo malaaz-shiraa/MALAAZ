@@ -160,11 +160,15 @@ def create_app(settings: Optional[Settings] = None, analyzer=None, conversation=
 
 
 def build_app() -> FastAPI:
-    """uvicorn factory: settings come from the environment (fails fast)."""
-    # classifier.py loads ai/.env (python-dotenv) when first imported; load
-    # it here too so a local .env works the same way. Real keys belong in
-    # the server environment or a secret file, never in Git.
-    from dotenv import load_dotenv
+    """uvicorn factory: settings come from the environment (fails fast).
 
-    load_dotenv()
+    Precedence: the real process environment (deployment, container, the
+    preview scripts) first, then the allowed keys of ai/.env (local_env.py;
+    never executed as shell). GEMINI_ENABLED and the service token are never
+    read from the file. The file is optional: without it (or without a key)
+    the service starts with Gemini disabled.
+    """
+    import local_env
+
+    local_env.load_into_environ()
     return create_app()
