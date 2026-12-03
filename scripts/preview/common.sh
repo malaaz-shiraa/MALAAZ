@@ -25,6 +25,16 @@ WEB_PORT=4173
 API_URL="http://127.0.0.1:$API_PORT"
 WEB_URL="http://127.0.0.1:$WEB_PORT"
 
+# Internal AI assessment service (ai/assess_api.py), loopback only. Its
+# bearer token lives in ai-service-token (mode 600). ai-mode.env, when
+# present, switches the preview API to it (scripts/preview/ai-service.sh
+# use-remote | use-mock); without it the API uses the local mock.
+AI_PORT="${MALAZ_AI_PORT:-8000}"
+AI_URL="http://127.0.0.1:$AI_PORT"
+AI_TOKEN_FILE="$CONFIG_DIR/ai-service-token"
+AI_MODE_FILE="$CONFIG_DIR/ai-mode.env"
+GEMINI_ENV_FILE="$CONFIG_DIR/gemini.env"
+
 mkdir -p "$STATE_DIR" "$CONFIG_DIR" "$DATA_DIR"
 chmod 700 "$STATE_DIR" "$CONFIG_DIR" "$DATA_DIR"
 
@@ -54,6 +64,13 @@ with_preview_env() {
     set -a
     # shellcheck disable=SC1090
     . "$PREVIEW_ENV"
+    if [[ -f "$AI_MODE_FILE" ]]; then
+      # shellcheck disable=SC1090
+      . "$AI_MODE_FILE"
+      if [[ "${AI_PROVIDER:-mock}" == "remote" ]]; then
+        AI_REMOTE_API_KEY="$(cat "$AI_TOKEN_FILE")"
+      fi
+    fi
     set +a
     "$@"
   )
