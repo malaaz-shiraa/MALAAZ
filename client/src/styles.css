@@ -1924,6 +1924,10 @@ input[dir='ltr'] {
   gap: var(--space-2);
   margin-inline-start: auto;
 }
+/* Staff entry: secondary next to the primary citizen CTA. */
+.header-staff {
+  white-space: nowrap;
+}
 .queue-chip {
   display: inline-flex;
   align-items: center;
@@ -3979,6 +3983,15 @@ input[dir='ltr'] {
 .staff-login-intro .brand-text small {
   color: rgb(255 255 255 / 0.6);
 }
+.staff-login-home {
+  align-self: flex-start;
+  margin: 0;
+}
+.staff-login-subtitle {
+  margin: 0;
+  color: var(--brand-700);
+  font-weight: 600;
+}
 .staff-login-kicker {
   color: var(--brand-200);
   font-size: var(--text-sm);
@@ -4987,6 +5000,20 @@ input[dir='ltr'] {
   .header-cta,
   .queue-chip-label {
     display: none;
+  }
+  /* Mobile: a compact icon button (label kept for assistive technology). */
+  .header-staff {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 10px;
+  }
+  .header-staff-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
   .mobile-tabbar {
     position: fixed;

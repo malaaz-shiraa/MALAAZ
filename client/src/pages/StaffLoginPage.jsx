@@ -8,7 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 
 import { api } from '../api/client.js';
 import { useAuth } from '../auth/AuthProvider.jsx';
@@ -76,9 +76,15 @@ export function StaffLoginPage() {
         </div>
         <div className="staff-login-form-wrap">
           <form className="staff-login-form" onSubmit={submit}>
+            <Link className="back-link staff-login-home" to="/">
+              <ChevronRight aria-hidden="true" />
+              العودة للصفحة الرئيسية
+            </Link>
             <header>
-              <span className="staff-login-kicker">بوابة فريق العمل</span>
-              <h2>تسجيل الدخول</h2>
+              <h2>تسجيل دخول الإدارة</h2>
+              <p className="staff-login-subtitle">
+                بوابة المنظمات وفرق إدارة المساعدات
+              </p>
               <p>استخدم بيانات حسابك المصرّح به للوصول إلى لوحة العمليات.</p>
             </header>
             <Field label="اسم المستخدم" htmlFor="login-username">
@@ -124,10 +130,6 @@ export function StaffLoginPage() {
               هذه المنطقة للعاملين المصرّح لهم فقط. تُسجّل الإجراءات الإدارية
               لأغراض الحماية والمساءلة.
             </p>
-            <a className="back-link" href="/" style={{ margin: 0 }}>
-              <ChevronRight aria-hidden="true" />
-              العودة إلى بوابة المواطنين
-            </a>
           </form>
         </div>
       </section>

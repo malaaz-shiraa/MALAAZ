@@ -3,6 +3,7 @@ import {
   CloudUpload,
   HandHeart,
   House,
+  LayoutDashboard,
   MapPin,
   RefreshCw,
   SearchCheck,
@@ -147,6 +148,20 @@ export function AppLayout() {
               <span className="queue-chip-label">محفوظة</span>
               <span className="queue-chip-count tabular">{pendingCount}</span>
             </NavLink>
+            {/* Staff and administrators: the existing /staff route signs in
+                (if needed) and opens the dashboard for the account's role. */}
+            <NavLink
+              to="/staff"
+              className={buttonClass({
+                variant: 'secondary',
+                className: 'header-staff',
+              })}
+              aria-label="دخول الإدارة"
+              title="دخول الإدارة (للمنظمات وفرق العمل)"
+            >
+              <LayoutDashboard className="btn-glyph" aria-hidden="true" />
+              <span className="header-staff-label">دخول الإدارة</span>
+            </NavLink>
             <NavLink
               to="/request"
               className={buttonClass({
@@ -179,7 +194,7 @@ export function AppLayout() {
           <nav className="footer-links" aria-label="روابط مفيدة">
             <Link to="/guide">افتح دليل الطوارئ</Link>
             <Link to="/offline-requests">الطلبات المحفوظة على الجهاز</Link>
-            <Link to="/staff/login">دخول فريق العمل</Link>
+            <Link to="/staff">دخول الإدارة</Link>
           </nav>
         </div>
         <div className="container footer-meta">
