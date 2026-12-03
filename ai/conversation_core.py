@@ -160,6 +160,7 @@ class ConversationAnalyzer:
             system_prompt=SYSTEM_PROMPT,
             contents=contents,
             schema=GeminiTurn,
+            stage="conversation",
         )
         try:
             answer = StrictGeminiTurn.model_validate_json(raw)

@@ -3,6 +3,7 @@
 
 import json
 import logging
+import time
 import pathlib
 
 import pytest
@@ -99,6 +100,7 @@ def test_uses_the_delivered_prompt_and_schema_once_without_retries():
     assert call["config"]["temperature"] == 0
     assert call["config"]["response_mime_type"] == "application/json"
     assert call["config"]["response_schema"] is RequestAnalysis
+    assert call["config"]["thinking_config"].thinking_level.value == "MINIMAL"
 
 
 # ------------------------------------------------------- model failures
@@ -116,11 +118,16 @@ def test_model_failures_are_controlled_errors_not_fallbacks(marker, status, code
     with caplog.at_level(logging.WARNING):
         response = assess(client, text)
     assert response.status_code == status
-    assert response.json() == {"error": {"code": code}}
-    # The log carries the code only: never the text or provider details.
+    body = response.json()["error"]
+    assert body["code"] == code
+    # Provider errors expose status codes only (no message) to MALAZ.
+    assert set(body) <= {"code", "upstream"}
+    if "upstream" in body:
+        assert set(body["upstream"]) == {"http_status", "google_status"}
+    # The log has the code and sanitized upstream facts, never the text.
     logged = " ".join(record.getMessage() for record in caplog.records)
     assert code in logged
-    assert "محتاجين" not in logged and "quota" not in logged.lower().replace("gemini_quota", "")
+    assert "محتاجين" not in logged
 
 
 def test_timeout_is_bounded():
@@ -248,3 +255,57 @@ def test_reviewed_unknown_count_and_malformed_summary():
                 "[ملخص راجعه المواطن] الاحتياجات: أكل، أكل | عدد الأشخاص: 2",
                 "محتاجين أكل\n[ملخص راجعه المواطن] الاحتياجات: مياه | عدد الأشخاص: 2"):
         assert parse_reviewed_summary(bad) is None
+
+
+# ------------------------------------- regression: Gemini server deadline
+def test_real_client_never_sends_a_server_deadline_under_ten_seconds():
+    """Root cause of the live GEMINI_REJECTED: the client timeout is sent to
+    Google as the server deadline, and Google refuses anything under 10 s
+    ("Manually set deadline 3s is too short", HTTP 400)."""
+    from assess_core import GOOGLE_MIN_DEADLINE_MS, build_gemini_client
+
+    client = build_gemini_client("AIza" + "F" * 35)
+    options = client._api_client._http_options
+    assert options.timeout >= 10_000 == GOOGLE_MIN_DEADLINE_MS
+    assert options.retry_options.attempts == 1
+    for env in ({}, {"ASSESS_DEADLINE_MS": "2500"}, {"CONVERSATION_DEADLINE_MS": "2000"}):
+        settings = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN, **env})
+        gateway_client = GeminiAnalyzer(settings).gateway._real_client()
+        assert gateway_client._api_client._http_options.timeout >= 10_000
+
+
+def test_slow_call_answers_on_time_and_keeps_its_slot_until_done():
+    plain, _ = make({"ASSESS_MAX_CONCURRENCY": "1"}, delay_s=1.0)
+    # One event loop for the whole test, as under uvicorn.
+    with TestClient(plain.app) as client:
+        started = time.monotonic()
+        first = assess(client, "محتاجين مياه #timeout")
+        assert first.status_code == 504 and time.monotonic() - started < 0.9
+        # The slow thread is still running: no oversubscription, 503 at once.
+        assert assess(client, "محتاجين مياه").json()["error"]["code"] == "SERVICE_BUSY"
+        time.sleep(1.2)
+        assert assess(client, "محتاجين مياه").status_code == 200
+
+
+def test_upstream_detail_is_logged_sanitized_and_only_codes_are_returned(caplog):
+    client, _ = make()
+    with caplog.at_level(logging.WARNING):
+        response = assess(client, "محتاجين مياه #rejected")
+    body = response.json()["error"]
+    assert body == {"code": "GEMINI_REJECTED", "upstream": {"http_status": 400, "google_status": "INVALID_ARGUMENT"}}
+    logged = " ".join(record.getMessage() for record in caplog.records)
+    assert '"http_status": 400' in logged and '"stage": "assessment"' in logged
+    assert "fake-key" not in logged and "محتاجين" not in logged
+
+
+def test_sanitizer_removes_keys_and_urls():
+    from google.genai import errors
+
+    from assess_core import sanitize_upstream
+
+    key = "AIza" + "K" * 35
+    error = errors.ClientError(400, {"error": {"code": 400, "status": "INVALID_ARGUMENT",
+                                               "message": f"bad {key} at https://x.example/v1?key={key}"}})
+    detail = sanitize_upstream(error, model="m", stage="assessment", secrets=(key,))
+    assert key not in json.dumps(detail) and "https://" not in detail["message"]
+    assert (detail["http_status"], detail["google_status"], detail["exception"]) == (400, "INVALID_ARGUMENT", "ClientError")

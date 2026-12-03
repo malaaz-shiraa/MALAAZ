@@ -85,25 +85,51 @@ def create_app(settings: Optional[Settings] = None, analyzer=None, conversation=
     app = FastAPI(title="MALAZ assessment service", docs_url=None, redoc_url=None, openapi_url=None)
 
     async def run_bounded(kind: str, work, argument, deadline_ms: int):
-        """Runs one model call with the deadline; returns (result, error_response)."""
+        """Runs one model call under MALAZ's deadline; returns (result, error).
+
+        The deadline is enforced here (Google itself requires >= 10 s). A
+        call that misses it is answered with 504 at once, but its worker
+        slot stays taken until the thread really finishes, so the pool can
+        never be oversubscribed: further requests get 503 SERVICE_BUSY.
+        """
         if slots.locked():
             log.warning("%s refused: %s", kind, "SERVICE_BUSY")
             return None, _error(503, "SERVICE_BUSY")
-        async with slots:
-            loop = asyncio.get_running_loop()
-            try:
-                result = await asyncio.wait_for(
-                    loop.run_in_executor(pool, work, argument), timeout=deadline_ms / 1000
-                )
-                return result, None
-            except asyncio.TimeoutError:
-                code, status = "GEMINI_TIMEOUT", 504
-            except AssessError as error:
-                code, status = error.code, error.status
-            except Exception:  # never leak provider exceptions
-                code, status = "INTERNAL_ERROR", 500
-        log.warning("%s failed: %s", kind, code)
-        return None, _error(status, code)
+        await slots.acquire()
+        loop = asyncio.get_running_loop()
+        future = loop.run_in_executor(pool, work, argument)
+        release_later = False
+        detail = {}
+        try:
+            result = await asyncio.wait_for(asyncio.shield(future), timeout=deadline_ms / 1000)
+            return result, None
+        except asyncio.TimeoutError:
+            code, status = "GEMINI_TIMEOUT", 504
+            release_later = True
+            future.add_done_callback(lambda _done: slots.release())
+        except AssessError as error:
+            code, status, detail = error.code, error.status, error.detail
+        except Exception:  # never leak provider exceptions
+            code, status = "INTERNAL_ERROR", 500
+        finally:
+            if not release_later:
+                slots.release()
+        if detail:
+            # Sanitized upstream facts for operators: no key, text or URL.
+            log.warning("%s failed: %s %s", kind, code,
+                        json.dumps(detail, ensure_ascii=False, sort_keys=True))
+        else:
+            log.warning("%s failed: %s", kind, code)
+        response = _error(status, code)
+        if detail.get("http_status") or detail.get("google_status"):
+            response = JSONResponse(
+                {"error": {"code": code, "upstream": {
+                    "http_status": detail.get("http_status"),
+                    "google_status": detail.get("google_status"),
+                }}},
+                status_code=status, headers={"cache-control": "no-store"},
+            )
+        return None, response
 
     @app.get("/health")
     async def health(request: Request):

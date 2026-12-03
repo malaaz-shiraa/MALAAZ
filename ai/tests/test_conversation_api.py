@@ -103,7 +103,9 @@ def test_invalid_model_output_is_rejected(marker, caplog):
 def test_provider_failures_are_controlled(marker, status, code):
     client, _ = make()
     response = turn(client, f"محتاجين مياه {marker}")
-    assert (response.status_code, response.json()) == (status, {"error": {"code": code}})
+    assert response.status_code == status
+    assert response.json()["error"]["code"] == code
+    assert "محتاجين" not in response.text
 
 
 def test_timeout_is_bounded():

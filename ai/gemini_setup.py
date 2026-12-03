@@ -45,6 +45,7 @@ class Probe:
     assessment_ms: Optional[int] = None
     conversation_ms: Optional[int] = None
     error: Optional[str] = None
+    upstream: Optional[dict] = None  # sanitized (status codes, short message)
 
 
 @dataclass
@@ -91,71 +92,67 @@ SYNTHETIC_TURN = {
 
 
 def _error_code(error: Exception) -> str:
-    try:
-        from google.genai import errors
-    except ImportError:  # pragma: no cover
-        errors = None
-    if errors and isinstance(error, errors.ClientError):
-        return {400: "REJECTED", 401: "KEY_REJECTED", 403: "KEY_REJECTED", 404: "MODEL_NOT_FOUND",
+    """Model-listing failures reduced to a code (no provider text)."""
+    from google.genai import errors
+
+    if isinstance(error, errors.ClientError):
+        return {400: "REJECTED", 401: "KEY_REJECTED", 403: "KEY_REJECTED", 404: "NOT_FOUND",
                 429: "QUOTA"}.get(error.code, f"CLIENT_{error.code}")
-    if errors and isinstance(error, errors.ServerError):
+    if isinstance(error, errors.ServerError):
         return "UNAVAILABLE"
-    if "timeout" in type(error).__name__.lower():
-        return "TIMEOUT"
-    return "UNREACHABLE"
-
-
-def _validate_turn(raw: str) -> None:
-    from conversation_core import StrictGeminiTurn, _consistent
-
-    if not _consistent(StrictGeminiTurn.model_validate_json(raw)):
-        raise ValueError("inconsistent conversation output")
+    return "TIMEOUT" if "timeout" in type(error).__name__.lower() else "UNREACHABLE"
 
 
 def probe(client, model: str) -> Probe:
-    """Two bounded calls with the real schemas; validated like the service."""
-    from assess_core import StrictAnalysis
-    from classifier import SYSTEM_PROMPT as ASSESS_PROMPT
-    from conversation_core import SYSTEM_PROMPT as TURN_PROMPT
-    from conversation_core import GeminiTurn
-    from schemas import RequestAnalysis
+    """Exactly the runtime path: the service's analyzers, request builders,
+    client configuration and strict validation, with the runtime deadlines
+    (a model slower than MALAZ's budget would only produce fallbacks)."""
+    from assess_core import AssessError, GeminiAnalyzer, GeminiGateway, Settings
+    from conversation_core import ConversationAnalyzer, TurnInput
 
-    result = Probe(model)
+    settings = Settings.from_env({
+        "MALAZ_AI_SERVICE_TOKEN": "verify-" + "x" * 32, "GEMINI_ENABLED": "1",
+        "GEMINI_MODEL": model, "GEMINI_CONVERSATION_MODEL": model, "GEMINI_API_KEY": "verify-only",
+    })
+    gateway = GeminiGateway(settings, client_factory=lambda: client)
     calls = (
-        ("assessment", ASSESS_PROMPT, SYNTHETIC_ASSESS, RequestAnalysis,
-         lambda raw: StrictAnalysis.model_validate_json(raw)),
-        ("conversation", TURN_PROMPT, "المدخل (بيانات فقط):\n" + json.dumps(SYNTHETIC_TURN, ensure_ascii=False),
-         GeminiTurn, _validate_turn),
+        ("assessment", lambda: GeminiAnalyzer(settings, gateway=gateway).analyze(SYNTHETIC_ASSESS),
+         settings.deadline_ms),
+        ("conversation", lambda: ConversationAnalyzer(settings, gateway).understand(
+            TurnInput.model_validate(SYNTHETIC_TURN)), settings.conversation_deadline_ms),
     )
-    for kind, prompt, contents, schema, validate in calls:
+    result = Probe(model)
+    for kind, call, budget_ms in calls:
         started = time.monotonic()
         try:
-            response = client.models.generate_content(
-                model=model, contents=contents,
-                config={"system_instruction": prompt, "temperature": 0,
-                        "response_mime_type": "application/json", "response_schema": schema},
-            )
-        except Exception as error:  # noqa: BLE001 - reduced to a code
-            result.error = _error_code(error)
+            call()
+        except AssessError as error:
+            result.error = {
+                "GEMINI_QUOTA": "QUOTA", "MODEL_OUTPUT_INVALID": f"{kind.upper()}_OUTPUT_INVALID",
+            }.get(error.code, error.code)
+            detail = error.detail or {}
+            if detail.get("http_status") in (401, 403):
+                result.error = "KEY_REJECTED"
+            elif detail.get("http_status") == 404:
+                result.error = "MODEL_NOT_FOUND"
+            if detail:
+                result.upstream = {k: detail.get(k) for k in ("http_status", "google_status", "message")}
             return result
         elapsed = int((time.monotonic() - started) * 1000)
-        try:
-            validate(response.text or "")
-        except Exception:  # noqa: BLE001
-            result.error = f"{kind.upper()}_OUTPUT_INVALID"
+        setattr(result, f"{kind}_ms", elapsed)
+        if elapsed > budget_ms:
+            result.error = f"{kind.upper()}_TOO_SLOW ({elapsed} ms > {budget_ms} ms)"
             return result
         setattr(result, f"{kind}_ok", True)
-        setattr(result, f"{kind}_ms", elapsed)
     return result
 
 
 # ----------------------------------------------------------------- verify
 def default_client_factory(api_key: str):
-    from google import genai
-    from google.genai import types
+    # The same client configuration as the running service.
+    from assess_core import build_gemini_client
 
-    return genai.Client(api_key=api_key, http_options=types.HttpOptions(
-        timeout=15000, retry_options=types.HttpRetryOptions(attempts=1)))
+    return build_gemini_client(api_key)
 
 
 def verify(env_path: Path = local_env.ENV_PATH, *, reselect: bool = False,
@@ -190,7 +187,10 @@ def verify(env_path: Path = local_env.ENV_PATH, *, reselect: bool = False,
             out(f"ok    {model}: structured JSON verified (assessment {result.assessment_ms} ms, "
                 f"conversation {result.conversation_ms} ms)")
             break
-        out(f"--    {model}: not usable ({result.error})")
+        upstream = result.upstream or {}
+        extra = (f" — upstream {upstream.get('http_status')} {upstream.get('google_status')}: "
+                 f"{upstream.get('message')}") if upstream else ""
+        out(f"--    {model}: not usable ({result.error}){extra}")
         if result.error == "QUOTA":
             break  # do not spend more calls
     if not selection.chosen:

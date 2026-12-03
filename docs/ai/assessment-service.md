@@ -335,3 +335,35 @@ permission support, so `chmod 600` has no effect there and `ai/.env` stays
 readable by other local accounts. `verify` warns about this. On a
 single-user machine that is acceptable; otherwise set `GEMINI_API_KEY` in
 the environment instead (it takes precedence).
+
+## 14. Runtime notes from the first live run
+
+**Deadlines.** Google rejects a server deadline under 10 s: HTTP 400
+`INVALID_ARGUMENT`, "Manually set deadline 3s is too short. Minimum allowed
+deadline is 10s". google-genai sends the client timeout as that deadline,
+so the first runtime (2500 ms) failed with `GEMINI_REJECTED` while `verify`
+(15 s) passed. The client now always uses Google's 10 s minimum
+(`build_gemini_client`, shared by the service and `verify`). MALAZ's budgets
+(assessment 2500 ms, conversation 2000 ms) are enforced by the service
+itself, which answers 504 in time. A late call keeps its worker slot until
+it really ends, so the pool is never oversubscribed.
+
+**Thinking.** Requests use `thinking_level=MINIMAL`. On
+`gemini-3.5-flash-lite`, with synthetic text, the default thinking setting
+took up to 3981 ms for one conversation turn, while MINIMAL took
+760–1641 ms with identical outputs.
+
+**`verify`** runs the service's own analyzers, request builders, client and
+strict validation, and requires each candidate to meet those budgets.
+
+**Diagnostics.** Provider failures are logged with sanitized facts: stage,
+model, exception class, HTTP and Google status, and up to 500 characters of
+the message with keys and URLs removed. MALAZ receives only the error code
+and the two statuses.
+
+**Quota and demand.** The live tests can hit `429 RESOURCE_EXHAUSTED`
+(account quota) and `503 UNAVAILABLE` ("high demand"). Both are handled:
+MALAZ falls back to its local rules and records local provenance. The smoke
+test stops making model calls after the first 429. For regular use, check
+the Gemini plan's limits; a free tier allows only a few requests per
+minute.

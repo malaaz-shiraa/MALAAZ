@@ -39,12 +39,72 @@ class ConfigError(ValueError):
 
 
 class AssessError(Exception):
-    """A controlled failure: an error code and an HTTP status, nothing else."""
+    """A controlled failure: an error code and an HTTP status. `detail` holds
+    sanitized upstream facts for operators (never the key or the text)."""
 
-    def __init__(self, code: str, status: int):
+    def __init__(self, code: str, status: int, detail: Optional[dict] = None):
         super().__init__(code)
         self.code = code
         self.status = status
+        self.detail = detail or {}
+
+
+# Google rejects a server deadline under 10 s ("Manually set deadline 3s is
+# too short. Minimum allowed deadline is 10s", HTTP 400). google-genai sends
+# HttpOptions.timeout as that server deadline (X-Server-Timeout, rounded up
+# to whole seconds), so the client always uses this minimum; MALAZ's short
+# deadlines (2500 ms assessment, 2000 ms conversation) are enforced locally
+# by the service (assess_api.run_bounded), which answers 504 in time.
+GOOGLE_MIN_DEADLINE_MS = 10_000
+
+
+def build_gemini_client(api_key: str):
+    """The one Gemini client configuration (runtime and verify): Google's
+    minimum server deadline, a single attempt, no SDK retries."""
+    from google import genai
+    from google.genai import types
+
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            timeout=GOOGLE_MIN_DEADLINE_MS,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+
+
+def generation_extras() -> dict:
+    """Shared generation settings beyond the delivered ones (temperature 0,
+    JSON, response schema). Minimal thinking: these are classification
+    tasks; measured on gemini-3.5-flash-lite with synthetic text, default
+    thinking took up to 3981 ms for a conversation turn (MALAZ's budget is
+    2000 ms) while MINIMAL took 760-1641 ms with identical outputs."""
+    from google.genai import types
+
+    return {"thinking_config": types.ThinkingConfig(thinking_level=types.ThinkingLevel.MINIMAL)}
+
+
+_URL = re.compile(r"https?://\S+")
+_KEYLIKE = re.compile(r"AIza[0-9A-Za-z_-]{20,}|key=[^&\s]+")
+
+
+def sanitize_upstream(error: Exception, *, model: Optional[str], stage: str, secrets=()) -> dict:
+    """Facts about a provider failure that are safe to log: status codes,
+    exception class and a short message with keys and URLs removed."""
+    # Enough to name the limit that was hit (quota metric, model).
+    message = str(getattr(error, "message", None) or "")[:500]
+    for secret in secrets:
+        if secret:
+            message = message.replace(secret, "[REDACTED]")
+    message = _KEYLIKE.sub("[REDACTED]", _URL.sub("[URL]", message))
+    return {
+        "stage": stage,
+        "model": model,
+        "exception": type(error).__name__,
+        "http_status": getattr(error, "code", None),
+        "google_status": getattr(error, "status", None),
+        "message": message,
+    }
 
 
 @dataclass(frozen=True)
@@ -137,23 +197,15 @@ class GeminiGateway:
         self._client = None
 
     def _real_client(self):
-        from google import genai
-        from google.genai import types
-
-        return genai.Client(
-            api_key=self.settings.gemini_api_key,
-            http_options=types.HttpOptions(
-                timeout=self.settings.deadline_ms,
-                retry_options=types.HttpRetryOptions(attempts=1),
-            ),
-        )
+        return build_gemini_client(self.settings.gemini_api_key)
 
     def _get_client(self):
         if self._client is None:
             self._client = self._client_factory()
         return self._client
 
-    def generate(self, *, model: Optional[str], system_prompt: str, contents: str, schema) -> str:
+    def generate(self, *, model: Optional[str], system_prompt: str, contents: str, schema,
+                 stage: str = "generate") -> str:
         if not self.settings.gemini_ready or not model:
             raise AssessError("GEMINI_DISABLED", 503)
         from google.genai import errors
@@ -167,18 +219,21 @@ class GeminiGateway:
                     "temperature": 0,
                     "response_mime_type": "application/json",
                     "response_schema": schema,
+                    **generation_extras(),
                 },
             )
-        except errors.ClientError as error:
-            if error.code == 429:
-                raise AssessError("GEMINI_QUOTA", 429) from None
-            raise AssessError("GEMINI_REJECTED", 502) from None
-        except errors.ServerError:
-            raise AssessError("GEMINI_UNAVAILABLE", 503) from None
-        except Exception as error:  # transport errors, timeouts
+        except Exception as error:  # reduced to a code + sanitized detail
+            detail = sanitize_upstream(error, model=model, stage=stage,
+                                       secrets=(self.settings.gemini_api_key,))
+            if isinstance(error, errors.ClientError):
+                if error.code == 429:
+                    raise AssessError("GEMINI_QUOTA", 429, detail) from None
+                raise AssessError("GEMINI_REJECTED", 502, detail) from None
+            if isinstance(error, errors.ServerError):
+                raise AssessError("GEMINI_UNAVAILABLE", 503, detail) from None
             if "timeout" in type(error).__name__.lower():
-                raise AssessError("GEMINI_TIMEOUT", 504) from None
-            raise AssessError("GEMINI_UNAVAILABLE", 503) from None
+                raise AssessError("GEMINI_TIMEOUT", 504, detail) from None
+            raise AssessError("GEMINI_UNAVAILABLE", 503, detail) from None
         return response.text or ""
 
 
@@ -200,6 +255,7 @@ class GeminiAnalyzer:
             system_prompt=SYSTEM_PROMPT,
             contents=text,
             schema=RequestAnalysis,
+            stage="assessment",
         )
         try:
             return StrictAnalysis.model_validate_json(raw)
