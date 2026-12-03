@@ -5,8 +5,9 @@
 #   scripts/preview/ai-service.sh start [--enable-gemini]
 #   scripts/preview/ai-service.sh stop
 #   scripts/preview/ai-service.sh status
-#   scripts/preview/ai-service.sh use-remote   # preview API → this service
-#   scripts/preview/ai-service.sh use-mock     # preview API → local rules
+#   scripts/preview/ai-service.sh use-remote [assessment|conversation|both]
+#                                    # preview API → this service (default: both)
+#   scripts/preview/ai-service.sh use-mock     # preview API → local rules (both)
 #
 # Gemini stays DISABLED unless --enable-gemini is given AND
 # ~/.config/malaz-preview/gemini.env (mode 600) sets GEMINI_MODEL and
@@ -58,6 +59,9 @@ start() {
         . "$GEMINI_ENV_FILE"
         set +a
         extra=(GEMINI_MODEL="${GEMINI_MODEL:-}" GEMINI_API_KEY="${GEMINI_API_KEY:-}")
+        if [[ -n "${GEMINI_CONVERSATION_MODEL:-}" ]]; then
+          extra+=(GEMINI_CONVERSATION_MODEL="$GEMINI_CONVERSATION_MODEL")
+        fi
       fi
       launch ai env -i PATH="/usr/bin:/bin" HOME="$HOME" LANG=C.UTF-8 \
         MALAZ_AI_SERVICE_TOKEN="$token" "${gemini[@]}" "${extra[@]}" \
@@ -84,11 +88,12 @@ status() {
   else
     log "  --    ai service not running"
   fi
-  if [[ -f "$AI_MODE_FILE" ]] && grep -q '^AI_PROVIDER=remote' "$AI_MODE_FILE"; then
-    log "  mode  preview API uses the AI service (remote, local fallback)"
-  else
-    log "  mode  preview API uses the local mock"
+  local assessment=local conversation=local
+  if [[ -f "$AI_MODE_FILE" ]]; then
+    grep -q '^AI_PROVIDER=remote' "$AI_MODE_FILE" && assessment="AI service"
+    grep -q '^CONVERSATION_AI_PROVIDER=remote' "$AI_MODE_FILE" && conversation="AI service"
   fi
+  log "  mode  assessment: $assessment · conversation: $conversation (local rules are always the fallback)"
 }
 
 restart_api() {
@@ -102,10 +107,19 @@ start) start "${2:-}" ;;
 stop) stop_service ai ;;
 status) status ;;
 use-remote)
+  target="${2:-both}"
+  [[ "$target" =~ ^(assessment|conversation|both)$ ]] || fail "use-remote [assessment|conversation|both]"
   pid_of ai >/dev/null || fail "start the AI service first"
   ensure_token
-  (umask 077 && printf 'AI_PROVIDER=remote\nAI_REMOTE_BASE_URL=%s\nAI_REMOTE_TIMEOUT_MS=3000\n' "$AI_URL" >"$AI_MODE_FILE")
-  log "preview API → AI service ($AI_URL); any failure falls back to local rules"
+  {
+    if [[ "$target" != conversation ]]; then
+      printf 'AI_PROVIDER=remote\nAI_REMOTE_BASE_URL=%s\nAI_REMOTE_TIMEOUT_MS=3000\n' "$AI_URL"
+    fi
+    if [[ "$target" != assessment ]]; then
+      printf 'CONVERSATION_AI_PROVIDER=remote\nCONVERSATION_AI_REMOTE_BASE_URL=%s\nCONVERSATION_AI_REMOTE_TIMEOUT_MS=2500\n' "$AI_URL"
+    fi
+  } | (umask 077 && cat >"$AI_MODE_FILE")
+  log "preview API → AI service ($AI_URL) for: $target; any failure falls back to local rules"
   restart_api
   ;;
 use-mock)
@@ -113,5 +127,5 @@ use-mock)
   log "preview API → local mock"
   restart_api
   ;;
-*) fail "usage: ai-service.sh start [--enable-gemini] | stop | status | use-remote | use-mock" ;;
+*) fail "usage: ai-service.sh start [--enable-gemini] | stop | status | use-remote [assessment|conversation|both] | use-mock" ;;
 esac

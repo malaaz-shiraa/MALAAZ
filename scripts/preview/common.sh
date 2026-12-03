@@ -70,6 +70,9 @@ with_preview_env() {
       if [[ "${AI_PROVIDER:-mock}" == "remote" ]]; then
         AI_REMOTE_API_KEY="$(cat "$AI_TOKEN_FILE")"
       fi
+      if [[ "${CONVERSATION_AI_PROVIDER:-mock}" == "remote" ]]; then
+        CONVERSATION_AI_REMOTE_API_KEY="$(cat "$AI_TOKEN_FILE")"
+      fi
     fi
     set +a
     "$@"
