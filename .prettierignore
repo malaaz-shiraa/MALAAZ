@@ -4,3 +4,5 @@ coverage
 package-lock.json
 plan.pdf
 data/source/**/*.json
+# Python service delivered by the AI team (not formatted by Prettier)
+ai/

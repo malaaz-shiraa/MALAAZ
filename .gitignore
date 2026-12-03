@@ -31,3 +31,12 @@ temp/
 *.db
 *.sqlite
 *.sqlite3
+
+# AI team service (ai/): keep only source, docs and pinned requirements
+ai/.venv/
+ai/**/__pycache__/
+ai/.pytest_cache/
+ai/.vscode/
+ai/.env
+ai/Data/
+ai/predictions*.jsonl
