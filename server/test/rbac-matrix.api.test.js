@@ -93,10 +93,11 @@ function createStore() {
         priorityOverrides: [],
       };
     },
-    async updateStatusIfCurrent(id, from, to) {
+    async updateStatusIfCurrent(id, from, to, { amountSpent } = {}) {
       const row = requests.get(id);
       if (row?.status !== from) return { count: 0 };
       row.status = to;
+      if (amountSpent !== undefined) row.amountSpent = amountSpent;
       return { count: 1 };
     },
     async createStatusHistory(entry) {
@@ -173,7 +174,7 @@ const OPERATIONS = {
     call: (id) => [
       'patch',
       `/api/v1/requests/${id}/status`,
-      { status: 'delivered' },
+      { status: 'delivered', amount_spent: 1310 },
     ],
   },
   reject: {

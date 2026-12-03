@@ -12,6 +12,7 @@ async function getApplicationCounts(client) {
     assignmentHistory,
     priorityOverrides,
     aiAssessments,
+    donations,
   ] = await Promise.all([
     client.center.count(),
     client.assistanceRequest.count(),
@@ -21,6 +22,7 @@ async function getApplicationCounts(client) {
     client.requestAssignmentHistory.count(),
     client.requestPriorityOverride.count(),
     client.aiAssessment.count(),
+    client.donation.count(),
   ]);
 
   return {
@@ -32,11 +34,111 @@ async function getApplicationCounts(client) {
     assignmentHistory,
     priorityOverrides,
     aiAssessments,
+    donations,
+  };
+}
+
+// Financial import (finance-import.js): reads and writes for one run.
+function financeMethods(transaction) {
+  return {
+    async loadFinanceState({
+      centerSourceIds,
+      requestSourceIds,
+      donationSourceIds,
+    }) {
+      const [centers, requests, donations] = await Promise.all([
+        transaction.center.findMany({
+          where: { sourceId: { in: [...new Set(centerSourceIds)] } },
+          select: { id: true, sourceId: true, centerType: true },
+        }),
+        transaction.assistanceRequest.findMany({
+          where: { sourceId: { in: requestSourceIds } },
+          select: {
+            id: true,
+            sourceId: true,
+            status: true,
+            amountSpent: true,
+            updatedAt: true,
+          },
+        }),
+        transaction.donation.findMany({
+          where: { sourceId: { in: donationSourceIds } },
+          select: {
+            sourceId: true,
+            amount: true,
+            channel: true,
+            donorType: true,
+            donorName: true,
+            country: true,
+            earmarkNeedType: true,
+            earmarkCenterId: true,
+            inKindDescription: true,
+            createdAt: true,
+          },
+        }),
+      ]);
+      return {
+        centers: new Map(centers.map((row) => [row.sourceId, row])),
+        requests: new Map(requests.map((row) => [row.sourceId, row])),
+        donations: new Map(donations.map((row) => [row.sourceId, row])),
+      };
+    },
+
+    async insertDonations(rows) {
+      if (rows.length === 0) return 0;
+      const result = await transaction.donation.createMany({ data: rows });
+      return result.count;
+    },
+
+    // Only an empty expense of a request that is still delivered; the
+    // request's updated_at is kept.
+    async fillExpense({ id, amountSpent, updatedAt }) {
+      const result = await transaction.assistanceRequest.updateMany({
+        where: { id, status: 'delivered', amountSpent: null },
+        data: { amountSpent, updatedAt },
+      });
+      return result.count;
+    },
+
+    // One run row per (dataset, source hash); a repeated run adds none.
+    recordRuns(runs) {
+      const now = new Date();
+      return transaction.datasetImportRun.createMany({
+        data: runs.map((run) => ({
+          ...run,
+          status: 'completed',
+          startedAt: now,
+          completedAt: now,
+        })),
+        skipDuplicates: true,
+      });
+    },
   };
 }
 
 export function createImportsRepository(prismaClient) {
   return {
+    // Serializable, all or nothing. A dry run is a READ ONLY transaction:
+    // PostgreSQL itself refuses any write.
+    async withFinanceTransaction(operation, { readOnly = false } = {}) {
+      try {
+        return await prismaClient.$transaction(
+          async (transaction) => {
+            if (readOnly)
+              await transaction.$executeRawUnsafe('SET TRANSACTION READ ONLY');
+            return operation(financeMethods(transaction));
+          },
+          { isolationLevel: 'Serializable', timeout: 60_000 },
+        );
+      } catch (error) {
+        if (error?.name === 'FinanceImportError') throw error;
+        // Driver errors can carry connection details or values: not echoed.
+        throw new Error('Finance import failed and was rolled back', {
+          cause: error,
+        });
+      }
+    },
+
     async inspectState(datasetNames) {
       try {
         const [counts, importRuns] = await Promise.all([
@@ -144,6 +246,7 @@ export function createImportsRepository(prismaClient) {
             assignmentHistory: 0,
             priorityOverrides: 0,
             aiAssessments: plan.aiAssessments.length,
+            donations: 0,
           };
 
           if (JSON.stringify(counts) !== JSON.stringify(expectedCounts)) {

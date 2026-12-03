@@ -234,6 +234,37 @@ const expectedConstraints = [
     'center_ownership_history_reason_nonempty_check',
     `CHECK (btrim("reason") <> '')`,
   ],
+  [
+    'assistance_requests',
+    'assistance_requests_amount_spent_check',
+    `CHECK ("amount_spent" IS NULL OR ("amount_spent" > 0 AND "status" = 'delivered'))`,
+  ],
+  [
+    'request_status_history',
+    'request_status_history_amount_spent_check',
+    `CHECK ("amount_spent" IS NULL OR ("amount_spent" > 0 AND "to_status" = 'delivered'))`,
+  ],
+  [
+    'donations',
+    'donations_source_id_nonempty_check',
+    `CHECK ("source_id" IS NULL OR btrim("source_id") <> '')`,
+  ],
+  ['donations', 'donations_amount_positive_check', `CHECK ("amount" > 0)`],
+  [
+    'donations',
+    'donations_donor_name_nonempty_check',
+    `CHECK ("donor_name" IS NULL OR btrim("donor_name") <> '')`,
+  ],
+  [
+    'donations',
+    'donations_country_nonempty_check',
+    `CHECK (btrim("country") <> '')`,
+  ],
+  [
+    'donations',
+    'donations_in_kind_description_check',
+    `CHECK (("channel" = 'in_kind') = ("in_kind_description" IS NOT NULL AND btrim("in_kind_description") <> ''))`,
+  ],
 ].map(([tableName, name, definition]) => ({
   tableName,
   name,

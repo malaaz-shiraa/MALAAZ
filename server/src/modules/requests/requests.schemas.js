@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { amountSchema } from '../../lib/money.js';
+
 export const requestIdParamsSchema = z.object({ id: z.uuid() }).strict();
 
 export const publicRequestBodySchema = z
@@ -54,12 +56,29 @@ export const requestListQuerySchema = z
 
 const reasonSchema = z.string().trim().min(1).max(1000);
 
+// Delivering records what was spent on the request (EGP, data schema v1):
+// amount_spent is required for `delivered` and refused for any other status.
 export const statusChangeBodySchema = z
   .object({
     status: z.enum(['in_review', 'delivered']),
     reason: reasonSchema.optional(),
+    amount_spent: amountSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((body, context) => {
+    if (body.status === 'delivered' && body.amount_spent === undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['amount_spent'],
+        message: 'is required when delivering a request',
+      });
+    if (body.status !== 'delivered' && body.amount_spent !== undefined)
+      context.addIssue({
+        code: 'custom',
+        path: ['amount_spent'],
+        message: 'is only accepted when delivering a request',
+      });
+  });
 
 export const terminalStatusBodySchema = z
   .object({ reason: reasonSchema })

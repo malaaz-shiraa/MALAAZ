@@ -1,3 +1,7 @@
+// EGP amount (Prisma Decimal) as a number; null when not recorded.
+const money = (value) =>
+  value === null || value === undefined ? null : Number(value);
+
 function centerSummary(center) {
   return {
     id: center.id,
@@ -24,6 +28,7 @@ export function toRequestListDto(request) {
     peopleCount: request.aiPeopleCount,
     priority: effectivePriority(request),
     priorityReason: request.aiPriorityReason ?? null,
+    amountSpent: money(request.amountSpent),
     center: centerSummary(request.center),
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
@@ -41,6 +46,7 @@ export function toRequestDetailDto(request) {
       toStatus: entry.toStatus,
       reason: entry.reason,
       actorType: entry.actorType,
+      amountSpent: money(entry.amountSpent),
       staff: entry.changedByStaff,
       createdAt: entry.createdAt.toISOString(),
     })),

@@ -76,8 +76,14 @@ export const api = {
   getStaffRequest: (id) => apiRequest(`/requests/${id}`),
   listEligibleRequestCenters: (id) =>
     apiRequest(`/requests/${id}/eligible-centers`),
-  changeRequestStatus: (id, status, reason) =>
-    staffMutation(`/requests/${id}/status`, 'PATCH', { status, reason }),
+  // Delivering records the amount spent (EGP): amountSpent is required for
+  // "delivered" and omitted otherwise.
+  changeRequestStatus: (id, status, reason, amountSpent) =>
+    staffMutation(`/requests/${id}/status`, 'PATCH', {
+      status,
+      reason,
+      ...(amountSpent === undefined ? {} : { amount_spent: amountSpent }),
+    }),
   rejectRequest: (id, reason) =>
     staffMutation(`/requests/${id}/reject`, 'POST', { reason }),
   cancelRequest: (id, reason) =>

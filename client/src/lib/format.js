@@ -45,6 +45,10 @@ export const formatLongDay = (value = new Date()) => longDay.format(value);
 
 export const formatNumber = (value) => number.format(value ?? 0);
 
+const egp = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+// Egyptian pounds, e.g. "1,310 جنيه".
+export const formatEgp = (value) => `${egp.format(value ?? 0)} جنيه`;
+
 export function formatRelative(value, now = Date.now()) {
   const parsed = valid(value);
   if (!parsed) return '—';

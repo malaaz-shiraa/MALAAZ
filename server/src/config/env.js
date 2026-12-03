@@ -175,6 +175,13 @@ export const envSchema = z
     // guessable, protected by the lookup guard (docs/api/README.md).
     // Existing codes of every format always remain valid.
     MALAZ_TRACKING_CODE_FORMAT: z.enum(['long', 'short']).default('long'),
+    // A need type is underfunded when the donations earmarked for it are
+    // below this share of what was spent on it (plan: 0.5 = half).
+    MALAZ_FUNDING_SHORTAGE_THRESHOLD: z.coerce
+      .number()
+      .gt(0)
+      .max(1)
+      .default(0.5),
     MALAZ_IDEMPOTENCY_HMAC_SECRET: optionalStrongHmacSecretSchema,
     MALAZ_IDEMPOTENCY_HMAC_KEY_VERSION: optionalKeyVersionSchema,
     MALAZ_TRACKING_DERIVATION_HMAC_SECRET: optionalStrongHmacSecretSchema,

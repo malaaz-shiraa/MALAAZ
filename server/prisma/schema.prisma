@@ -46,6 +46,27 @@ enum NeedType {
   @@map("need_type")
 }
 
+enum DonationChannel {
+  vodafone_cash
+  etisalat_cash
+  orange_cash
+  instapay
+  bank_transfer
+  card
+  in_kind
+
+  @@map("donation_channel")
+}
+
+enum DonorType {
+  individual
+  organization
+  company
+  government
+
+  @@map("donor_type")
+}
+
 enum AuditActorType {
   system
   staff
@@ -228,6 +249,7 @@ model Center {
   newAssignmentHistory      RequestAssignmentHistory[] @relation("NewCenter")
   organization              Organization?              @relation(fields: [organizationId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   ownershipHistory          CenterOwnershipHistory[]
+  earmarkedDonations        Donation[]
 
   @@index([centerType, operationalStatus], map: "centers_type_status_idx")
   @@index([governorate, city], map: "centers_governorate_city_idx")
@@ -249,6 +271,8 @@ model AssistanceRequest {
   aiPeopleCount          Int?          @map("ai_people_count")
   aiPriorityScore        Int?          @map("ai_priority_score")
   aiPriorityReason       String?       @map("ai_priority_reason")
+  // EGP spent on the request; set only while it is delivered (data schema v1).
+  amountSpent            Decimal?      @map("amount_spent") @db.Decimal(12, 2)
   createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -298,6 +322,8 @@ model RequestStatusHistory {
   changedByStaffId String?        @map("changed_by_staff_id") @db.Uuid
   actorType        AuditActorType @map("actor_type")
   reason           String?
+  // The expense recorded with a delivery (audit evidence).
+  amountSpent      Decimal?       @map("amount_spent") @db.Decimal(12, 2)
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
 
   request        AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade, onUpdate: Cascade)
@@ -411,4 +437,28 @@ model DatasetImportRun {
 
   @@unique([datasetName, sha256], map: "dataset_import_runs_dataset_name_sha256_key")
   @@map("dataset_import_runs")
+}
+
+// A donation to the initiative (data schema v1). Amounts are EGP; an in-kind
+// donation records its estimated value. donor_name is never public.
+model Donation {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sourceId          String?         @unique(map: "donations_source_id_key") @map("source_id")
+  amount            Decimal         @db.Decimal(12, 2)
+  channel           DonationChannel
+  donorType         DonorType       @map("donor_type")
+  donorName         String?         @map("donor_name")
+  country           String
+  earmarkNeedType   NeedType?       @map("earmark_need_type")
+  earmarkCenterId   String?         @map("earmark_center_id") @db.Uuid
+  inKindDescription String?         @map("in_kind_description")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  earmarkCenter Center? @relation(fields: [earmarkCenterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([createdAt(sort: Desc)], map: "donations_created_at_idx")
+  @@index([channel], map: "donations_channel_idx")
+  @@index([earmarkNeedType], map: "donations_earmark_need_type_idx")
+  @@index([earmarkCenterId], map: "donations_earmark_center_idx")
+  @@map("donations")
 }

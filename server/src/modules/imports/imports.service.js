@@ -10,6 +10,7 @@ import {
   expectedDatasetCounts,
 } from './imports.schemas.js';
 import { addImportIssue, createValidationReport } from './imports.report.js';
+import { toDecimalString } from '../../lib/money.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
 
 const DATASET_NAMES = ['centers', 'requests', 'guide'];
@@ -27,7 +28,7 @@ function safeSourceId(dataset, record) {
     record &&
     typeof record === 'object' &&
     typeof record.id === 'string' &&
-    /^(?:ctr_|req_|gd_)[a-z0-9_]+$/i.test(record.id)
+    /^(?:ctr_|req_|gd_|don_)[a-z0-9_]+$/i.test(record.id)
   ) {
     return record.id;
   }
@@ -73,12 +74,12 @@ function validateUniqueField(report, dataset, records, field) {
 
 export function validateDatasetObjects(
   rawDatasets,
-  { enforceCounts = true } = {},
+  { enforceCounts = true, names = DATASET_NAMES } = {},
 ) {
   const report = createValidationReport();
   const parsedDatasets = {};
 
-  for (const name of DATASET_NAMES) {
+  for (const name of names) {
     const rawRecords = rawDatasets[name];
 
     if (!Array.isArray(rawRecords)) {
@@ -116,9 +117,27 @@ export function validateDatasetObjects(
   }
 
   const centersById = new Map(
-    parsedDatasets.centers.map((center) => [center.id, center]),
+    (parsedDatasets.centers ?? []).map((center) => [center.id, center]),
   );
-  parsedDatasets.requests.forEach((request, index) => {
+  // Donations may be earmarked for an aid center (data schema v1: the same
+  // center ids as requests).
+  (parsedDatasets.donations ?? []).forEach((donation, index) => {
+    if (donation.earmark_center_id === null) return;
+    const center = centersById.get(donation.earmark_center_id);
+    if (!center || center.type !== 'aid_center') {
+      addImportIssue(report, {
+        dataset: 'donations',
+        index,
+        sourceId: donation.id,
+        field: 'earmark_center_id',
+        code: center ? 'ineligible_center' : 'broken_reference',
+        message: center
+          ? 'must reference an aid center'
+          : 'does not reference a supplied center',
+      });
+    }
+  });
+  (parsedDatasets.requests ?? []).forEach((request, index) => {
     const center = centersById.get(request.center_id);
     if (!center) {
       addImportIssue(report, {
@@ -156,12 +175,12 @@ export function validateDatasetObjects(
   return { report, datasets: parsedDatasets };
 }
 
-async function readSourceFiles(sourceDirectory) {
+async function readSourceFiles(sourceDirectory, names = DATASET_NAMES) {
   const files = {};
   const rawDatasets = {};
   const report = createValidationReport();
 
-  for (const name of DATASET_NAMES) {
+  for (const name of names) {
     const filePath = path.join(sourceDirectory, `${name}.json`);
     let buffer;
     try {
@@ -208,14 +227,15 @@ export async function verifySourceFileHashes(files) {
 export async function validateSourceDatasets({
   sourceDirectory = DEFAULT_SOURCE_DIRECTORY,
   enforceApprovedHashes = true,
+  names = DATASET_NAMES,
 } = {}) {
-  const loaded = await readSourceFiles(sourceDirectory);
-  const validated = validateDatasetObjects(loaded.rawDatasets);
+  const loaded = await readSourceFiles(sourceDirectory, names);
+  const validated = validateDatasetObjects(loaded.rawDatasets, { names });
   const report = loaded.report;
 
   for (const issue of validated.report.errors) addImportIssue(report, issue);
 
-  for (const name of DATASET_NAMES) {
+  for (const name of names) {
     const identity = loaded.files[name];
     const records = loaded.rawDatasets[name];
     if (!identity) continue;
@@ -336,6 +356,10 @@ function requireApplyConfiguration({
   }
 }
 
+// The EGP expense of a delivered source request (null otherwise).
+const expenseOf = (request) =>
+  request.amount_spent === null ? null : toDecimalString(request.amount_spent);
+
 export function buildInitialImportPlan(
   validationResult,
   { trackingHmacKey, trackingCodeVersion, trackingHmacKeyVersion },
@@ -380,6 +404,7 @@ export function buildInitialImportPlan(
     aiPeopleCount: request.people_count,
     aiPriorityScore: request.priority_score,
     aiPriorityReason: request.priority_reason,
+    amountSpent: expenseOf(request),
     createdAt: new Date(request.created_at),
     updatedAt: new Date(request.updated_at),
   }));
@@ -390,6 +415,7 @@ export function buildInitialImportPlan(
     changedByStaffId: null,
     actorType: 'import',
     reason: null,
+    amountSpent: expenseOf(request),
     createdAt: new Date(request.created_at),
   }));
   const aiAssessments = datasets.requests.flatMap((request) => [

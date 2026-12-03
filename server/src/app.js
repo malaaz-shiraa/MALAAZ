@@ -21,6 +21,15 @@ import {
   createAiRouter,
   createConfiguredAiService,
 } from './modules/ai/index.js';
+import {
+  createDonationsController,
+  createDonationsRouter,
+} from './modules/donations/donations.routes.js';
+import { createDonationsRepository } from './modules/donations/donations.repository.js';
+import { createDonationsService } from './modules/donations/donations.service.js';
+import { createStatsRepository } from './modules/stats/stats.repository.js';
+import { createStatsRouter } from './modules/stats/stats.routes.js';
+import { createStatsService } from './modules/stats/stats.service.js';
 import { createRequestsController } from './modules/requests/requests.controller.js';
 import { createRequestsRepository } from './modules/requests/requests.repository.js';
 import { createRequestsRouter } from './modules/requests/requests.routes.js';
@@ -87,8 +96,12 @@ export function createApp({
   dashboardService,
   aiService,
   conversationService,
+  donationsService,
+  statsService,
   conversationRateLimiter,
   submissionRateLimiter,
+  donationRateLimiter,
+  statsRateLimiter,
   trackingRateLimiter,
   trustProxy = env.TRUST_PROXY,
   production = env.NODE_ENV === 'production',
@@ -182,6 +195,26 @@ export function createApp({
     createRequestsRouter(createRequestsController(resolvedRequestsService), {
       submissionRateLimiter,
     }),
+  );
+  application.use(
+    '/api/v1/donations',
+    createDonationsRouter(
+      createDonationsController(
+        donationsService ??
+          createDonationsService(createDonationsRepository(prismaClient)),
+      ),
+      donationRateLimiter ? { submissionRateLimiter: donationRateLimiter } : {},
+    ),
+  );
+  application.use(
+    '/api/v1/stats',
+    createStatsRouter(
+      statsService ??
+        createStatsService(createStatsRepository(prismaClient), {
+          shortageThreshold: env.MALAZ_FUNDING_SHORTAGE_THRESHOLD,
+        }),
+      statsRateLimiter ? { rateLimiter: statsRateLimiter } : {},
+    ),
   );
   application.use('/api/v1/ai', createAiRouter(resolvedAiService));
   application.use(

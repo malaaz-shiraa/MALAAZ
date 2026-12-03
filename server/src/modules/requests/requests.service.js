@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
+import { toDecimalString } from '../../lib/money.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
 import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
@@ -42,7 +43,20 @@ export function createRequestsService(
     trackingCodeFormat = 'long',
   } = {},
 ) {
-  async function changeStatus({ id, nextStatus, reason, actor }) {
+  async function changeStatus({ id, nextStatus, reason, amountSpent, actor }) {
+    // The expense is part of delivering, and only of delivering (checked
+    // here too, not only by the route schema).
+    if ((nextStatus === 'delivered') !== (amountSpent !== undefined)) {
+      throw new ApiError(
+        400,
+        'AMOUNT_SPENT_REQUIRED',
+        nextStatus === 'delivered'
+          ? 'amount_spent is required when delivering a request'
+          : 'amount_spent is only accepted when delivering a request',
+      );
+    }
+    const spent =
+      nextStatus === 'delivered' ? toDecimalString(amountSpent) : null;
     return repository.transaction(async (transaction) => {
       await requireStaffRecord(transaction, actor.staffUserId);
       const current = await transaction.findMutationState(id, actor);
@@ -71,10 +85,13 @@ export function createRequestsService(
           'A reason is required for this status',
         );
       }
+      // Status, expense and history commit together (one serializable
+      // transaction); the conditional update also stops a second delivery.
       const updated = await transaction.updateStatusIfCurrent(
         id,
         current.status,
         nextStatus,
+        { amountSpent: spent },
       );
       if (updated.count !== 1) {
         throw conflict(
@@ -89,8 +106,13 @@ export function createRequestsService(
         changedByStaffId: actor.staffUserId,
         actorType: 'staff',
         reason: reason ?? null,
+        amountSpent: spent,
       });
-      return { id, status: nextStatus };
+      return {
+        id,
+        status: nextStatus,
+        amountSpent: spent === null ? null : Number(spent),
+      };
     });
   }
 
@@ -378,10 +400,14 @@ export function createRequestsService(
             'Only a terminal request can be reopened',
           );
         }
+        // A reopened request is no longer delivered, so its expense is
+        // cleared (data schema: amount_spent only while delivered); the
+        // delivery's history row keeps the amount.
         const updated = await transaction.updateStatusIfCurrent(
           id,
           current.status,
           'in_review',
+          { amountSpent: null },
         );
         if (updated.count !== 1)
           throw conflict(
@@ -396,7 +422,7 @@ export function createRequestsService(
           actorType: 'staff',
           reason,
         });
-        return { id, status: 'in_review' };
+        return { id, status: 'in_review', amountSpent: null };
       });
     },
 

@@ -189,3 +189,38 @@ These counts validate this known dataset version; they are not permanent product
 3. Where durable detailed import reports are stored.
 4. Which HMAC key/version procedure is used in local, demo, and production environments.
 5. Whether changed source files are ever synchronized or imports remain append-only snapshots.
+
+## Financial import (`finance`)
+
+`node scripts/import-datasets.js finance` (or `npm run data:finance -w
+server`) imports the data schema v1 financial data into a database that
+already holds the centers and requests:
+
+- `donations.json` (300 records, audited hash
+  `9822deaecea5aecb105ce031bafb73359db9fc2c8c30b4476c2e9743ab1af107`) into
+  `donations`, matched by `source_id` (`don_0001`…), earmarked centers resolved
+  through `centers.source_id` and required to be aid centers;
+- `amount_spent` of delivered records in `requests.json` into
+  `assistance_requests.amount_spent`, matched by `source_id`.
+
+Rules:
+
+- **Dry run by default**, inside a PostgreSQL `READ ONLY` transaction; writing
+  needs `--apply --confirm-finance-import`.
+- **Idempotent**: identical donations and already-recorded expenses are
+  skipped; a repeated run writes nothing.
+- **Never replaces**: a stored donation with different values, a different
+  recorded expense, or a reference missing from the database is _rejected_,
+  and then the whole run writes nothing.
+- Requests staff changed since the dataset (no longer delivered) are
+  _skipped_: the live status wins. The request's `updated_at` is kept when its
+  expense is filled. Centers, ownership, statuses, texts and history are
+  never written.
+- One serializable transaction; source hashes are re-checked before commit; a
+  `dataset_import_runs` row is recorded per dataset (`donations`,
+  `request_expenses`) and source hash.
+- The report lists inserted, updated, skipped and rejected counts and, for
+  problems, source ids and reasons only (never donor names or request texts).
+
+A fresh `apply-initial` import also stores `amount_spent` from
+`requests.json`, so a later `finance` run only adds the donations.

@@ -3,8 +3,15 @@ import { ApiError } from '../lib/api-error.js';
 
 export const STAFF_SESSION_COOKIE = 'malaz_staff_session';
 export const STAFF_CSRF_COOKIE = 'malaz_staff_csrf';
+// donations:read lists donors' names (GET /donations): platform
+// administrators only. Organization roles see the aggregated public figures.
 const permissionsByRole = {
-  platform_admin: ['dashboard:read', 'requests:read', 'platform:admin'],
+  platform_admin: [
+    'dashboard:read',
+    'requests:read',
+    'platform:admin',
+    'donations:read',
+  ],
   ngo_admin: ['dashboard:read', 'requests:read'],
   ngo_operator: ['dashboard:read', 'requests:read'],
   ngo_viewer: ['dashboard:read', 'requests:read'],

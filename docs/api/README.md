@@ -142,10 +142,23 @@ Returns the protected request-detail DTO.
 
 ```json
 { "status": "in_review", "reason": "Optional operational note" }
+{ "status": "delivered", "amount_spent": 1310 }
 ```
 
 The general route accepts only `in_review` and `delivered`. Approved transitions
 are enforced atomically and a status-history row is appended.
+
+Delivering records the expense (data schema v1): `amount_spent` (EGP, positive,
+at most two decimals, at most 10,000,000) is **required** for `delivered` and
+refused for any other status (`400`). Status, `amount_spent`, `updated_at` and
+the history row (which also stores the amount) commit in one serializable
+transaction. A delivered request is terminal, so a repeated delivery returns
+`409 INVALID_STATUS_TRANSITION` and never changes the recorded amount. Only
+`ngo_admin`, `ngo_operator` (own organization) and `platform_admin` may
+deliver; `ngo_viewer` cannot. The response is
+`{ "id", "status", "amountSpent" }`, and request DTOs carry `amountSpent`
+(`null` until delivered; requests delivered before this field existed have
+none). The database allows an amount only on a delivered request.
 
 ### `POST /requests/:id/reject`
 
@@ -157,7 +170,9 @@ transaction as the request update.
 ### `POST /requests/:id/reopen`
 
 Platform administrator only. Requires a reason and reopens a terminal request
-to `in_review`, appending status history atomically.
+to `in_review`, appending status history atomically. Reopening a delivered
+request clears its `amount_spent` (it is no longer delivered); the delivery's
+history row keeps the amount.
 
 ### `POST /requests/:id/reassign`
 
@@ -303,6 +318,90 @@ service therefore does not invent additional key environment variables.
 Tracking lookup is limited to 10 attempts per minute per source IP in the
 single-process demo.
 
+## Donations
+
+Prototype payments (plan-add.pdf): the donor chooses a channel and an amount
+and the donation is recorded immediately; no payment is processed. All amounts
+are EGP; an in-kind donation records its estimated value.
+
+### `POST /donations` (public)
+
+```json
+{
+  "amount": 500,
+  "channel": "vodafone_cash",
+  "donor_type": "individual",
+  "donor_name": null,
+  "country": "مصر",
+  "earmark_need_type": "water",
+  "earmark_center_id": "<center UUID>",
+  "in_kind_description": null
+}
+```
+
+| Field                 | Rules                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------ |
+| `amount`              | Required number, positive, finite, at most two decimals, at most 10,000,000                            |
+| `channel`             | `vodafone_cash`, `etisalat_cash`, `orange_cash`, `instapay`, `bank_transfer`, `card`, `in_kind`        |
+| `donor_type`          | `individual`, `organization`, `company`, `government`                                                  |
+| `donor_name`          | Optional, at most 120 characters; missing, `null` or blank = anonymous                                 |
+| `country`             | Optional, defaults to `مصر`                                                                            |
+| `earmark_need_type`   | Optional `food`, `water`, `medical`, `shelter`, `other`; `null` = general donation                     |
+| `earmark_center_id`   | Optional center UUID; must be an existing **aid center** (`409 EARMARK_CENTER_NOT_ELIGIBLE` otherwise) |
+| `in_kind_description` | Required for `in_kind` (at most 300 characters), refused for every other channel                       |
+
+Unknown fields (including `id` and `created_at`, which the server sets) are
+rejected. `201` returns a receipt without donor details:
+`{ id, amount, currency, channel, earmarkNeedType, earmarkCenter, createdAt }`.
+Limited to 10 donations per minute per connection.
+
+### `GET /donations` (staff)
+
+Requires a staff session with `donations:read`, which only `platform_admin`
+holds (organization roles get `403`): it lists donors' names. Query: `page`,
+`pageSize` (max 100), `channel`, `donorType`, `earmarkNeedType` (a need type or
+`general`), `earmarkCenterId`, `anonymous` (`true`/`false`), `createdFrom`,
+`createdTo`. Each row has `id`, `sourceId`, `amount`, `currency`, `channel`,
+`donorType`, `donorName`, `anonymous`, `country`, `earmarkNeedType`,
+`earmarkCenter`, `inKindDescription`, `createdAt`; `meta` adds the filtered
+`totalAmount`. Responses are `Cache-Control: no-store`.
+
+## Public statistics
+
+Aggregates only, no session needed, `Cache-Control: no-store` (a new donation
+or expense shows on the next request), 60 requests per minute per connection.
+Neither endpoint returns a donor name, a single donation, a request text,
+tracking code, priority or individual status.
+
+### `GET /stats/public`
+
+Data schema v1: `incoming = SUM(donations.amount)`,
+`expenses = SUM(requests.amount_spent)`, `balance = incoming − expenses`.
+
+- `totals`: `incoming`, `expenses`, `balance`, `donationCount`,
+  `deliveredRequests`
+- `expensesByNeedType`: `[{ needType, amount }]`
+- `expensesByCenter`: `[{ centerId, centerName, city, governorate, amount }]`
+- `deliveredRequestsByNeedType`: `[{ needType, delivered, total }]`
+- `donationsByDate`: `[{ date, amount, count }]`, days in Cairo time
+- `donationsByChannel`: `[{ channel, amount, count }]`, all seven channels
+
+All figures come from one repeatable-read snapshot; money is summed in
+piasters. Requests the AI did not classify are grouped as `unclassified`.
+
+### `GET /stats/shortages`
+
+A need type is **underfunded** when the donations earmarked for it are below
+`MALAZ_FUNDING_SHORTAGE_THRESHOLD` × its expenses (default `0.5`, the rule in
+plan-add.pdf). This is about earmarked funds per need type only, not the
+overall balance: general donations are reported separately as
+`unearmarkedIncoming` and are not counted by the rule. Each entry of
+`needTypes` has `earmarkedIncoming`, `expenses`, `coverageRatio` (`null`
+without expenses), `underfunded` and `shortfall` (earmarked donations still
+needed to reach the threshold); `underfunded` lists the flagged need types.
+With the supplied datasets only `medical` is underfunded (1,750 earmarked vs
+27,540 spent).
+
 ## Public emergency guide
 
 ### `GET /guide`
@@ -323,13 +422,13 @@ is used. Clients must display a persistent expert-review warning whenever
 ## Status codes
 
 - `200`: successful read or mutation
-- `201`: priority override created
+- `201`: priority override or donation created
 - `400`: invalid input
 - `401`: trusted staff context missing
 - `403`: authentication, CSRF, organization scope, or role authorization failed
 - `404`: resource or tracking code not found
 - `409`: invalid transition, concurrency conflict, or ineligible center
-- `429`: tracking rate limit exceeded
+- `429`: rate limit exceeded
 - `503`: required tracking key unavailable or a domain policy cannot be completed safely
 
 ## Remaining security policy decisions

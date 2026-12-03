@@ -10,6 +10,7 @@ const requestSelect = {
   aiPeopleCount: true,
   aiPriorityScore: true,
   aiPriorityReason: true,
+  amountSpent: true,
   createdAt: true,
   updatedAt: true,
   center: {
@@ -38,6 +39,7 @@ const requestDetailSelect = {
       toStatus: true,
       reason: true,
       actorType: true,
+      amountSpent: true,
       createdAt: true,
       changedByStaff: { select: { id: true, displayName: true } },
     },
@@ -280,10 +282,14 @@ function methods(client) {
       });
     },
 
-    updateStatusIfCurrent(id, currentStatus, nextStatus) {
+    // updated_at is set by Prisma (@updatedAt) on every status change.
+    updateStatusIfCurrent(id, currentStatus, nextStatus, { amountSpent } = {}) {
       return client.assistanceRequest.updateMany({
         where: { id, status: currentStatus },
-        data: { status: nextStatus },
+        data: {
+          status: nextStatus,
+          ...(amountSpent === undefined ? {} : { amountSpent }),
+        },
       });
     },
 

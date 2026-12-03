@@ -38,6 +38,7 @@ export function createRequestsController(service) {
         id: request.validated.params.id,
         nextStatus: request.validated.body.status,
         reason: request.validated.body.reason,
+        amountSpent: request.validated.body.amount_spent,
         actor: actor(request),
       });
       response.json({ success: true, data });

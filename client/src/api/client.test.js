@@ -37,3 +37,23 @@ describe('centers API pagination', () => {
     ).toBe(true);
   });
 });
+
+describe('request delivery records the amount spent', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sends amount_spent only when delivering', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => response({ success: true, data: {} }));
+
+    await api.changeRequestStatus('r1', 'delivered', undefined, 1310.5);
+    await api.changeRequestStatus('r1', 'in_review');
+
+    const bodies = fetchMock.mock.calls.map(([, options]) =>
+      JSON.parse(options.body),
+    );
+    expect(bodies[0]).toEqual({ status: 'delivered', amount_spent: 1310.5 });
+    expect(bodies[1]).toEqual({ status: 'in_review' });
+    expect(fetchMock.mock.calls[0][1].method).toBe('PATCH');
+  });
+});

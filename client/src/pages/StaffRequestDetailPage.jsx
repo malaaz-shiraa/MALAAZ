@@ -43,7 +43,12 @@ import {
 import { ConfirmDialog, FormDialog } from '../components/ui/Dialog.jsx';
 import { Field } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
-import { formatDateTime, formatPeople, shortId } from '../lib/format.js';
+import {
+  formatDateTime,
+  formatEgp,
+  formatPeople,
+  shortId,
+} from '../lib/format.js';
 import {
   actorTypeLabels,
   aiAssessmentKindLabels,
@@ -243,7 +248,12 @@ export function StaffRequestDetailPage() {
         <span>{entry.newCenter.name}</span>
       </span>
     ),
-    body: entry.reason,
+    body:
+      entry.amountSpent !== null && entry.amountSpent !== undefined
+        ? [entry.reason, `المبلغ المصروف: ${formatEgp(entry.amountSpent)}`]
+            .filter(Boolean)
+            .join(' · ')
+        : entry.reason,
     meta: (
       <>
         {entry.staff?.displayName && <span>{entry.staff.displayName}</span>}
@@ -544,6 +554,11 @@ export function StaffRequestDetailPage() {
                   icon: MapPin,
                   value: item.sourceGovernorate ?? 'غير محددة',
                 },
+                item.amountSpent !== null &&
+                  item.amountSpent !== undefined && {
+                    term: 'المبلغ المصروف',
+                    value: formatEgp(item.amountSpent),
+                  },
                 item.priorityReason && {
                   term: 'سبب الأولوية',
                   value: item.priorityReason,
@@ -632,27 +647,44 @@ export function StaffRequestDetailPage() {
           </Alert>
         )}
       </ConfirmDialog>
-      <ConfirmDialog
+      <FormDialog
         open={dialog === 'deliver'}
         onClose={closeDialog}
-        tone="default"
-        title="تأكيد تسليم المساعدة؟"
-        description="سيُسجّل الطلب على أنه «تم التسليم». تأكد من وصول المساعدة فعليًا."
-        confirmLabel="تأكيد التسليم"
+        title="تأكيد تسليم المساعدة"
+        description="سيُسجّل الطلب على أنه «تم التسليم» مع المبلغ الذي صُرف عليه. تأكد من وصول المساعدة فعليًا."
+        submitLabel="تأكيد التسليم"
         loading={mutation.isPending}
-        onConfirm={() =>
+        error={errorMessage}
+        onSubmit={(form) => {
+          const amount = Number(String(form.get('amountSpent') ?? '').trim());
+          if (!Number.isFinite(amount) || amount <= 0) return;
           run(
-            () => api.changeRequestStatus(id, 'delivered'),
-            'تم تسجيل التسليم',
-          )
-        }
+            () => api.changeRequestStatus(id, 'delivered', undefined, amount),
+            'تم تسجيل التسليم والمصروف',
+          );
+        }}
       >
-        {errorMessage && (
-          <Alert tone="danger" role="alert">
-            {errorMessage}
-          </Alert>
-        )}
-      </ConfirmDialog>
+        <Field
+          label="المبلغ المصروف (بالجنيه)"
+          htmlFor="deliver-amount"
+          required
+          hint="يُسجّل مع التسليم ويظهر مجمّعًا في صفحة الشفافية."
+        >
+          <input
+            id="deliver-amount"
+            name="amountSpent"
+            type="number"
+            min="0.01"
+            max="10000000"
+            step="0.01"
+            inputMode="decimal"
+            dir="ltr"
+            required
+            autoFocus
+            aria-describedby="deliver-amount-hint"
+          />
+        </Field>
+      </FormDialog>
 
       <FormDialog
         open={Boolean(reasonConfig)}

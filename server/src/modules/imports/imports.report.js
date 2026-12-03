@@ -4,6 +4,9 @@ const SENSITIVE_REQUEST_FIELDS = new Set([
   'priority_reason',
 ]);
 
+// Donor names never appear in reports or logs.
+const SENSITIVE_DONATION_FIELDS = new Set(['donor_name']);
+
 export function createImportIssue({
   dataset,
   index = null,
@@ -13,7 +16,8 @@ export function createImportIssue({
   message,
 }) {
   const safeField =
-    dataset === 'requests' && SENSITIVE_REQUEST_FIELDS.has(field)
+    (dataset === 'requests' && SENSITIVE_REQUEST_FIELDS.has(field)) ||
+    (dataset === 'donations' && SENSITIVE_DONATION_FIELDS.has(field))
       ? '[sensitive-field]'
       : field;
 
@@ -44,7 +48,7 @@ export function addImportIssue(report, issue) {
 export function formatImportReport(report) {
   const lines = [`Dataset validation: ${report.valid ? 'PASSED' : 'FAILED'}`];
 
-  for (const name of ['centers', 'requests', 'guide']) {
+  for (const name of ['centers', 'requests', 'guide', 'donations']) {
     const dataset = report.datasets[name];
     if (!dataset) continue;
     lines.push(
