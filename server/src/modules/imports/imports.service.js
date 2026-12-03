@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   approvedDatasetHashes,
+  centerStatusFromSource,
   datasetSchemas,
   expectedDatasetCounts,
 } from './imports.schemas.js';
@@ -351,14 +352,14 @@ export function buildInitialImportPlan(
     phoneRaw: center.phone,
     source: center.source,
     managedBy: center.managed_by,
-    operationalStatus: center.operational_status,
+    operationalStatus: centerStatusFromSource[center.operational_status],
     statusNote: center.status_note,
     statusUpdatedAt: new Date(center.status_updated_at),
   }));
   const centerHistory = datasets.centers.map((center) => ({
     centerSourceId: center.id,
     fromStatus: null,
-    toStatus: center.operational_status,
+    toStatus: centerStatusFromSource[center.operational_status],
     statusNote: center.status_note,
     changedByStaffId: null,
     actorType: 'import',

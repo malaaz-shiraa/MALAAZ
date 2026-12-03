@@ -72,7 +72,7 @@ describe('dataset validation', () => {
     expect(result.report.valid).toBe(true);
     expect(result.report.datasets.centers.recordCount).toBe(495);
     expect(result.report.datasets.requests.recordCount).toBe(200);
-    expect(result.report.datasets.guide.recordCount).toBe(24);
+    expect(result.report.datasets.guide.recordCount).toBe(31);
   });
 
   it('rejects a missing field', () => {
@@ -146,6 +146,74 @@ describe('dataset validation', () => {
   });
 });
 
+describe('data schema v1 compatibility', () => {
+  it('accepts an out-of-service center with a note and maps it to MALAZ', () => {
+    const datasets = minimalValidDatasets();
+    datasets.centers[0].operational_status = 'out_of_service';
+    datasets.centers[0].status_note = 'انقطاع الكهرباء';
+
+    const validation = validateDatasetObjects(datasets, {
+      enforceCounts: false,
+    });
+    expect(validation.report.valid).toBe(true);
+    const plan = buildInitialImportPlan(
+      { ...validation, files: identities },
+      {
+        trackingHmacKey: 'test-only-key-material-of-at-least-32-bytes',
+        trackingCodeVersion: 1,
+        trackingHmacKeyVersion: 1,
+      },
+    );
+    expect(plan.centers[0]).toMatchObject({
+      operationalStatus: 'temporarily_closed',
+      statusNote: 'انقطاع الكهرباء',
+    });
+    expect(plan.centerHistory[0].toStatus).toBe('temporarily_closed');
+  });
+
+  it('rejects the shelter-only "full" state and unknown states', () => {
+    for (const state of ['full', 'closed']) {
+      const datasets = minimalValidDatasets();
+      datasets.centers[0].operational_status = state;
+      const result = validateDatasetObjects(datasets, { enforceCounts: false });
+      expect(result.report.valid).toBe(false);
+    }
+  });
+
+  it('requires amount_spent exactly for delivered requests', () => {
+    const cases = [
+      ['delivered', 1310, true],
+      ['delivered', null, false],
+      ['delivered', 0, false],
+      ['delivered', -5, false],
+      ['new', null, true],
+      ['in_review', 200, false],
+    ];
+    for (const [status, amount, valid] of cases) {
+      const datasets = minimalValidDatasets();
+      datasets.requests[0].status = status;
+      datasets.requests[0].amount_spent = amount;
+      const result = validateDatasetObjects(datasets, { enforceCounts: false });
+      expect(result.report.valid, `${status} ${amount}`).toBe(valid);
+    }
+  });
+
+  it('requires the amount_spent field to be present', () => {
+    const datasets = minimalValidDatasets();
+    delete datasets.requests[0].amount_spent;
+    const result = validateDatasetObjects(datasets, { enforceCounts: false });
+    expect(result.report.valid).toBe(false);
+  });
+
+  it('accepts the maternal guide category and the needs_revision state', () => {
+    const datasets = minimalValidDatasets();
+    datasets.guide[0].category = 'maternal';
+    datasets.guide[0].review_status = 'needs_revision';
+    const result = validateDatasetObjects(datasets, { enforceCounts: false });
+    expect(result.report.valid).toBe(true);
+  });
+});
+
 describe('initial import state decisions', () => {
   it('rejects existing application records', () => {
     const counts = { ...emptyCounts(), centers: 1 };
@@ -191,7 +259,7 @@ describe('initial import state decisions', () => {
             ? 495
             : datasetName === 'requests'
               ? 200
-              : 24,
+              : 31,
         insertedCount:
           datasetName === 'centers'
             ? 495
@@ -323,7 +391,7 @@ describe('transaction safety', () => {
         datasetName: 'guide',
         sha256: identities.guide.sha256,
         status: 'completed',
-        recordCount: 24,
+        recordCount: 31,
         insertedCount: 0,
       },
     ];

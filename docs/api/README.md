@@ -307,7 +307,7 @@ single-process demo.
 
 ### `GET /guide`
 
-Returns all 24 validated canonical articles in original source-array order.
+Returns all 31 validated canonical articles in original source-array order.
 Optional exact filters are `category` and `reviewStatus`. Each DTO contains:
 
 - `id`, `category`, `icon`, `title`, and `summary`;

@@ -365,15 +365,15 @@ describe('guide and new tracking format', () => {
     const service = createGuideService(createGuideRepository());
     const articles = await service.list({});
 
-    expect(articles).toHaveLength(24);
+    // Audited guide (2 Dec 2026): 31 articles, all reviewed, including the
+    // maternal-health category.
+    expect(articles).toHaveLength(31);
     expect(
       articles.filter(({ reviewStatus }) => reviewStatus === 'approved'),
-    ).toHaveLength(17);
+    ).toHaveLength(31);
     expect(
-      articles.filter(
-        ({ reviewStatus }) => reviewStatus === 'pending_expert_review',
-      ),
-    ).toHaveLength(7);
+      articles.filter(({ category }) => category === 'maternal'),
+    ).toHaveLength(5);
     expect(articles[0]).toMatchObject({
       id: 'gd_numbers_01',
       reviewStatus: 'approved',

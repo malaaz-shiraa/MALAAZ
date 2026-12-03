@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import {
+  Baby,
   BookOpen,
   Droplets,
   HandHeart,
@@ -34,6 +35,7 @@ const categories = {
   shelter: 'المأوى',
   hygiene: 'النظافة',
   wellbeing: 'الدعم النفسي',
+  maternal: 'الحمل والرضع',
 };
 export const categoryIcons = {
   all: LayoutGrid,
@@ -45,6 +47,7 @@ export const categoryIcons = {
   shelter: House,
   hygiene: Sparkles,
   wellbeing: HandHeart,
+  maternal: Baby,
 };
 
 function GuideSkeleton() {

@@ -11,13 +11,23 @@
 
 ## Source integrity baseline
 
-The audited files currently have these identities:
+The audited files (data schema v1, `data/schemas/malaz-data-schema.md`,
+2 Dec 2026) currently have these identities:
 
 | Dataset         | Records | SHA-256                                                            |
 | --------------- | ------: | ------------------------------------------------------------------ |
-| `centers.json`  |     495 | `7de119f77fccc4ac1515948ddf5ad90f4cb2dffbcff45f46c22d1ceacab2e498` |
-| `requests.json` |     200 | `31c953316aceae6f76a29dff6962300b820574ab0fc2091a0627f274f5810b32` |
-| `guide.json`    |      24 | `e083071824eebd70c6ef2f2794a3a7cfc80669197b095ed485409adcea82d95d` |
+| `centers.json`  |     495 | `bf203cfedef1dc571a3c4636dc022168b4f1eedd165065a56f8f42a41bd57f4e` |
+| `requests.json` |     200 | `0627801eb3bf27a2954d362ca3663e21b8a86724c39a2ef4fe7e3fc047ec0a15` |
+| `guide.json`    |      31 | `255264d797905cfce1a4302284a6ef2935ee6988aa361f2bc7a54a7d3f8eb244` |
+
+Schema v1 differences from the first baseline: centers may be
+`out_of_service` with a `status_note` (imported as MALAZ's
+`temporarily_closed`; the shelter-only `full` state is rejected because MALAZ
+stores no shelters), every request carries `amount_spent` (a positive EGP
+amount when `delivered`, otherwise `null`), and the guide adds the `maternal`
+category and the `needs_revision` review state. A database imported from the
+first baseline is never re-imported silently: `apply-initial` reports the
+changed hashes and stops.
 
 An importer reads these files but never writes to `data/source/`.
 

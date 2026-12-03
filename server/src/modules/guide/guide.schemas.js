@@ -12,9 +12,12 @@ export const guideListQuerySchema = z
         'shelter',
         'hygiene',
         'wellbeing',
+        'maternal',
       ])
       .optional(),
-    reviewStatus: z.enum(['approved', 'pending_expert_review']).optional(),
+    reviewStatus: z
+      .enum(['approved', 'pending_expert_review', 'needs_revision'])
+      .optional(),
   })
   .strict();
 
