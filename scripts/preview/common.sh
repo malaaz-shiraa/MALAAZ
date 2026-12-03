@@ -33,6 +33,7 @@ AI_PORT="${MALAZ_AI_PORT:-8000}"
 AI_URL="http://127.0.0.1:$AI_PORT"
 AI_TOKEN_FILE="$CONFIG_DIR/ai-service-token"
 AI_MODE_FILE="$CONFIG_DIR/ai-mode.env"
+# Legacy location, no longer read (Gemini settings live in ai/.env).
 GEMINI_ENV_FILE="$CONFIG_DIR/gemini.env"
 
 mkdir -p "$STATE_DIR" "$CONFIG_DIR" "$DATA_DIR"
