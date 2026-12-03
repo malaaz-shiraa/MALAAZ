@@ -16,7 +16,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "npm run test --workspaces --if-present",
-    "check:secrets": "node scripts/check-secrets.mjs"
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "test:scripts": "bash scripts/preview/tests/ai-smoke-cleanup.test.sh"
   },
   "engines": {
     "node": ">=24"

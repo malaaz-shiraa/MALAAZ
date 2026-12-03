@@ -23,7 +23,15 @@ const fail = (text) => (failures++, line('FAIL', text));
 const expect = (ok, text) =>
   ok ? line('ok', text) : (misses++, line('MISS', text));
 
+let quotaHit = false;
 async function post(path, body) {
+  // Cost-conscious: after a quota error, no further model calls.
+  if (quotaHit)
+    return {
+      status: 'skipped',
+      ms: 0,
+      body: { error: { code: 'SKIPPED_AFTER_QUOTA' } },
+    };
   const started = performance.now();
   const response = await fetch(`${BASE}${path}`, {
     method: 'POST',
@@ -35,6 +43,7 @@ async function post(path, body) {
   });
   const ms = Math.round(performance.now() - started);
   statuses.push(response.status);
+  if (response.status === 429) quotaHit = true;
   return {
     status: response.status,
     ms,
@@ -161,11 +170,25 @@ for (const [body0, check, label] of turnCases) {
 }
 
 console.log('— invalid input (no model call)');
-const invalid = await post('/v1/assess', { text: 'x', center_id: 'c1' });
+const invalid = await fetch(`${BASE}/v1/assess`, {
+  method: 'POST',
+  headers: {
+    'content-type': 'application/json',
+    authorization: `Bearer ${TOKEN}`,
+  },
+  body: JSON.stringify({ text: 'x', center_id: 'c1' }),
+});
 invalid.status === 400
   ? line('ok', 'unexpected field rejected (400)')
   : fail(`invalid input not rejected (${invalid.status})`);
 
+if (quotaHit) {
+  line(
+    'STOP',
+    'quota exhausted (429): remaining live calls skipped; rerun later',
+  );
+  process.exit(1);
+}
 console.log('— through MALAZ adapters');
 const remoteConfig = (url) => ({
   AI_PROVIDER: 'remote',

@@ -157,6 +157,67 @@ launch() {
   fail "$name did not start (see $STATE_DIR/$name.log)"
 }
 
+# ---- Temporary smoke-test service (scripts/preview/ai-service.sh smoke-test)
+# Its PID and port are kept in files (not shell locals), so cleanup works
+# from an EXIT trap after any exit path. Only a process positively
+# identified as this repository's uvicorn on the recorded port is stopped.
+SMOKE_PIDFILE="$STATE_DIR/ai-smoke.pid"
+SMOKE_PORTFILE="$STATE_DIR/ai-smoke.port"
+
+smoke_service_owned() {
+  local pid="${1:-}" port="${2:-}" args
+  [[ "$pid" =~ ^[0-9]+$ && "$port" =~ ^[0-9]+$ ]] || return 1
+  args="$(tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null)" || return 1
+  [[ "$args" == *"uvicorn assess_api:build_app"* && "$args" == *"--port $port "* ]]
+}
+
+SMOKE_CHILD=""
+
+stop_smoke_service() {
+  local pid="" port=""
+  # The foreground test client (started by smoke_test), if still running.
+  if [[ -n "${SMOKE_CHILD:-}" ]] && kill -0 "$SMOKE_CHILD" 2>/dev/null; then
+    kill -TERM "$SMOKE_CHILD" 2>/dev/null || true
+  fi
+  [[ -s "$SMOKE_PIDFILE" ]] && pid="$(head -c 16 "$SMOKE_PIDFILE" 2>/dev/null || true)"
+  [[ -s "$SMOKE_PORTFILE" ]] && port="$(head -c 8 "$SMOKE_PORTFILE" 2>/dev/null || true)"
+  if smoke_service_owned "$pid" "$port"; then
+    kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
+    for _ in $(seq 1 40); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.25
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+      kill -KILL -- "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null || true
+    fi
+    log "smoke test: temporary service on port $port stopped"
+  fi
+  rm -f "$SMOKE_PIDFILE" "$SMOKE_PORTFILE"
+}
+
+# Cleanup for every exit path: success, failure (fail → exit), failed
+# startup, unexpected service exit, SIGINT and SIGTERM.
+install_smoke_cleanup() {
+  trap stop_smoke_service EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+}
+
+# launch_smoke_service PORT COMMAND... : records port and PID first.
+launch_smoke_service() {
+  local port="$1"
+  shift
+  printf '%s' "$port" >"$SMOKE_PORTFILE"
+  rm -f "$SMOKE_PIDFILE"
+  setsid bash -c 'echo $$ >"$0"; exec "$@"' "$SMOKE_PIDFILE" "$@" \
+    >>"$STATE_DIR/ai-smoke.log" 2>&1 </dev/null &
+  for _ in $(seq 1 50); do
+    [[ -s "$SMOKE_PIDFILE" ]] && return 0
+    sleep 0.1
+  done
+  fail "temporary AI service did not start (see $STATE_DIR/ai-smoke.log)"
+}
+
 # Refuse to start a service on a port something else already holds;
 # otherwise a health check could pass against the wrong process.
 assert_port_free() {

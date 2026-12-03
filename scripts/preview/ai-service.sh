@@ -128,23 +128,27 @@ verify() {
 smoke_test() {
   require_python
   setup_tool check --require-models >/dev/null || fail "ai/.env is not ready: run scripts/preview/ai-service.sh verify"
-  local port token pidfile
+  # A temporary service left by an interrupted earlier run is stopped first.
+  stop_smoke_service
+  install_smoke_cleanup
+  local port token
   port="$("$AI_PYTHON" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
   token="$("$AI_PYTHON" -c 'import secrets; print(secrets.token_urlsafe(48), end="")')"
-  pidfile="$STATE_DIR/ai-smoke.pid"
   (
     cd "$AI_DIR"
-    setsid bash -c 'echo $$ >"$0"; exec "$@"' "$pidfile" env -i PATH="/usr/bin:/bin" HOME="$HOME" LANG=C.UTF-8 \
+    launch_smoke_service "$port" env -i PATH="/usr/bin:/bin" HOME="$HOME" LANG=C.UTF-8 \
       MALAZ_AI_SERVICE_TOKEN="$token" GEMINI_ENABLED=1 \
       "$AI_PYTHON" -m uvicorn assess_api:build_app --factory \
-      --host 127.0.0.1 --port "$port" --no-access-log --no-server-header --log-level warning \
-      >>"$STATE_DIR/ai-smoke.log" 2>&1 </dev/null &
+      --host 127.0.0.1 --port "$port" --no-access-log --no-server-header --log-level warning
   )
-  trap 'kill -TERM -"$(cat "$pidfile" 2>/dev/null)" 2>/dev/null || true; rm -f "$pidfile"' EXIT
   wait_for "http://127.0.0.1:$port/health" "temporary AI service"
   log "smoke test: temporary service on 127.0.0.1:$port (Gemini enabled, synthetic text only)"
+  # In the background + wait: a signal interrupts `wait` at once, so the
+  # EXIT trap cleans up immediately instead of after the client finishes.
   SMOKE_BASE_URL="http://127.0.0.1:$port" SMOKE_TOKEN="$token" \
-    node "$ROOT/scripts/preview/ai-smoke.mjs"
+    node "$ROOT/scripts/preview/ai-smoke.mjs" &
+  SMOKE_CHILD=$!
+  wait "$SMOKE_CHILD"
 }
 
 restart_api() {
