@@ -35,6 +35,7 @@ import {
   countLabel,
   formatDate,
   formatDateTime,
+  formatEgp,
   formatLongDay,
   formatNumber,
   formatPeople,
@@ -223,6 +224,70 @@ function UrgentQueue() {
             </li>
           ))}
         </ul>
+      )}
+    </Card>
+  );
+}
+
+// Financial summary in the session's scope (GET /dashboard/finance); the
+// full view is /staff/finance.
+function FinanceSummary() {
+  const finance = useQuery({
+    queryKey: ['dashboard-finance'],
+    queryFn: () => api.dashboardFinance().then((result) => result.data),
+  });
+  const data = finance.data;
+  const ownScope =
+    data?.donationsBasis === 'donations_earmarked_to_own_centers';
+  return (
+    <Card
+      title="الملخص المالي"
+      description={
+        ownScope
+          ? 'مصروفات مراكز منظمتك والتبرعات المخصصة لها.'
+          : 'التبرعات والمصروفات على مستوى المنصة.'
+      }
+      actions={
+        <Link
+          className={buttonClass({ size: 'sm', variant: 'ghost' })}
+          to="/staff/finance"
+        >
+          التفاصيل المالية
+        </Link>
+      }
+      className="gap-bottom"
+    >
+      {finance.isLoading ? (
+        <Skeleton width="100%" height={60} />
+      ) : finance.isError ? (
+        <ErrorState
+          error={finance.error}
+          onRetry={() => finance.refetch()}
+          title="تعذر تحميل الملخص المالي"
+        />
+      ) : (
+        <dl className="finance-summary">
+          <div>
+            <dt>{ownScope ? 'تبرعات مخصصة لمراكزكم' : 'إجمالي التبرعات'}</dt>
+            <dd className="tabular">{formatEgp(data.donations.total)}</dd>
+          </div>
+          <div>
+            <dt>المصروفات المسجلة</dt>
+            <dd className="tabular">{formatEgp(data.expenses.total)}</dd>
+          </div>
+          <div>
+            <dt>الطلبات المسلَّمة</dt>
+            <dd className="tabular">{formatNumber(data.requests.delivered)}</dd>
+          </div>
+          <div>
+            <dt>متوسط المصروف للطلب</dt>
+            <dd className="tabular">
+              {data.expenses.averagePerDelivered === null
+                ? '—'
+                : formatEgp(data.expenses.averagePerDelivered)}
+            </dd>
+          </div>
+        </dl>
       )}
     </Card>
   );
@@ -421,6 +486,8 @@ export function StaffDashboardPage() {
           )}
         </Card>
       </div>
+
+      <FinanceSummary />
 
       <OrgCentersMap platformAdmin={isPlatformAdmin} />
 

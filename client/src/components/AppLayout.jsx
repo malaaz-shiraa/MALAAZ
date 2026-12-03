@@ -1,5 +1,7 @@
 import {
   BookOpen,
+  ChartPie,
+  HandCoins,
   CloudUpload,
   HandHeart,
   House,
@@ -22,6 +24,8 @@ const primaryNavigation = [
   { to: '/centers', label: 'مراكز المساعدة', icon: MapPin },
   { to: '/track', label: 'متابعة طلب', icon: SearchCheck },
   { to: '/guide', label: 'دليل الطوارئ', icon: BookOpen },
+  { to: '/donate', label: 'تبرّع', icon: HandCoins },
+  { to: '/transparency', label: 'الشفافية', icon: ChartPie },
 ];
 
 const mobileNavigation = [
@@ -193,6 +197,8 @@ export function AppLayout() {
           </div>
           <nav className="footer-links" aria-label="روابط مفيدة">
             <Link to="/guide">افتح دليل الطوارئ</Link>
+            <Link to="/donate">تبرّع لدعم الاستجابة</Link>
+            <Link to="/transparency">الشفافية: أين تذهب التبرعات</Link>
             <Link to="/offline-requests">الطلبات المحفوظة على الجهاز</Link>
             <Link to="/staff">دخول الإدارة</Link>
           </nav>

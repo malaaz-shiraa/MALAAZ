@@ -1,5 +1,7 @@
 import {
   BookOpen,
+  ChartPie,
+  HandCoins,
   CircleCheck,
   ChevronLeft,
   HandHeart,
@@ -64,6 +66,19 @@ const quickLinks = [
     title: 'متابعة طلب سابق',
     body: 'أدخل كود المتابعة لمعرفة الحالة',
     tone: 'info',
+  },
+  {
+    to: '/donate',
+    icon: HandCoins,
+    title: 'تبرّع لدعم الاستجابة',
+    body: 'تبرع عام أو مخصص لبند أو مركز',
+  },
+  {
+    to: '/transparency',
+    icon: ChartPie,
+    title: 'أين تذهب التبرعات؟',
+    body: 'أرقام الشفافية المجمعة والبنود الناقصة',
+    tone: 'sand',
   },
 ];
 

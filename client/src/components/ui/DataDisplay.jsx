@@ -46,6 +46,7 @@ export function StatCard({
   icon: Icon,
   share,
   className = '',
+  format = formatNumber,
 }) {
   return (
     <article className={`stat-card stat-${tone} ${className}`}>
@@ -57,7 +58,7 @@ export function StatCard({
           </span>
         )}
       </div>
-      <strong className="stat-value tabular">{formatNumber(value)}</strong>
+      <strong className="stat-value tabular">{format(value)}</strong>
       {share !== undefined && (
         <span className="stat-meter" aria-hidden="true">
           <span style={{ inlineSize: `${share}%` }} />
@@ -240,7 +241,7 @@ export function Tabs({ tabs, label }) {
   );
 }
 
-export function BarList({ items, total }) {
+export function BarList({ items, total, format = formatNumber }) {
   return (
     <ul className="bar-list">
       {items.map((item) => {
@@ -250,7 +251,7 @@ export function BarList({ items, total }) {
             <div className="bar-list-row">
               <span>{item.label}</span>
               <span className="bar-list-value">
-                <strong className="tabular">{formatNumber(item.value)}</strong>
+                <strong className="tabular">{format(item.value)}</strong>
                 <small className="tabular">{share}%</small>
               </span>
             </div>

@@ -50,7 +50,7 @@ export function isCacheablePublicApiUrl(url, origin) {
 // Requests the service worker must never answer from or write to a cache.
 export function isSensitiveApiUrl(url) {
   return (
-    /^\/api\/v1\/(?:requests|tracking|auth|admin|dashboard)(?:\/|$)/.test(
+    /^\/api\/v1\/(?:requests|tracking|auth|admin|dashboard|donations|stats)(?:\/|$)/.test(
       url.pathname,
     ) || /^\/api\/v1\/centers\/[^/]+\/.+/.test(url.pathname)
   );

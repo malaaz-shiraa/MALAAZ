@@ -95,6 +95,8 @@ describe('PWA configuration', () => {
     ).toBe(false);
     expect(cacheable('/api/v1/dashboard/centers')).toBe(false);
     expect(cacheable('/api/v1/admin/centers')).toBe(false);
+    expect(cacheable('/api/v1/stats/public')).toBe(false);
+    expect(cacheable('/api/v1/donations')).toBe(false);
     expect(
       isCacheablePublicApiUrl(
         new URL('https://evil.test/api/v1/guide'),
@@ -105,7 +107,12 @@ describe('PWA configuration', () => {
       '/api/v1/centers/x/status',
       '/api/v1/admin/staff',
       '/api/v1/dashboard/summary',
+      '/api/v1/dashboard/finance',
       '/api/v1/auth/me',
+      // Financial data is always fetched fresh, never kept offline.
+      '/api/v1/donations',
+      '/api/v1/stats/public',
+      '/api/v1/stats/shortages',
     ])
       expect(isSensitiveApiUrl(new URL(path, origin))).toBe(true);
     expect(isSensitiveApiUrl(new URL('/api/v1/centers', origin))).toBe(false);

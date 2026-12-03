@@ -135,6 +135,11 @@ export const api = {
   changeCenterStatus: (id, body) =>
     staffMutation(`/centers/${id}/status`, 'PATCH', body),
   dashboardCenters: () => apiRequest('/dashboard/centers'),
+  // Financial summary scoped to the session (aggregates only).
+  dashboardFinance: () => apiRequest('/dashboard/finance'),
+  // Donors' names: platform administrators only (donations:read).
+  listDonations: (parameters = {}) =>
+    apiRequest(`/donations${queryString(parameters)}`),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
   // Same URLs the service worker warms for offline use (pwa/config.js).
@@ -172,6 +177,17 @@ export const api = {
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify({ center_id: centerId, text }),
     }),
+  // Public donation. The same key is reused for every retry of one donation,
+  // so a lost response never records it twice.
+  submitDonation: (donation, idempotencyKey) =>
+    apiRequest('/donations', {
+      method: 'POST',
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(donation),
+    }),
+  // Public aggregates (no donor or request data).
+  publicStats: () => apiRequest('/stats/public'),
+  fundingShortages: () => apiRequest('/stats/shortages'),
   // Citizen assistant: one message + structured context; stores nothing.
   conversationTurn: (turn, { signal } = {}) =>
     apiRequest('/conversation/turn', {

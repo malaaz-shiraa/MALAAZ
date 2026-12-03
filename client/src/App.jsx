@@ -70,6 +70,19 @@ const StaffUserDetailPage = named(
   () => import('./pages/StaffUserDetailPage.jsx'),
   'StaffUserDetailPage',
 );
+const StaffFinancePage = named(
+  () => import('./pages/StaffFinancePage.jsx'),
+  'StaffFinancePage',
+);
+const StaffDonationsPage = named(
+  () => import('./pages/StaffDonationsPage.jsx'),
+  'StaffDonationsPage',
+);
+const DonatePage = named(() => import('./pages/DonatePage.jsx'), 'DonatePage');
+const TransparencyPage = named(
+  () => import('./pages/TransparencyPage.jsx'),
+  'TransparencyPage',
+);
 const CenterOwnershipPage = named(
   () => import('./pages/CenterOwnershipPage.jsx'),
   'CenterOwnershipPage',
@@ -98,6 +111,7 @@ function App() {
                     element={<StaffRequestDetailPage />}
                   />
                   <Route path="centers/:id" element={<StaffCenterPage />} />
+                  <Route path="finance" element={<StaffFinancePage />} />
                   <Route path="access-denied" element={<AccessDeniedPage />} />
                   <Route element={<PlatformAdminRoute />}>
                     <Route
@@ -111,6 +125,7 @@ function App() {
                     <Route path="users" element={<StaffUsersPage />} />
                     <Route path="users/:id" element={<StaffUserDetailPage />} />
                     <Route path="centers" element={<AdminCentersPage />} />
+                    <Route path="donations" element={<StaffDonationsPage />} />
                     <Route
                       path="centers/:id/ownership"
                       element={<CenterOwnershipPage />}
@@ -130,6 +145,8 @@ function App() {
                   <Route path="centers/:id" element={<CenterDetailPage />} />
                   <Route path="guide" element={<GuidePage />} />
                   <Route path="guide/:id" element={<GuideArticlePage />} />
+                  <Route path="donate" element={<DonatePage />} />
+                  <Route path="transparency" element={<TransparencyPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Route>
               </Routes>

@@ -57,3 +57,36 @@ describe('request delivery records the amount spent', () => {
     expect(fetchMock.mock.calls[0][1].method).toBe('PATCH');
   });
 });
+
+describe('donations and finance API', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('sends the donation with its Idempotency-Key', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => response({ success: true, data: {} }));
+    const key = '6f1f0a3e-4b4c-4d1e-9f2a-1b2c3d4e5f60';
+    await api.submitDonation({ amount: 10, channel: 'card' }, key);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toMatch(/\/donations$/);
+    expect(options.method).toBe('POST');
+    expect(options.headers['Idempotency-Key']).toBe(key);
+    expect(JSON.parse(options.body)).toEqual({ amount: 10, channel: 'card' });
+  });
+
+  it('reads the public and scoped finance endpoints', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() => response({ success: true, data: {} }));
+    await api.publicStats();
+    await api.fundingShortages();
+    await api.dashboardFinance();
+    await api.listDonations({ page: 2, channel: '', anonymous: 'true' });
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual([
+      expect.stringMatching(/\/stats\/public$/),
+      expect.stringMatching(/\/stats\/shortages$/),
+      expect.stringMatching(/\/dashboard\/finance$/),
+      expect.stringMatching(/\/donations\?page=2&anonymous=true$/),
+    ]);
+  });
+});

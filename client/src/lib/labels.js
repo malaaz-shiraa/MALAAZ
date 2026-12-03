@@ -45,7 +45,29 @@ export const needTypeLabels = {
   shelter: 'مأوى',
   other: 'احتياج آخر',
   unknown: 'غير مصنّف',
+  unclassified: 'غير مصنّف',
 };
+
+// Donations (data schema v1).
+export const donationChannelLabels = {
+  vodafone_cash: 'فودافون كاش',
+  etisalat_cash: 'اتصالات كاش',
+  orange_cash: 'أورنج كاش',
+  instapay: 'إنستاباي',
+  bank_transfer: 'تحويل بنكي',
+  card: 'بطاقة بنكية',
+  in_kind: 'تبرع عيني',
+};
+
+export const donorTypeLabels = {
+  individual: 'فرد',
+  organization: 'منظمة',
+  company: 'شركة',
+  government: 'جهة حكومية',
+};
+
+// Need types in the order used across the finance screens.
+export const NEED_TYPES = ['food', 'water', 'medical', 'shelter', 'other'];
 
 export const membershipRoleLabels = {
   ngo_admin: 'مدير المنظمة',

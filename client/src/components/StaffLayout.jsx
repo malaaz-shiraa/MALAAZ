@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
+  HandCoins,
+  Wallet,
   MapPinned,
   ClipboardList,
   LayoutDashboard,
@@ -33,11 +35,13 @@ import { useToast } from './ui/Toast.jsx';
 const operations = [
   { to: '/staff', label: 'نظرة عامة', icon: LayoutDashboard, end: true },
   { to: '/staff/requests', label: 'طلبات المساعدة', icon: ClipboardList },
+  { to: '/staff/finance', label: 'المالية', icon: Wallet },
 ];
 const administration = [
   { to: '/staff/organizations', label: 'المنظمات', icon: Building2 },
   { to: '/staff/centers', label: 'المراكز', icon: MapPinned },
   { to: '/staff/users', label: 'حسابات الفريق', icon: UsersRound },
+  { to: '/staff/donations', label: 'سجل التبرعات', icon: HandCoins },
 ];
 
 function NavGroup({ label, items }) {
