@@ -32,6 +32,64 @@ def _answer(text: str) -> dict:
     }
 
 
+def _turn(contents: str) -> dict:
+    """A tiny synthetic stand-in for the conversation model."""
+    data = json.loads(contents.split("\n", 1)[1])
+    text, context = data["message"], data["context"]
+    draft, pending = context["draft"], context["pending_field"]
+    add, remove = [], []
+    for word, kind in (("بينزف", "medical"), ("دوا", "medical"), ("مياه", "water"), ("mayya", "water"),
+                       ("أكل", "food"), ("بطاطين", "shelter"), ("خيمة", "shelter")):
+        negated = re.search(rf"مش محتاجين {word}", text)
+        if word in text:
+            (remove if negated else add).append(kind)
+    add = [n for n in dict.fromkeys(add) if n not in remove]
+    remove = list(dict.fromkeys(remove))
+    value, status = None, "not_mentioned"
+    explicit = re.search(r"احنا (\d+)|(\d+) أفراد", text)
+    if explicit:
+        value, status = int(explicit.group(1) or explicit.group(2)), "stated"
+    elif "طفلين" in text:
+        value, status = 3, "proposed"
+    elif text.strip() == "أيوه" and draft["people_count_status"] == "proposed":
+        value, status = draft["people_count"], "stated"
+    elif "مش متأكد" in text and pending == "people_count":
+        status = "declined"
+    elif pending == "people_count" and re.fullmatch(r"\s*(\d+)\s*", text):
+        value, status = int(text.strip()), "stated"
+    intent, topic = "describe_need" if add or remove else "unclear", None
+    if "؟" in text and ("كود" in text or "اتابع" in text):
+        intent, topic, add, remove = "question", "tracking", [], []
+    elif "ماتش" in text:
+        intent = "out_of_scope"
+    elif text.strip() in ("السلام عليكم", "اهلا"):
+        intent = "greeting"
+    elif status in ("stated", "declined") and not add:
+        intent = "answer"
+    if text.startswith("لا ") and status == "stated":
+        intent = "correction"
+    question_field, question_text = None, None
+    if add and status == "not_mentioned" and draft["people_count_status"] == "not_mentioned":
+        question_field, question_text = "people_count", "كام واحد معاكم؟"
+    if "#unsafe-question" in text:
+        question_field, question_text = "people_count", "اتصل على 0100 وقولنا العدد"
+    return {
+        "intent": intent,
+        "need_types_add": add,
+        "need_types_remove": remove,
+        "people_count_value": value,
+        "people_count_status": status,
+        "adds_detail": bool(add or remove) or (pending in (None, "description", "needs") and intent not in ("greeting", "question", "out_of_scope")),
+        "is_urgent": "بينزف" in text,
+        "faq_topic": topic,
+        "confidence_need_types": 0.9 if add else 0.0,
+        "confidence_people_count": 0.9 if status == "stated" else 0.5,
+        "next_question_field": question_field,
+        "next_question_text": question_text,
+        "suggested_replies": [],
+    }
+
+
 class FakeModels:
     def __init__(self, delay_s: float = 0.0):
         self.calls = []
@@ -52,6 +110,21 @@ class FakeModels:
             raise ConnectionError("connection refused")
         if "#invalid-json" in text:
             return _Response("this is not json")
+        if getattr(config.get("response_schema"), "__name__", "") == "GeminiTurn":
+            body = _turn(text)
+            if "#extra-field" in text:
+                body["center_id"] = "c1"
+            if "#bad-topic" in text:
+                body["intent"], body["faq_topic"] = "question", "weather"
+            if "#overlap" in text:
+                body["need_types_add"], body["need_types_remove"] = ["food"], ["food"]
+            if "#count-mismatch" in text:
+                body["people_count_value"], body["people_count_status"] = 4, "not_mentioned"
+            if "#string-bool" in text:
+                body["is_urgent"] = "true"
+            if "#topic-without-question" in text:
+                body["faq_topic"] = "privacy"
+            return _Response(json.dumps(body, ensure_ascii=False))
         body = _answer(text)
         if "#string-bool" in text:
             body["is_urgent"] = "true"

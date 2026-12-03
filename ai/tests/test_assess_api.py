@@ -176,12 +176,13 @@ def test_invalid_json_media_type_and_size():
     assert client.post("/v1/assess", content=big, headers=headers).status_code == 413
 
 
-def test_only_two_routes_exist():
+def test_only_the_service_routes_exist():
     client, _ = make()
     for method, path in (("post", "/requests"), ("get", "/requests"), ("get", "/requests/MZ-1234"),
                          ("get", "/docs"), ("get", "/openapi.json")):
         assert getattr(client, method)(path, headers=AUTH).status_code == 404
     assert client.get("/v1/assess", headers=AUTH).status_code == 405
+    assert client.get("/v1/conversation/turn", headers=AUTH).status_code == 405
 
 
 def test_health_details_need_authentication():
@@ -222,3 +223,28 @@ def test_formula_matches_malaz_on_all_200_seed_requests():
             "حالة عاجلة" in parts, days_waiting=days, is_request="مش طلب مساعدة" not in parts,
         )
         assert (score, reason) == (row["priority_score"], row["priority_reason"]), row["id"]
+
+
+# ------------------------------------------- reviewed summary (assistant)
+def test_reviewed_summary_supersedes_retracted_and_corrected_text():
+    client, _ = make()
+    text = ("[ملخص راجعه المواطن] الاحتياجات: مياه، مأوى | عدد الأشخاص: 5\n"
+            "احنا 3 ومحتاجين أكل ومياه\nمش محتاجين أكل\nلا احنا 5 مش 3")
+    body = assess(client, text).json()
+    # The most critical confirmed need; the confirmed count; still Gemini.
+    assert (body["need_type"], body["people_count"]) == ("water", 5)
+    assert body["priority_score"] == 45 + 5
+    assert body["priority_reason"] == "احتياج مياه + 5 أفراد"
+    assert body["provider"] == "gemini"
+
+
+def test_reviewed_unknown_count_and_malformed_summary():
+    from reviewed_summary import parse_reviewed_summary
+    client, _ = make()
+    body = assess(client, "[ملخص راجعه المواطن] الاحتياجات: أكل | عدد الأشخاص: غير محدد\nاحنا 7 ومحتاجين أكل").json()
+    assert (body["need_type"], body["people_count"]) == ("food", None)
+    for bad in ("[ملخص راجعه المواطن] الاحتياجات: فلوس | عدد الأشخاص: 5",
+                "[ملخص راجعه المواطن] الاحتياجات: أكل | عدد الأشخاص: 900",
+                "[ملخص راجعه المواطن] الاحتياجات: أكل، أكل | عدد الأشخاص: 2",
+                "محتاجين أكل\n[ملخص راجعه المواطن] الاحتياجات: مياه | عدد الأشخاص: 2"):
+        assert parse_reviewed_summary(bad) is None

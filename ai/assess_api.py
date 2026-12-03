@@ -4,6 +4,9 @@
 #   POST /v1/assess   bearer-authenticated; {text, people_count, days_waiting}
 #                     → need, count, flags, priority (AI team's formula),
 #                       provider "gemini", fallback_used false
+#   POST /v1/conversation/turn  bearer-authenticated; one citizen message +
+#                     structured context → understanding (MALAZ's
+#                     conversation provider contract); stores nothing
 #   GET  /health      liveness; details only for an authenticated caller
 #
 # Nothing else: no request creation, storage, tracking, centers or lists
@@ -28,6 +31,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from assess_core import AssessError, AssessRequest, GeminiAnalyzer, Settings, assess
+from conversation_core import ConversationAnalyzer, TurnInput, valid_input
 
 MAX_BODY_BYTES = 32 * 1024
 log = logging.getLogger("malaz.assess")
@@ -45,14 +49,61 @@ def _authorized(request: Request, token: str) -> bool:
     return hmac.compare_digest(supplied.encode("utf-8"), token.encode("utf-8"))
 
 
-def create_app(settings: Optional[Settings] = None, analyzer=None) -> FastAPI:
+class _Rejected(Exception):
+    def __init__(self, response):
+        self.response = response
+
+
+async def _read_json(request: Request, token: str):
+    """Auth, media type, size limit and JSON parsing shared by both routes."""
+    if not _authorized(request, token):
+        raise _Rejected(_error(401, "UNAUTHORIZED"))
+    if not request.headers.get("content-type", "").lower().startswith("application/json"):
+        raise _Rejected(_error(415, "UNSUPPORTED_MEDIA_TYPE"))
+    declared = request.headers.get("content-length")
+    if declared and (not declared.isdigit() or int(declared) > MAX_BODY_BYTES):
+        raise _Rejected(_error(413, "BODY_TOO_LARGE"))
+    raw = b""
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_BODY_BYTES:
+            raise _Rejected(_error(413, "BODY_TOO_LARGE"))
+    try:
+        return json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        raise _Rejected(_error(400, "INVALID_JSON")) from None
+
+
+def create_app(settings: Optional[Settings] = None, analyzer=None, conversation=None) -> FastAPI:
     settings = settings or Settings.from_env()
     analyzer = analyzer or GeminiAnalyzer(settings)
-    # Bounded worker pool: a slow upstream can never pile up threads; when
-    # every worker is busy the service answers 503 at once.
+    conversation = conversation or ConversationAnalyzer(settings, analyzer.gateway)
+    # Bounded worker pool shared by both routes: a slow upstream can never
+    # pile up threads; when every worker is busy the service answers 503.
     pool = ThreadPoolExecutor(max_workers=settings.max_concurrency, thread_name_prefix="assess")
     slots = asyncio.Semaphore(settings.max_concurrency)
     app = FastAPI(title="MALAZ assessment service", docs_url=None, redoc_url=None, openapi_url=None)
+
+    async def run_bounded(kind: str, work, argument, deadline_ms: int):
+        """Runs one model call with the deadline; returns (result, error_response)."""
+        if slots.locked():
+            log.warning("%s refused: %s", kind, "SERVICE_BUSY")
+            return None, _error(503, "SERVICE_BUSY")
+        async with slots:
+            loop = asyncio.get_running_loop()
+            try:
+                result = await asyncio.wait_for(
+                    loop.run_in_executor(pool, work, argument), timeout=deadline_ms / 1000
+                )
+                return result, None
+            except asyncio.TimeoutError:
+                code, status = "GEMINI_TIMEOUT", 504
+            except AssessError as error:
+                code, status = error.code, error.status
+            except Exception:  # never leak provider exceptions
+                code, status = "INTERNAL_ERROR", 500
+        log.warning("%s failed: %s", kind, code)
+        return None, _error(status, code)
 
     @app.get("/health")
     async def health(request: Request):
@@ -63,22 +114,10 @@ def create_app(settings: Optional[Settings] = None, analyzer=None) -> FastAPI:
 
     @app.post("/v1/assess")
     async def assess_route(request: Request):
-        if not _authorized(request, settings.token):
-            return _error(401, "UNAUTHORIZED")
-        if not request.headers.get("content-type", "").lower().startswith("application/json"):
-            return _error(415, "UNSUPPORTED_MEDIA_TYPE")
-        declared = request.headers.get("content-length")
-        if declared and (not declared.isdigit() or int(declared) > MAX_BODY_BYTES):
-            return _error(413, "BODY_TOO_LARGE")
-        raw = b""
-        async for chunk in request.stream():
-            raw += chunk
-            if len(raw) > MAX_BODY_BYTES:
-                return _error(413, "BODY_TOO_LARGE")
         try:
-            payload = json.loads(raw)
-        except (ValueError, UnicodeDecodeError):
-            return _error(400, "INVALID_JSON")
+            payload = await _read_json(request, settings.token)
+        except _Rejected as rejected:
+            return rejected.response
         try:
             body = AssessRequest.model_validate(payload)
         except ValidationError:
@@ -86,27 +125,30 @@ def create_app(settings: Optional[Settings] = None, analyzer=None) -> FastAPI:
             return _error(400, "INVALID_REQUEST")
         if not body.text.strip():
             return _error(400, "INVALID_REQUEST")
-
-        if slots.locked():
-            log.warning("assessment refused: %s", "SERVICE_BUSY")
-            return _error(503, "SERVICE_BUSY")
-        async with slots:
-            loop = asyncio.get_running_loop()
-            try:
-                analysis = await asyncio.wait_for(
-                    loop.run_in_executor(pool, analyzer.analyze, body.text),
-                    timeout=settings.deadline_ms / 1000,
-                )
-            except asyncio.TimeoutError:
-                log.warning("assessment failed: %s", "GEMINI_TIMEOUT")
-                return _error(504, "GEMINI_TIMEOUT")
-            except AssessError as error:
-                log.warning("assessment failed: %s", error.code)
-                return _error(error.status, error.code)
-            except Exception:  # never leak provider exceptions
-                log.warning("assessment failed: %s", "INTERNAL_ERROR")
-                return _error(500, "INTERNAL_ERROR")
+        analysis, failure = await run_bounded("assessment", analyzer.analyze, body.text, settings.deadline_ms)
+        if failure:
+            return failure
         return JSONResponse(assess(body, analysis, settings.gemini_model), headers={"cache-control": "no-store"})
+
+    @app.post("/v1/conversation/turn")
+    async def conversation_route(request: Request):
+        try:
+            payload = await _read_json(request, settings.token)
+        except _Rejected as rejected:
+            return rejected.response
+        try:
+            turn = TurnInput.model_validate(payload)
+        except ValidationError:
+            return _error(400, "INVALID_REQUEST")
+        if not valid_input(turn):
+            return _error(400, "INVALID_REQUEST")
+        # Stateless: nothing from the turn is stored or logged.
+        answer, failure = await run_bounded(
+            "conversation", conversation.understand, turn, settings.conversation_deadline_ms
+        )
+        if failure:
+            return failure
+        return JSONResponse(answer, headers={"cache-control": "no-store"})
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(_request, exc):
