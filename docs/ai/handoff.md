@@ -6,6 +6,9 @@
 > MALAZ already implements and tests its side against it, with a local fake
 > service. MALAZ has not connected to the real service or to any model.
 
+> The citizen chat uses a second, separate contract for understanding chat
+> messages: [conversation-contract.md](conversation-contract.md).
+
 ## 1. Who does what
 
 | MALAZ (Express + PostgreSQL)                                     | AI service (FastAPI)              |

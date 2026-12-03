@@ -296,6 +296,19 @@ is used. Clients must display a persistent expert-review warning whenever
 - Retained HMAC-key configuration, lookup expiry, and compromised-key response.
 - Distributed rate limiting for more than one API process.
 
+## Citizen conversation
+
+`POST /api/v1/conversation/turn` is public (no account), rate limited to 40
+per minute per client, strictly validated, and stores nothing. It takes
+`{message, pending_field, draft, asked}`, where `draft` is
+`{has_description, need_types, people_count, people_count_status}`. It
+returns the merged `draft`, the `asked` list, `adds_detail`, `next` (`step`,
+`message`, `suggestions`), `understanding` and `provenance`.
+
+It never creates a request. The request is still created by
+`POST /api/v1/requests` after the citizen confirms. Contract:
+`docs/ai/conversation-contract.md`.
+
 ## AI (classification and priority)
 
 Every citizen submission is assessed once by the configured provider:

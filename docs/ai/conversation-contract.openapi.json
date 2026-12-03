@@ -1,0 +1,249 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MALAZ conversation provider (proposed contract)",
+    "version": "0.1.0-proposed",
+    "description": "PENDING CONFIRMATION BY THE AI TEAM. Understands one citizen chat message in a minimal structured context. Stores nothing, never creates requests, never chooses centers. Implemented on the MALAZ side by server/src/modules/conversation (conversation.contract.js). See docs/ai/conversation-contract.md.",
+    "x-status": "proposed-pending-confirmation"
+  },
+  "servers": [
+    {
+      "url": "{CONVERSATION_AI_REMOTE_BASE_URL}",
+      "variables": {
+        "CONVERSATION_AI_REMOTE_BASE_URL": {
+          "default": "https://conversation.example.internal"
+        }
+      }
+    }
+  ],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/v1/conversation/turn": {
+      "post": {
+        "operationId": "conversationTurn",
+        "summary": "Understand one citizen message",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/TurnInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Understanding. At most 16 KiB, within 2.5 s. Strict: unknown fields reject the answer.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TurnOutput" }
+              }
+            }
+          },
+          "401": { "description": "Missing or invalid key" },
+          "429": { "description": "Overloaded" },
+          "5XX": {
+            "description": "Failure; MALAZ answers with its local provider"
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "responses": { "200": { "description": "Ready (body not read)" } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer" }
+    },
+    "schemas": {
+      "NeedType": {
+        "type": "string",
+        "enum": ["food", "water", "medical", "shelter", "other"]
+      },
+      "NeedList": {
+        "type": "array",
+        "items": { "$ref": "#/components/schemas/NeedType" },
+        "maxItems": 5,
+        "uniqueItems": true
+      },
+      "PeopleCountStatus": {
+        "type": "string",
+        "enum": [
+          "not_mentioned",
+          "stated",
+          "proposed",
+          "declined",
+          "conflicting"
+        ]
+      },
+      "Field": {
+        "type": "string",
+        "enum": ["description", "needs", "people_count"]
+      },
+      "Draft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "has_description",
+          "need_types",
+          "people_count",
+          "people_count_status"
+        ],
+        "properties": {
+          "has_description": { "type": "boolean" },
+          "need_types": { "$ref": "#/components/schemas/NeedList" },
+          "people_count": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "maximum": 500
+          },
+          "people_count_status": {
+            "type": "string",
+            "enum": [
+              "not_mentioned",
+              "stated",
+              "proposed",
+              "declined",
+              "conflicting"
+            ]
+          }
+        },
+        "description": "people_count is set exactly when the status is stated or proposed. The description text itself is never sent."
+      },
+      "TurnInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["message", "context"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The latest citizen message only."
+          },
+          "context": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pending_field", "draft", "asked"],
+            "properties": {
+              "pending_field": {
+                "type": ["string", "null"],
+                "enum": [
+                  "description",
+                  "needs",
+                  "people_count",
+                  "center",
+                  "review",
+                  null
+                ]
+              },
+              "draft": { "$ref": "#/components/schemas/Draft" },
+              "asked": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/Field" },
+                "maxItems": 12
+              }
+            }
+          }
+        }
+      },
+      "TurnOutput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "intent",
+          "need_types",
+          "people_count",
+          "adds_detail",
+          "confidence",
+          "next_question",
+          "suggested_replies",
+          "provider",
+          "provider_version",
+          "fallback_used"
+        ],
+        "properties": {
+          "intent": {
+            "type": "string",
+            "enum": [
+              "describe_need",
+              "answer",
+              "correction",
+              "decline",
+              "greeting",
+              "not_request",
+              "unclear"
+            ]
+          },
+          "need_types": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["add", "remove"],
+            "properties": {
+              "add": { "$ref": "#/components/schemas/NeedList" },
+              "remove": { "$ref": "#/components/schemas/NeedList" }
+            },
+            "description": "A need may not appear in both lists."
+          },
+          "people_count": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["value", "status"],
+            "properties": {
+              "value": {
+                "type": ["integer", "null"],
+                "minimum": 1,
+                "maximum": 500
+              },
+              "status": { "$ref": "#/components/schemas/PeopleCountStatus" }
+            },
+            "description": "value is set exactly when the status is stated or proposed. Never invent a count: implied counts are proposed."
+          },
+          "adds_detail": {
+            "type": "boolean",
+            "description": "true when the message describes the need and should join the citizen's description"
+          },
+          "confidence": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["need_types", "people_count"],
+            "properties": {
+              "need_types": { "type": "number", "minimum": 0, "maximum": 1 },
+              "people_count": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
+          "next_question": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["field", "text"],
+            "properties": {
+              "field": {
+                "type": ["string", "null"],
+                "enum": ["description", "needs", "people_count", null]
+              },
+              "text": { "type": "string", "minLength": 1, "maxLength": 300 }
+            },
+            "description": "Optional wording; used only when field equals the question MALAZ's rules chose."
+          },
+          "suggested_replies": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1, "maxLength": 40 },
+            "maxItems": 4
+          },
+          "provider": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_.-]{0,39}$"
+          },
+          "provider_version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}$"
+          },
+          "fallback_used": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

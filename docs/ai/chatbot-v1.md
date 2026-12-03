@@ -1,5 +1,11 @@
 # MALAZ citizen conversation — first implementation
 
+> **Superseded in part.** The chat now understands free-form messages through
+> `POST /api/v1/conversation/turn` (a deterministic provider today), with these
+> guided questions kept as the fallback. See
+> [conversation-contract.md](conversation-contract.md). The request text is now
+> sent verbatim (a count is added, never cut out).
+
 ## Scope
 
 This release adds an optional guided conversation at `/chat`. The existing citizen form at `/request` remains unchanged and is still available from the home page and the chat screen.
