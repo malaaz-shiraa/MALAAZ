@@ -3,6 +3,7 @@ import { createMockClassificationProvider } from './providers/mock-classificatio
 import { createMockPriorityProvider } from './providers/mock-priority.provider.js';
 import { createRemoteAssessmentProvider } from './providers/remote-assessment.provider.js';
 import { createResilientAiService } from './resilient-ai.service.js';
+import { applyReviewedSummary } from './reviewed-summary.js';
 
 export function createDefaultAiService() {
   return createAiService({
@@ -20,7 +21,23 @@ export { createResilientAiService } from './resilient-ai.service.js';
 // error or invalid answer falls back to the local provider, recorded with
 // honest provenance. The remote adapter aborts its own HTTP request first;
 // the wrapper's deadline is a little longer, as a safety net.
-export function createConfiguredAiService({ config, logger, fetchImpl } = {}) {
+// Every provider's answer honours the summary the citizen reviewed in the
+// assistant (reviewed-summary.js): confirmed needs and count supersede
+// retracted or corrected statements in the free text.
+function withReviewedSummary(service) {
+  return {
+    ...service,
+    async assessRequest(text) {
+      return applyReviewedSummary(text, await service.assessRequest(text));
+    },
+  };
+}
+
+export function createConfiguredAiService(options = {}) {
+  return withReviewedSummary(createProviderService(options));
+}
+
+function createProviderService({ config, logger, fetchImpl } = {}) {
   if (config?.AI_PROVIDER !== 'remote') {
     const local = createDefaultAiService();
     return {
