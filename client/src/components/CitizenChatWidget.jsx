@@ -196,6 +196,7 @@ export function CitizenChatWidget() {
         type="button"
         className="citizen-chat-launcher"
         aria-label={open ? 'إغلاق مساعد ملاذ' : 'افتح مساعد ملاذ'}
+        title={open ? 'إغلاق مساعد ملاذ' : 'مساعد ملاذ'}
         aria-expanded={open}
         aria-controls="citizen-chat-panel"
         onClick={() => (open ? closeChat() : showChat())}

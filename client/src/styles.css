@@ -6734,6 +6734,71 @@ input[dir='ltr'] {
     padding: var(--space-3);
   }
 }
+/* The closed launcher never covers page content: it has a place of its own.
+   Phones (tab bar): a slot at the inline end of the tab bar. Wider screens:
+   a lane at the inline end of the page, taken from the side margin when it
+   is wide enough and otherwise from the content width. */
+@media (max-width: 720px) {
+  .mobile-tabbar {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 60px;
+  }
+  .citizen-chat-widget {
+    --chat-gap: 6px;
+    inset-block-end: calc(
+      env(safe-area-inset-bottom) + (var(--tabbar-height) - 48px) / 2
+    );
+  }
+  .citizen-chat-launcher {
+    inline-size: 48px;
+    block-size: 48px;
+    min-inline-size: 48px;
+    min-block-size: 48px;
+    box-shadow: 0 6px 16px -6px rgb(12 90 81 / 45%);
+  }
+}
+@media (min-width: 721px) {
+  .site-shell {
+    --chat-lane: 64px;
+  }
+  .site-shell .container {
+    width: auto;
+    margin-inline-start: max(
+      var(--space-6),
+      calc((100% - var(--container)) / 2)
+    );
+    margin-inline-end: max(
+      calc(var(--space-6) + var(--chat-lane)),
+      calc((100% - var(--container)) / 2)
+    );
+  }
+  .site-shell .container.narrow {
+    margin-inline-start: max(
+      var(--space-6),
+      calc((100% - var(--container-narrow)) / 2)
+    );
+    margin-inline-end: max(
+      calc(var(--space-6) + var(--chat-lane)),
+      calc((100% - var(--container-narrow)) / 2)
+    );
+  }
+}
+/* Below 1600px the side margin cannot hold the labelled launcher: icon only
+   (the accessible name and tooltip still say "مساعد ملاذ"). */
+@media (min-width: 721px) and (max-width: 1599px) {
+  .citizen-chat-launcher {
+    inline-size: 56px;
+    padding: 0;
+  }
+  .citizen-chat-launcher-label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
 /* Short visible area (landscape phones, on-screen keyboard open): keep the
    conversation and the composer, drop secondary chrome. */
 @media (max-height: 560px) {
