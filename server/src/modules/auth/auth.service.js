@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import argon2 from 'argon2';
 import { ApiError } from '../../lib/api-error.js';
 import { digestSecret } from '../../middleware/authorization.js';
+import { passwordPolicyIssues } from '../../security/password-policy.js';
 const SESSION_MS = 8 * 60 * 60 * 1000;
 const passwordOptions = {
   type: argon2.argon2id,
@@ -56,7 +57,7 @@ export function createAuthService(prisma) {
     async changePassword({ staffUserId, currentPassword, newPassword }) {
       const user = await prisma.staffUser.findUnique({
         where: { id: staffUserId },
-        select: { passwordHash: true },
+        select: { passwordHash: true, usernameNormalized: true },
       });
       if (
         !user ||
@@ -69,6 +70,11 @@ export function createAuthService(prisma) {
           'INVALID_CREDENTIALS',
           'Invalid username or password',
         );
+      const issues = passwordPolicyIssues(newPassword, {
+        username: user.usernameNormalized,
+      });
+      if (issues.length)
+        throw new ApiError(400, 'WEAK_PASSWORD', issues.join('; '));
       const passwordHash = await hashStaffPassword(newPassword);
       await prisma.$transaction([
         prisma.staffUser.update({

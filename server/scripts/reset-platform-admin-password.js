@@ -2,6 +2,7 @@ import { stdin, stdout } from 'node:process';
 
 import { prisma, disconnectDatabase } from '../src/database/prisma.js';
 import { hashStaffPassword } from '../src/modules/auth/auth.service.js';
+import { assertPasswordPolicy } from '../src/security/password-policy.js';
 
 const username = process.argv[2]?.trim().toLowerCase();
 
@@ -39,7 +40,7 @@ function readHidden(label) {
 }
 
 function validatePassword(password) {
-  if (password.length === 0) throw new Error('Password must not be empty');
+  assertPasswordPolicy(password, { username });
 }
 
 if (!username || !stdin.isTTY || !stdout.isTTY) {

@@ -23,11 +23,18 @@ import { FormDialog } from '../components/ui/Dialog.jsx';
 import { Field, PasswordInput, SearchInput } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { countLabel, formatRelative, nouns } from '../lib/format.js';
+import {
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_RULES_HINT,
+  isPasswordRejection,
+  passwordProblem,
+} from '../lib/password-policy.js';
 
 export function StaffUsersPage() {
   const [search, setSearch] = useState('');
   const [creating, setCreating] = useState(false);
   const [mismatch, setMismatch] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
   const client = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
@@ -52,6 +59,9 @@ export function StaffUsersPage() {
       return;
     }
     setMismatch(false);
+    const problem = passwordProblem(data.get('password'), data.get('username'));
+    setPasswordError(problem);
+    if (problem) return;
     create.mutate({
       username: data.get('username'),
       displayName: data.get('displayName'),
@@ -75,6 +85,7 @@ export function StaffUsersPage() {
             onClick={() => {
               create.reset();
               setMismatch(false);
+              setPasswordError('');
               setCreating(true);
             }}
           >
@@ -197,9 +208,13 @@ export function StaffUsersPage() {
         error={
           mismatch
             ? 'كلمتا المرور غير متطابقتين.'
-            : create.isError
-              ? 'تعذر إنشاء الحساب. تحقق من عدم تكرار اسم المستخدم.'
-              : undefined
+            : passwordError
+              ? passwordError
+              : create.isError
+                ? isPasswordRejection(create.error)
+                  ? `كلمة المرور لا تستوفي الشروط: ${PASSWORD_RULES_HINT}`
+                  : 'تعذر إنشاء الحساب. تحقق من عدم تكرار اسم المستخدم.'
+                : undefined
         }
         onSubmit={submit}
       >
@@ -230,12 +245,13 @@ export function StaffUsersPage() {
           label="كلمة مرور مؤقتة"
           htmlFor="new-password"
           required
-          hint="شاركها مع صاحب الحساب عبر قناة آمنة."
+          hint={`${PASSWORD_RULES_HINT} شاركها مع صاحب الحساب عبر قناة آمنة.`}
         >
           <PasswordInput
             id="new-password"
             name="password"
             required
+            minLength={PASSWORD_MIN_LENGTH}
             autoComplete="new-password"
             aria-describedby="new-password-hint"
           />

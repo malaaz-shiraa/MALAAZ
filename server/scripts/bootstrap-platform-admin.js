@@ -1,6 +1,7 @@
 import { stdin, stdout } from 'node:process';
 import { prisma, disconnectDatabase } from '../src/database/prisma.js';
 import { hashStaffPassword } from '../src/modules/auth/auth.service.js';
+import { assertPasswordPolicy } from '../src/security/password-policy.js';
 
 const username = process.argv[2]?.trim().toLowerCase();
 const displayName = process.argv[3]?.trim();
@@ -42,7 +43,7 @@ if (!username || !displayName || !stdin.isTTY) {
   const password = await readHiddenPassword('Password: ');
   const confirmation = await readHiddenPassword('Confirm password: ');
   try {
-    if (password.length === 0) throw new Error('Password must not be empty');
+    assertPasswordPolicy(password, { username });
     if (password !== confirmation) throw new Error('Passwords do not match');
     const exists = await prisma.staffUser.count({
       where: { isPlatformAdmin: true },

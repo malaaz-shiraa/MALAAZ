@@ -25,36 +25,62 @@ function fakePrisma(user) {
 }
 
 describe('staff authentication service', () => {
-  it('accepts simple non-empty passwords without trimming and requires confirmation', () => {
+  it('keeps existing passwords valid at login but applies the policy to new ones', () => {
+    // Login accepts any existing password unchanged (not trimmed).
     expect(
       loginSchema.parse({ username: 'admin', password: 'a' }).password,
     ).toBe('a');
     expect(
       loginSchema.parse({ username: 'admin', password: '  ' }).password,
     ).toBe('  ');
+    // New passwords: not trimmed, at least 12 characters, confirmed,
+    // different from the current one, not common.
     expect(
       changePasswordSchema.parse({
         currentPassword: 'a',
-        newPassword: ' b ',
-        newPasswordConfirmation: ' b ',
+        newPassword: ' river lantern 42 ',
+        newPasswordConfirmation: ' river lantern 42 ',
       }).newPassword,
-    ).toBe(' b ');
+    ).toBe(' river lantern 42 ');
+    for (const [newPassword, confirmation] of [
+      ['short-pass', 'short-pass'],
+      ['river lantern 42', 'river lantern 43'],
+      ['password1234', 'password1234'],
+      ['aaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaa'],
+    ])
+      expect(() =>
+        changePasswordSchema.parse({
+          currentPassword: 'a',
+          newPassword,
+          newPasswordConfirmation: confirmation,
+        }),
+      ).toThrow();
     expect(() =>
       changePasswordSchema.parse({
-        currentPassword: 'a',
-        newPassword: 'b',
-        newPasswordConfirmation: 'c',
+        currentPassword: 'river lantern 42',
+        newPassword: 'river lantern 42',
+        newPasswordConfirmation: 'river lantern 42',
       }),
     ).toThrow();
     expect(
       createStaffSchema.parse({
         username: 'user',
         displayName: 'User',
-        password: '1',
-        passwordConfirmation: '1',
+        password: 'river lantern 42',
+        passwordConfirmation: 'river lantern 42',
         memberships: [],
       }).password,
-    ).toBe('1');
+    ).toBe('river lantern 42');
+    for (const password of ['1', 'operator.one-2026', 'qwerty123456'])
+      expect(() =>
+        createStaffSchema.parse({
+          username: 'operator.one',
+          displayName: 'User',
+          password,
+          passwordConfirmation: password,
+          memberships: [],
+        }),
+      ).toThrow();
   });
 
   it('uses Argon2id and persists only session digests', async () => {

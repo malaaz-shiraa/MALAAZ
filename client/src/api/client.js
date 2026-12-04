@@ -129,6 +129,13 @@ export const api = {
   getCenterOwnership: (id) => apiRequest(`/admin/centers/${id}/ownership`),
   changeCenterOwnership: (id, body) =>
     staffMutation(`/admin/centers/${id}/ownership`, 'PUT', body),
+  // Platform-admin center management (create / edit; audited).
+  createCenter: (body) => staffMutation('/admin/centers', 'POST', body),
+  updateCenter: (id, body) =>
+    staffMutation(`/admin/centers/${id}`, 'PATCH', body),
+  // Revokes every session of the account, this one included (204).
+  changePassword: (body) =>
+    staffMutation('/auth/change-password', 'POST', body),
   // Unified staff route: platform admins (any center) and NGO admins (own
   // centers). The server decides per center.
   centerStatus: (id) => apiRequest(`/centers/${id}/status`),

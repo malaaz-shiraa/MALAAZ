@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+import {
+  PASSWORD_MAX_LENGTH,
+  refinePassword,
+} from '../../security/password-policy.js';
+
 export const idParamsSchema = z.object({ id: z.uuid() }).strict();
 export const membershipParamsSchema = z
   .object({ id: z.uuid(), membershipId: z.uuid() })
@@ -28,8 +33,8 @@ export const createStaffSchema = z
       .max(100)
       .regex(/^[a-zA-Z0-9._-]+$/),
     displayName: z.string().trim().min(2).max(160),
-    password: z.string().min(1),
-    passwordConfirmation: z.string().min(1),
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    passwordConfirmation: z.string().min(1).max(PASSWORD_MAX_LENGTH),
     memberships: z
       .array(
         z.object({ organizationId: z.uuid(), role: membershipRole }).strict(),
@@ -41,7 +46,13 @@ export const createStaffSchema = z
   .refine((body) => body.password === body.passwordConfirmation, {
     message: 'Passwords do not match',
     path: ['passwordConfirmation'],
-  });
+  })
+  .superRefine((body, context) =>
+    refinePassword(body.password, context, {
+      path: ['password'],
+      username: body.username,
+    }),
+  );
 export const createMembershipSchema = z
   .object({ organizationId: z.uuid(), role: membershipRole })
   .strict();

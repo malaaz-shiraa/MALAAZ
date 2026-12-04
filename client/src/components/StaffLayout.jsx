@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
   HandCoins,
+  KeyRound,
   Wallet,
   MapPinned,
   ClipboardList,
@@ -27,6 +28,7 @@ import { useAuth } from '../auth/AuthProvider.jsx';
 import { labelFor, staffRoleLabels } from '../lib/labels.js';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { BrandMark } from './AppLayout.jsx';
+import { ChangePasswordDialog } from './ChangePasswordDialog.jsx';
 import { Button, Spinner } from './ui/Button.jsx';
 import { LoadingState } from './Feedback.jsx';
 import { Avatar } from './ui/DataDisplay.jsx';
@@ -76,6 +78,7 @@ export function StaffLayout() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -209,6 +212,15 @@ export function StaffLayout() {
           </div>
           <Button
             variant="ghost"
+            icon={KeyRound}
+            onClick={() => setChangingPassword(true)}
+            className="staff-logout"
+            aria-label="تغيير كلمة المرور"
+          >
+            <span className="staff-logout-label">كلمة المرور</span>
+          </Button>
+          <Button
+            variant="ghost"
             icon={LogOut}
             onClick={logout}
             loading={signingOut}
@@ -218,6 +230,11 @@ export function StaffLayout() {
             <span className="staff-logout-label">تسجيل الخروج</span>
           </Button>
         </header>
+        <ChangePasswordDialog
+          open={changingPassword}
+          onClose={() => setChangingPassword(false)}
+          username={user.username}
+        />
         <main id="staff-content" className="staff-content" tabIndex={-1}>
           <Suspense fallback={<LoadingState />}>
             <Outlet />
