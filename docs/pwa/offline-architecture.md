@@ -14,6 +14,17 @@ offline fallback. Registration is immediate, but a waiting update is activated
 only after the citizen selects **تحديث الآن**. Activation removes obsolete
 `malaz-*` caches and claims open clients.
 
+**Icons.** `client/public/icons/malaz.svg` is the only source logo. Run
+`node scripts/generate-icons.mjs` after changing it: it writes the square
+`malaz-icon.svg`, `icon-192/512.png`, the maskable `icon-maskable-192/512.png`
+(artwork inside the 80% safe circle, verified pixel by pixel),
+`apple-touch-icon.png` and `client/public/favicon.ico`, all on the logo's own
+background colour, never stretched or cropped. The manifest lists them in
+`client/src/pwa/config.js`. The source logo and the large PNGs aren't
+precached (`globIgnores` in `vite.config.js`). When cached public data
+changes shape, bump `PUBLIC_API_CACHE_NAME` (now `malaz-public-api-v2`) so
+old entries are dropped at activation.
+
 Background Sync registers the `malaz-sync-requests` tag where supported. The
 service worker only notifies open clients; request bodies remain in IndexedDB
 and synchronization uses the same foreground service. Startup, `online`, page

@@ -37,11 +37,25 @@ Query parameters:
 | `minLng`, `maxLng` | number pair | Longitude bounds; both required together                             |
 
 Response items contain `id`, `name`, `type`, `location`, `phone`, `managedBy`,
-`operationalStatus`, `statusNote`, and `statusUpdatedAt`.
+`source`, `operationalStatus`, `statusNote`, and `statusUpdatedAt`.
+
+Public-launch rules (migration `20261204130000_public_launch_safety`):
+
+- **Demonstration centers are never public.** Rows with
+  `centers.is_demonstration = true` (the 12 synthetic aid centers of the
+  baseline) are excluded from this list, from `GET /centers/:id` (404), from
+  public statistics and from every citizen routing path.
+- **Unpublished phones.** When `centers.phone_public = false`, `phone` is
+  `null`. The number stays stored in `phone_raw` and is visible to platform
+  administrators. The 29 OSM records whose numbers are all Egyptian mobile
+  numbers were set this way at migration time.
+- `source` (`osm`, `staff`, …) lets the client credit OpenStreetMap (ODbL)
+  on records that come from it.
 
 ### `GET /centers/:id`
 
-Returns the same center DTO. Invalid UUIDs return 400; missing centers return 404.
+Returns the same center DTO. Invalid UUIDs return 400; missing and
+demonstration centers return 404.
 
 ## Public request submission
 
@@ -65,7 +79,17 @@ client-supplied workflow or priority values are rejected. The browser may use
 GPS locally to choose a center, but sends only the center UUID and Arabic request
 text. Text is required and limited to 5,000 characters.
 
-The server revalidates that the center is an active aid center. It assesses
+`center_id` may be `null` when no verified aid center is available. The
+request is then **pending triage**: it is stored without a center
+(`assistance_requests.center_id IS NULL`), only platform administrators see it,
+and they route it with `POST /requests/:id/reassign`. The citizen is told this
+before and after submitting. A request without a center can be `new`,
+`rejected` or `cancelled` only (database CHECK
+`assistance_requests_center_required_check`); accepting or delivering it first
+needs a center (`409 CENTER_ASSIGNMENT_REQUIRED`).
+
+When `center_id` is set, the server revalidates that it is an active,
+non-demonstration aid center. It assesses
 the text once, before the transaction, with the configured AI provider (local
 deterministic rules by default; see `docs/ai/integration.md`). Then it creates
 the request, initial `new` status history, and two immutable AI assessment rows
@@ -81,10 +105,13 @@ The first successful response is `201` with `Idempotency-Replayed: false`:
     "tracking_code": "MZ-7K9D-4Q2H-X8PM",
     "status": "new",
     "created_at": "2026-11-27T00:00:00.000Z",
-    "urgent": false
+    "urgent": false,
+    "pending_triage": false
   }
 }
 ```
+
+`pending_triage` is `true` when the request was submitted without a center.
 
 `urgent` is the AI's advisory urgency flag. When it is `true`, the citizen app
 reminds the citizen to call the ambulance (123). It never changes the workflow.
@@ -131,6 +158,7 @@ provider internals, or audit rows.
 | `status`                   | enum         | `new`, `in_review`, `delivered`, `rejected`, `cancelled`                                             |
 | `needType`                 | enum         | `food`, `medical`, `water`, `shelter`, `other`                                                       |
 | `centerId`                 | UUID         | Current assigned center                                                                              |
+| `pendingTriage`            | `true`       | Requests without a center (platform administrators; others always get an empty page)                 |
 | `createdFrom`, `createdTo` | ISO datetime | Inclusive; from must not exceed to                                                                   |
 | `prioritySort`             | enum         | `asc` or `desc`; sorts effective priority (latest override, otherwise AI recommendation), nulls last |
 
@@ -170,7 +198,8 @@ transaction as the request update.
 ### `POST /requests/:id/reopen`
 
 Platform administrator only. Requires a reason and reopens a terminal request
-to `in_review`, appending status history atomically. Reopening a delivered
+to `in_review` (to `new` when it has no center yet), appending status history
+atomically. Reopening a delivered
 request clears its `amount_spent` (it is no longer delivered); the delivery's
 history row keeps the amount.
 
@@ -180,8 +209,10 @@ history row keeps the amount.
 { "centerId": "uuid", "reason": "..." }
 ```
 
-The implementation transactionally validates an active aid center, conditionally
-updates a `new` or `in_review` request, and appends assignment history. NGO
+The implementation transactionally validates an active, non-demonstration aid
+center, conditionally updates a `new` or `in_review` request, and appends
+assignment history. Routing a pending-triage request records
+`previousCenterId: null` in that history. NGO
 administrators are limited to active aid centers in the same organization;
 platform administrators may perform an explicit cross-organization reassignment.
 
@@ -319,10 +350,14 @@ Successful responses contain the approved citizen-tracking contract
     "city": "…",
     "governorate": "…",
     "operationalStatus": "active"
-  }
+  },
+  "pendingTriage": false
 }
 ```
 
+- `pendingTriage` is `true` while the request has no center yet (submitted
+  when no verified center was available); `center` is then `null`. The code
+  keeps working after the request is routed, and its history is preserved.
 - `history` holds recorded status changes only: at most 50, oldest first.
   Entries with the same timestamp follow the status chain (`from → to`), with a
   stable fallback. An entry without a timestamp has `"at": null` and is listed

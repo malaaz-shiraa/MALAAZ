@@ -1,0 +1,23 @@
+MALAZ v1.2.0: public launch
+
+First stable release. Runs the public site https://malaaz.0xcode7.xyz.
+Release notes: docs/release/v1.2.0-notes.md
+Production runbook: docs/release/production-deployment.md
+Documentation: docs/release/README.md
+
+Changes since v1.2.0-rc.1:
+- demonstration centers are never shown publicly or routed to
+- 29 possibly personal mobile numbers are no longer published (kept)
+- OpenStreetMap / ODbL attribution on center pages
+- requests go to pending triage when no verified aid center exists;
+  platform administrators route them (tracking codes and history kept)
+- center create/edit for platform administrators, validated and audited
+- donations are stated as recorded for manual processing, never collected
+- staff password policy (12+ characters, deny-list) and self-service
+  password change; MFA deliberately deferred (security-review 2.2)
+- new logo and generated PWA icons (maskable safe zone verified)
+- migration #12 (20261204130000_public_launch_safety): additive; deletes
+  and renames nothing. A code-only rollback to rc.1 would republish the
+  hidden data: restore the pre-migration backup instead.
+
+AI: local rules only; Gemini disabled.

@@ -6,27 +6,29 @@ For the engineer or team taking over MALAZ. Read this first, then
 
 ## 1. State of the project
 
-- **Branch:** `feature/citizen-chatbot-floating-widget`.
-  - It has been pushed to the GitHub remote `origin`.
-  - It is not merged into `main`, and `main` isn't on GitHub.
-- **Current release candidate:** `v1.2.0-rc.1`.
-  - It's an annotated tag on commit `7dc9819`, and it exists on GitHub.
-  - Its notes are in [v1.2.0-rc.1-notes.md](v1.2.0-rc.1-notes.md).
-  - The GitHub Release for it has **not** been published yet.
-  - It's a release candidate, not a production release.
-- **Earlier candidates:** `v1.0.0-rc.1` and `v1.1.0-rc.1`. Both tags are
-  also on GitHub.
+- **Live:** https://malaaz.0xcode7.xyz is public since 4 Dec 2026, running
+  **v1.2.0**. How it runs, and the everyday commands:
+  [production-deployment.md](production-deployment.md).
+- **Branch:** `feature/citizen-chatbot-floating-widget`, pushed to the
+  GitHub remote `origin`. It is not merged into `main`, and `main` isn't
+  on GitHub.
+- **Release:** `v1.2.0`, an annotated tag on the deployed commit, pushed
+  to GitHub. Notes: [v1.2.0-notes.md](v1.2.0-notes.md). The GitHub Release
+  page itself is a manual step (no GitHub CLI credentials were available).
+- **Earlier tags:** `v1.0.0-rc.1`, `v1.1.0-rc.1` and `v1.2.0-rc.1`, all on
+  GitHub and unchanged.
 - **Features:** complete for the plan (`plan.pdf`) and the
-  donations/transparency addendum (`plan-add.pdf`). These cover citizen
-  requests through the form and the chatbot, tracking, centers and
-  maps, the emergency guide, offline queueing, the staff workflow with
-  RBAC and organization isolation, donations, finance dashboards and
-  public transparency.
-- **Quality:** every automated gate passes, including database,
-  AI-contract and real-Chrome suites run from the repository. See
-  [README.md](README.md) for the numbers.
-- **Production:** **not ready.** It's blocked by decisions and hosting,
-  not by known defects. See the blockers B1–B8 in known-limitations.
+  donations/transparency addendum (`plan-add.pdf`), plus the launch
+  safety work in v1.2.0: demonstration centers hidden, unverified mobile
+  numbers hidden, pending triage when no verified center exists, center
+  management for platform administrators, the password policy, OSM
+  attribution and the new logo and app icons.
+- **Quality:** every automated gate passes, including the database,
+  AI-contract and real-Chrome suites; the public site was checked in real
+  Chrome after deployment. See [v1.2.0-notes.md](v1.2.0-notes.md).
+- **Open decisions:** [known-limitations.md](known-limitations.md),
+  "Decisions still open". The most urgent: add real aid centers, so
+  requests stop waiting in triage.
 
 ## 2. First day
 
@@ -50,18 +52,21 @@ Then set up a development database and run the app
 | Team preview cluster                    | managed by `scripts/preview/*` (port 55433)                  | Stopped on 4 Dec 2026                                                       |
 | Live-AI demo configuration and accounts | `~/.config/malaz-ai-demo/` (`demo.env`, `demo-accounts.tsv`) | Accounts with their passwords; keep private                                 |
 | Live-AI demo cluster                    | `~/.local/share/malaz-ai-demo/postgres` (port 55434)         | Port and listen settings in its `postgresql.auto.conf`                      |
+| Production access and secrets           | `~/.config/malaaz-production/` on the operator's machine     | Server address, keys, backup identity, secrets backup. Keep private.        |
+| Off-site backup copies                  | `~/MalaazOffsiteBackups/` (operator's machine)               | Pulled daily by `~/.local/bin/malaaz-offsite-pull` (user timer)             |
 
 Hand these over through a secure channel, or recreate them. They are not
 in Git.
 
 ## 4. Environments and their databases
 
-| Environment  | Database        | Migrations                 | Data                                                                        | May you modify it?                       |
-| ------------ | --------------- | -------------------------- | --------------------------------------------------------------------------- | ---------------------------------------- |
-| Development  | `malaz_dev`     | 9 of 11 (#10, #11 pending) | Developer data                                                              | Owner's decision; back it up first       |
-| Team preview | `malaz_qa`      | 9 of 11 at the last check  | Seed data and demo organization                                             | Only with approval; backup, then migrate |
-| Live-AI demo | `malaz_ai_demo` | 11 of 11                   | Baseline + demo activity (301 donations on 3 Dec, one made through the app) | Preserve; used for presentations         |
-| Tests        | throwaway       | 11                         | Baseline, recreated each run                                                | Created and deleted by the harnesses     |
+| Environment  | Database        | Migrations                | Data                                                                        | May you modify it?                                 |
+| ------------ | --------------- | ------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------- |
+| Development  | `malaz_dev`     | 9 of 12 (#10–#12 pending) | Developer data                                                              | Owner's decision; back it up first                 |
+| Team preview | `malaz_qa`      | 9 of 12 at the last check | Seed data and demo organization                                             | Only with approval; backup, then migrate           |
+| Live-AI demo | `malaz_ai_demo` | 11 of 12                  | Baseline + demo activity (301 donations on 3 Dec, one made through the app) | Preserve; used for presentations                   |
+| Tests        | throwaway       | 12                        | Baseline, recreated each run                                                | Created and deleted by the harnesses               |
+| Production   | `malaaz` (VPS)  | 12 of 12                  | 495 centers (12 flagged demonstration); real citizen requests from launch   | Only through the release procedure, after a backup |
 
 ## 5. Key design decisions (keep them unless you change them deliberately)
 
@@ -85,24 +90,26 @@ in Git.
 
 ## 6. Recommended next work, in order
 
-1. **Close the decision blockers** B2, B3, B4 and B8 with product, legal
-   and security (each is small to implement afterwards):
-   - ODbL attribution line on the center pages;
-   - phone policy for clinic records;
-   - password minimum of 12 characters plus a common-password check;
-   - the production data plan.
-2. **Choose hosting** (B1). Then implement the deployment from
-   [deployment-guide.md](deployment-guide.md): proxy headers including
-   CSP (run the browser suites with it), backups, secrets, supervision,
-   logging. Wire `scripts/ci.sh` into the chosen CI service.
-3. **Apply migrations #10 and #11** to `malaz_dev` and `malaz_qa`, after
-   a backup (B6), before deploying this branch to the preview.
-4. **If more than one API instance is needed:** implement the
+1. **Operate the launch:** add the real aid centers and route the
+   pending-triage queue; review the 12 mixed-phone OSM records; change
+   any staff password set before v1.2.0.
+2. **MFA for platform administrators** (WebAuthn or TOTP) as a reviewed
+   change; requirements in security-review §2.2.
+3. **Server maintenance window** agreed with the co-hosted project: OS
+   updates and the pending reboot; then SSH keys only, once every
+   administrator has a key.
+4. **Backups:** enable lingering for the off-site pull's user, add a
+   second off-site copy, and drill a restore monthly.
+5. **Wire `scripts/ci.sh` into a CI service.** Today the gates run on a
+   developer machine.
+6. **Apply migrations #10–#12** to `malaz_dev` and `malaz_qa`, after a
+   backup (B6), before using this branch there.
+7. **If more than one API instance is needed:** implement the
    rate-limit store interface (security-review §2.5) or limit at the
    edge.
-5. **If Gemini will be used with real citizens:** run the held-out
+8. **If Gemini will be used with real citizens:** run the held-out
    evaluation and get the data-processing approval (B7).
-6. **Later:**
+9. **Later:**
    - HMAC key rotation (multi-version), which needs review;
    - an automated axe run in the browser suites;
    - weekly aggregation of public daily totals, if decided;

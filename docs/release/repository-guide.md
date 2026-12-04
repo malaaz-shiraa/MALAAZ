@@ -79,6 +79,7 @@ Tests sit next to the code (`*.test.jsx`) and run in Vitest with jsdom.
 | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `scripts/ci.sh`                   | Platform-neutral CI entry point                                                                                             |
 | `scripts/check-secrets.mjs`       | Secret scan (names only, never values)                                                                                      |
+| `scripts/generate-icons.mjs`      | Regenerates every app icon and `favicon.ico` from the single source logo `client/public/icons/malaz.svg` (needs Chrome)     |
 | `scripts/preview/`                | Team preview: isolated cluster, least-privilege role, start, stop, status, admin, demo setup, AI service, Cloudflare tunnel |
 | `scripts/demo/ai-demo.sh`         | Isolated live-Gemini demonstration stack                                                                                    |
 | `tests/lib/throwaway-postgres.sh` | Creates, starts and stops a new PostgreSQL cluster in a temporary directory                                                 |

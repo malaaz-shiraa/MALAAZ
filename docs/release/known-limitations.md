@@ -1,21 +1,44 @@
-# Known limitations and outstanding blockers
+# Known limitations and remaining decisions
 
-State on 4 Dec 2026, branch `feature/citizen-chatbot-floating-widget`.
-"Blocker" means: it must be resolved before a **public production**
-launch. None blocks local use, the team preview or the demonstration.
+State on 4 Dec 2026, after the public launch of **v1.2.0** at
+https://malaaz.0xcode7.xyz (see
+[production-deployment.md](production-deployment.md)).
 
-## Blockers for production
+## Former launch blockers
 
-| #   | Blocker                                                                                                                                                                                                                                                                    | Type                           | Resolution                                                                                              |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| B1  | **No hosting has been chosen**, so TLS, the web-origin headers (CSP, HSTS), backups, secrets, log shipping and supervision aren't in place.                                                                                                                                | Hosting decision               | [deployment-guide.md](deployment-guide.md), [production-checklist.md](production-checklist.md) A1 and B |
-| B2  | **OpenStreetMap attribution for center data.** ODbL credit is shown only on map tiles, not on the center list or detail pages. The OSM extract date is not recorded.                                                                                                       | Legal + product                | [security-review.md](security-review.md) §3.1                                                           |
-| B3  | **Published mobile numbers.** 29 OSM clinic and hospital records carry mobile-like numbers that may be personal.                                                                                                                                                           | Privacy decision               | security-review §3.2                                                                                    |
-| B4  | **Staff password policy** is one character minimum; there is no MFA.                                                                                                                                                                                                       | Security approval              | security-review §2.2                                                                                    |
-| B5  | **Rate limits are per process** (in memory), so only one API instance is correct. They reset on restart.                                                                                                                                                                   | Hosting decision               | security-review §2.5 (interface defined): shared store or edge limits before scaling out                |
-| B6  | **Pending migrations in existing environments.** `malaz_dev` lacks #10 and #11 (donations). The team preview `malaz_qa` lacked them at the last check, and its cluster is now stopped. The preview must not get this branch until they are applied with a verified backup. | Operator action, with approval | [database-operations.md](database-operations.md) §1, §3                                                 |
-| B7  | **AI quality is unvalidated.** There is no held-out evaluation; the rc.1 accuracy figures are in-sample for the local rules. Gemini data processing isn't approved.                                                                                                        | AI team + privacy              | [ai-operations.md](ai-operations.md) §6. Launch with local rules until it's done.                       |
-| B8  | **Production data plan.** The repository's baseline includes synthetic requests and donations for demonstrations. Production must decide what to load.                                                                                                                     | Product                        | production-checklist A8                                                                                 |
+| #   | Blocker (rc.1)                         | State at v1.2.0                                                                                                                                                                          |
+| --- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | No hosting                             | **Resolved.** Native deployment on a VPS behind Cloudflare Full (Strict): TLS, CSP and HSTS headers, encrypted daily backups with off-site pull, systemd supervision.                    |
+| B2  | OSM attribution                        | **Resolved.** ODbL credit on the center list and OSM detail pages. Still to record: the OSM extract date in `data/README.md`.                                                            |
+| B3  | Published mobile numbers               | **Resolved for the 29 all-mobile records** (hidden, kept). **Open:** 12 OSM records mix a landline and a mobile number and stay public; review each.                                     |
+| B4  | Password policy, MFA                   | **Policy resolved** (12+ characters, deny-list, no username). **MFA deferred**: see [security-review.md](security-review.md) §2.2 for why and what it needs.                             |
+| B5  | Rate limits per process                | **Accepted.** Production runs one API instance. A shared store or edge limits are needed before running more than one.                                                                   |
+| B6  | Pending migrations in old environments | Unchanged for `malaz_dev` and the team preview (`malaz_qa`, stopped): they lack migrations #10–#12. Production has all 12.                                                               |
+| B7  | AI quality unvalidated                 | **Mitigated:** production uses the local rules only; Gemini is off and receives no data. A held-out evaluation and data-processing approval are needed before enabling it.               |
+| B8  | Production data plan                   | **Resolved.** Production holds the 495 centers only. The 12 synthetic aid centers are flagged as demonstration records and never public; no synthetic requests or donations were loaded. |
+
+## Decisions still open
+
+1. **Real aid centers.** No verified aid center exists yet, so every
+   citizen request goes to **pending triage** for the platform
+   administrator. Add real centers (**مراكز المساعدة → إضافة مركز**) and
+   route the queue.
+2. **The 12 mixed landline-and-mobile OSM records** (B3).
+3. **MFA for staff** (B4): choose WebAuthn or TOTP and build it as a
+   reviewed change.
+4. **OS updates and reboot.** A kernel and package updates are pending on
+   the shared VPS; the reboot needs a window agreed with the other
+   project's owner.
+5. **SSH password login** stays enabled on the shared host because other
+   administrators use it. Move to keys only once all have keys.
+6. **Off-site backups** depend on one machine's user timer. Enable
+   lingering there, and add a second off-site copy.
+7. **GitHub Release** for `v1.2.0` (the tag is pushed; publishing the
+   Release page is a manual step, see the release notes).
+8. Earlier open items: public daily donation totals (security-review
+   §2.4), a per-account login limit (§2.3), HMAC key rotation (§2.6), the
+   OSM tile server for heavy traffic, and the remaining decisions in
+   `docs/database/business-rules.md`.
 
 ## Functional limitations (by design or accepted)
 
@@ -43,6 +66,8 @@ launch. None blocks local use, the team preview or the demonstration.
   default is long codes.
 - **Anonymous visitors trigger a 401** from `GET /auth/me` (the staff
   session probe). It's harmless but visible in the browser console.
+- **Pending triage needs a person.** Requests without a center wait for a
+  platform administrator; there is no automatic routing.
 - **One currency (EGP)**, Arabic UI only.
 
 ## Engineering limitations
@@ -68,7 +93,7 @@ launch. None blocks local use, the team preview or the demonstration.
   3 Dec 2026.
 - **Team preview:** offline on 4 Dec 2026 (no listener, no tunnel
   process). It still serves an older build when started; see B6 before
-  updating it.
+  updating it. Production is a separate host and database.
 
 ## Resolved during release preparation (for the record)
 

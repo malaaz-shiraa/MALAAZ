@@ -1,4 +1,9 @@
-# Security review (release preparation, 4 Dec 2026)
+# Security review (release preparation and public launch, 4 Dec 2026)
+
+> **Public launch update (v1.2.0).** §2.1, §2.2, §3.1, §3.2 and §4 were
+> resolved for the launch of https://malaaz.0xcode7.xyz. The changes are
+> marked **Resolved** below. The production host itself is described in
+> [production-deployment.md](production-deployment.md).
 
 **Scope.** The whole repository at the release-preparation commits, the
 running demo (read-only checks) and the throwaway test stacks.
@@ -22,15 +27,15 @@ isolation, CSRF, Argon2id, HMAC tracking codes, idempotency, private
 responses never cached and sanitized errors are all implemented and
 tested.
 
-**Open before a public production launch:**
+**Resolved for the public launch (v1.2.0):**
 
 - data licensing and the published phone numbers (§3);
-- the staff password policy (§2.2);
-- multi-instance rate limiting (§2.5);
-- the web origin's security headers, which depend on hosting (§4).
+- the staff password policy (§2.2; MFA deliberately deferred, see there);
+- the web origin's security headers, served by nginx (§4).
 
-None of these is a defect in the code that tests miss. Each needs a
-decision or depends on the hosting choice.
+**Still open:** multi-instance rate limiting (§2.5; production runs one
+instance, which is correct), and the smaller items in §2.3, §2.4, §2.6 to
+§2.8.
 
 ## 1. Controls verified
 
@@ -62,24 +67,54 @@ decision or depends on the hosting choice.
 
 ## 2. Remaining risks
 
-### 2.1 Data and licensing (decision needed before a public launch)
+### 2.1 Data and licensing
 
-See §3.
+**Resolved** for the launch; see §3.
 
-### 2.2 Staff password policy (requires approval)
+### 2.2 Staff password policy
 
-Staff passwords need only one character
-(`admin.schemas.js`, `auth.schemas.js`), and there is no MFA.
+**Resolved (v1.2.0).** `server/src/security/password-policy.js` applies to
+every **new** password: account creation, password change, the
+administrator bootstrap and the reset script.
 
-**Recommendation:**
+- At least 12 characters (counted as characters, not bytes), at most 256
+  (bounds the Argon2 cost). No composition rules, following NIST SP
+  800-63B.
+- Rejected: common and trivially guessable passwords (a deny-list,
+  compared after Unicode normalization, with Arabic-Indic and Persian
+  digits read as ASCII digits and separators ignored), fewer than 5
+  distinct characters, and passwords that contain the username.
+- A new password must differ from the current one. A change revokes every
+  session of the account. Staff can change their own password from the
+  staff header (**كلمة المرور**).
+- Existing passwords keep working at login and are checked again only
+  when changed. **Operators should change any password set before
+  v1.2.0** that doesn't meet the policy.
+- The browser checks the same rules for immediate feedback; the server
+  is authoritative.
 
-- at least 12 characters on create, change and reset;
-- check against a common-password list;
-- MFA for platform administrators.
+**MFA: deliberately not implemented in v1.2.0.** A safe TOTP or WebAuthn
+second factor needs, at minimum:
 
-The demo provisioning already enforces 12 characters by itself. This is
-a policy change: it affects administrators' workflows and the UI
-messages.
+- second-factor secrets encrypted at rest with a key outside the database,
+  with its own backup and rotation story;
+- enrollment that proves possession before activation, and one-time
+  recovery codes stored as hashes;
+- an audited administrator reset path, so a lost device can't lock out
+  the only platform administrator (production has one);
+- its own attempt limits (a 6-digit code is brute-forceable without
+  them), replay protection inside the time window, and clock-skew
+  handling;
+- UI, tests and operator documentation for all of the above.
+
+Doing that under launch time pressure would have produced exactly the
+improvised authentication the launch brief forbids. Until it's built and
+reviewed, the compensating controls are: the 12-character policy, Argon2id,
+5 login attempts per 15 minutes per IP, an origin that only Cloudflare can reach,
+`SameSite=Strict` HttpOnly sessions
+of 8 hours, CSRF on every mutation, session revocation on password change,
+and the audit log. **Recommendation:** implement WebAuthn (passkeys) or
+TOTP for platform administrators first, as a reviewed change.
 
 ### 2.3 Login lockout behind shared networks
 
@@ -116,7 +151,11 @@ memory:
 | `/ai/*` (staff)           | 30 / min                              |
 
 With N API instances each limit is effectively N times larger, and
-counters reset on restart. **One instance is correct today.** Before
+counters reset on restart. **One instance is correct today**, and
+production runs exactly one (`malaaz-api` under systemd). The client IP is
+correct there: nginx accepts `CF-Connecting-IP` only from Cloudflare's
+ranges (`real_ip`), forwards it as the single `X-Forwarded-For` hop, and
+the API trusts one hop (`TRUST_PROXY=1`). Before
 scaling out, provide a shared store and wire it in.
 
 The required interface (one method, atomic) is:
@@ -191,7 +230,13 @@ The data baseline (`data/README.md`, commit `0f3a454`) is synthetic for
 requests, donations and the 12 aid centers. **483 centers are real
 OpenStreetMap places**: 226 hospitals, 131 clinics and 126 water points.
 
-1. **ODbL attribution is incomplete.** The OSM attribution appears only
+1. **Resolved (v1.2.0):** the center list and every OSM-derived detail
+   page now show "بيانات المراكز © مساهمو OpenStreetMap" with links to
+   https://www.openstreetmap.org/copyright and the ODbL
+   (`client/src/components/DataAttribution.jsx`). Still to do: record the
+   OSM extract date in `data/README.md` when it's known.
+
+   _Original finding:_ **ODbL attribution is incomplete.** The OSM attribution appears only
    on the map tiles (`client/src/lib/map-tiles.js`). The center list,
    detail pages and nearest-center selection show OSM-derived data
    without crediting it. ODbL requires credit wherever the data is
@@ -203,6 +248,7 @@ OpenStreetMap places**: 226 hospitals, 131 clinics and 126 water points.
    detail pages. Also record the OSM extract date in `data/README.md`.
    The exact wording and placement need product and legal sign-off, so
    it was not added silently.
+
 2. **Published phone numbers.** 72 centers have a phone number:
    - 12 aid centers with the synthetic demo number 23202;
    - 60 OSM hospitals and clinics, of which **29 look like Egyptian
@@ -210,9 +256,18 @@ OpenStreetMap places**: 226 hospitals, 131 clinics and 126 water points.
 
    For small private clinics, a mobile number may be a doctor's personal
    phone. They are public on OSM, but republishing them in a humanitarian
-   app widens their exposure. **Decide** whether to verify them, show
-   only landlines, or hide phones for `clinic` records. Nothing was
-   deleted.
+   app widens their exposure.
+
+   **Resolved (v1.2.0):** the 29 records whose every number is a mobile
+   number are no longer published (`centers.phone_public = false`). The
+   numbers are kept in `phone_raw` and are visible to platform
+   administrators, who can publish a number once it's verified. Nothing
+   was deleted. **Remaining decision:** 12 OSM records mix a landline with
+   a mobile number and stay public; review them one by one.
+
+   The 12 synthetic aid centers are now flagged `is_demonstration` and are
+   never shown publicly or offered to citizens (see
+   `docs/database/business-rules.md`, "Public launch rules").
 
 3. **Do not use in a public demonstration:**
    - real staff passwords (demo accounts are provisioned with private,
@@ -231,6 +286,12 @@ OpenStreetMap places**: 226 hospitals, 131 clinics and 126 water points.
    guide already labels 23202 as "رقم تجريبي".
 
 ## 4. Hosting-dependent controls
+
+**Resolved for production (v1.2.0):** nginx serves all of the following on
+https://malaaz.0xcode7.xyz (snippet `malaaz-security-headers.conf`; see
+[production-deployment.md](production-deployment.md)). The origin accepts
+only Cloudflare's addresses, and Cloudflare runs in Full (Strict) mode
+against a Let's Encrypt certificate.
 
 The code sends its own headers on API responses. The **web origin**
 (static files) needs these from the hosting layer:

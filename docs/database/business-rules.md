@@ -225,6 +225,57 @@ The 90-day period is a recommendation, not an established legal requirement. The
 - Request creation, initial history, AI assessments, tracking digest, and the
   idempotency record commit atomically at serializable isolation.
 
+## Public launch rules (v1.2.0, approved 4 Dec 2026)
+
+Migration `20261204130000_public_launch_safety` adds these rules. It changes
+flags and constraints only; it deletes and rewrites no data.
+
+### Demonstration centers
+
+- `centers.is_demonstration` marks synthetic records. At migration time it
+  was set on the 12 baseline aid centers (`source = 'manual'`,
+  `managed_by = 'ملاذ'`, type `aid_center`). The importer sets it the same
+  way (`center-classification.js`).
+- Demonstration centers are never public (list, detail, statistics), never
+  offered to citizens, never accepted as a request center, reassignment
+  target or donation earmark, and can't be edited. Staff still see them,
+  labelled, so existing requests and their history stay readable.
+
+### Published phone numbers
+
+- `centers.phone_public` (default `true`) decides whether `phone_raw` is
+  published. `phone_raw` is never altered.
+- At migration time it was set to `false` on the 29 OSM records whose every
+  number is an Egyptian mobile number (`01[0125]` + 8 digits, with optional
+  `+20`/`0020`), because these may be personal phones. Records that mix a
+  landline with a mobile number stay public (12 records; review pending).
+- Platform administrators can publish or hide a number per center.
+
+### Requests pending triage
+
+- When no verified aid center is available, a citizen may submit without a
+  center. `assistance_requests.center_id` is then `NULL`.
+- CHECK `assistance_requests_center_required_check`: a request without a
+  center may only be `new`, `rejected` or `cancelled`. It can't be accepted
+  (`in_review`) or delivered until a platform administrator routes it to a
+  center with an explicit, reasoned reassignment.
+- Assignment history records `previous_center_id = NULL` for that first
+  routing. Tracking codes and history are preserved throughout.
+- Only platform administrators see these requests (organization scope is
+  derived from the center). Reopening a rejected or cancelled request
+  without a center returns it to `new`.
+
+### Center records
+
+- Platform administrators create and edit centers (`POST` and
+  `PATCH /admin/centers`). Each change is one serializable transaction with
+  an optimistic version check, and it writes `center_created` or
+  `center_updated` to the immutable administrative audit log (phone numbers
+  are never copied into the audit).
+- A center's type is locked once requests or donations reference it.
+- Activation and deactivation go through the existing status endpoint and
+  `center_status_history`.
+
 ## Decisions still requiring approval
 
 1. Which staff permissions authorize cancellation, rejection, and privileged reopening.

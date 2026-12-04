@@ -4,10 +4,10 @@ The handover package for the MALAZ platform (branch
 `feature/citizen-chatbot-floating-widget`, December 2026). Every document
 describes the code as it is, checked against the source.
 
-**Status:** feature-complete and fully tested locally. **Not ready for
-production** until the blockers in
-[known-limitations.md](known-limitations.md) are resolved. Most need a
-decision or the hosting choice, not code. Nothing has been deployed.
+**Status:** **live** at https://malaaz.0xcode7.xyz since 4 Dec 2026,
+release **v1.2.0** ([v1.2.0-notes.md](v1.2.0-notes.md)). How production
+runs: [production-deployment.md](production-deployment.md). Open decisions:
+[known-limitations.md](known-limitations.md).
 
 ## Documents
 
@@ -25,9 +25,10 @@ decision or the hosting choice, not code. Nothing has been deployed.
 | 10  | [deployment-guide.md](deployment-guide.md)           | You choose or prepare hosting                                                 |
 | 11  | [production-checklist.md](production-checklist.md)   | You plan the launch                                                           |
 | 12  | [rollback-plan.md](rollback-plan.md)                 | A release goes wrong                                                          |
-| 13  | [known-limitations.md](known-limitations.md)         | You need the blockers and accepted limitations                                |
+| 13  | [known-limitations.md](known-limitations.md)         | You need the open decisions and accepted limitations                          |
+| 14  | [production-deployment.md](production-deployment.md) | You operate, update or inspect the live site                                  |
 
-Earlier release notes: [v1.0.0-rc.1.md](v1.0.0-rc.1.md).
+Release notes: [v1.2.0-notes.md](v1.2.0-notes.md) (current), [v1.2.0-rc.1-notes.md](v1.2.0-rc.1-notes.md), [v1.0.0-rc.1.md](v1.0.0-rc.1.md).
 
 ## Verification at handover (4 Dec 2026, local machine)
 

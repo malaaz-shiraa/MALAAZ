@@ -37,6 +37,45 @@ but an older API can still break a new constraint.
   a delivered request that has a recorded expense is then rejected by the
   database.
 
+**Known case: rolling back from `v1.2.0` to `v1.2.0-rc.1`, across
+migration `20261204130000_public_launch_safety`.**
+
+- The migration adds two enum values, two center flags
+  (`is_demonstration`, `phone_public`) and an index, and makes
+  `assistance_requests.center_id` and
+  `request_assignment_history.previous_center_id` nullable, with a CHECK
+  that a request without a center is `new`, `rejected` or `cancelled`.
+- The rc.1 API ignores the two flags. **Rolled back, it would publish the
+  12 demonstration centers and the 29 hidden mobile numbers again**, and
+  route citizens to demonstration centers.
+- The rc.1 API assumes every request has a center. Any pending-triage
+  request (`center_id IS NULL`) would break its staff lists, details and
+  tracking for that request.
+- So a code-only rollback is **not** acceptable once the site is public.
+  Restore the pre-migration backup (§4), or roll forward with a fix.
+- Undoing the migration by hand is possible only while no request without
+  a center exists. Enum values can't be removed in PostgreSQL; leave them.
+  As the owner role, after a backup:
+
+  ```sql
+  -- Refuses to run if a pending-triage request exists (keep the data!).
+  DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM assistance_requests WHERE center_id IS NULL)
+       OR EXISTS (SELECT 1 FROM request_assignment_history WHERE previous_center_id IS NULL)
+    THEN RAISE EXCEPTION 'requests without a center exist; route them first';
+    END IF;
+  END $$;
+  ALTER TABLE assistance_requests DROP CONSTRAINT assistance_requests_center_required_check;
+  ALTER TABLE assistance_requests ALTER COLUMN center_id SET NOT NULL;
+  ALTER TABLE request_assignment_history ALTER COLUMN previous_center_id SET NOT NULL;
+  -- The flags and index can stay: the rc.1 API ignores them.
+  ```
+
+  The migration stays recorded as applied. **Before redeploying v1.2.0
+  later, re-apply its last three statements by hand** (see the migration
+  file); Prisma won't run it again, and without them pending-triage
+  submissions fail. Prefer the backup.
+
 No older API version has been tested against a newer schema. So, when the
 release applied migrations, choose one:
 
