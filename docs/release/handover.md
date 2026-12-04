@@ -6,10 +6,16 @@ For the engineer or team taking over MALAZ. Read this first, then
 
 ## 1. State of the project
 
-- **Branch:** `feature/citizen-chatbot-floating-widget` (not merged
-  into `main`, not pushed).
-- **Tags:** `v1.0.0-rc.1` and `v1.1.0-rc.1` are earlier release
-  candidates.
+- **Branch:** `feature/citizen-chatbot-floating-widget`.
+  - It has been pushed to the GitHub remote `origin`.
+  - It is not merged into `main`, and `main` isn't on GitHub.
+- **Current release candidate:** `v1.2.0-rc.1`.
+  - It's an annotated tag on commit `7dc9819`, and it exists on GitHub.
+  - Its notes are in [v1.2.0-rc.1-notes.md](v1.2.0-rc.1-notes.md).
+  - The GitHub Release for it has **not** been published yet.
+  - It's a release candidate, not a production release.
+- **Earlier candidates:** `v1.0.0-rc.1` and `v1.1.0-rc.1`. Both tags are
+  also on GitHub.
 - **Features:** complete for the plan (`plan.pdf`) and the
   donations/transparency addendum (`plan-add.pdf`). These cover citizen
   requests through the form and the chatbot, tracking, centers and
