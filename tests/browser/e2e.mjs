@@ -542,6 +542,11 @@ async function offlineSync(browser, staff, chat) {
 // The imported demonstration aid centers (treated as verified for the
 // scenarios above, see provision.mjs) are flagged again for this one.
 async function pendingTriage(browser, citizen) {
+  // The earlier scenarios already submitted several requests from this
+  // address. Submissions are limited to 5 per minute per IP (a fixed
+  // window); a sixth would be rate limited and queued on the device, by
+  // design. Let the window expire so this scenario starts like a new visitor.
+  await new Promise((resolve) => setTimeout(resolve, 61_000));
   sql(
     `update centers set is_demonstration = true where source = 'manual' and center_type = 'aid_center'`,
   );
