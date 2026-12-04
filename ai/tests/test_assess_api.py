@@ -266,12 +266,15 @@ def test_real_client_never_sends_a_server_deadline_under_ten_seconds():
     ("Manually set deadline 3s is too short", HTTP 400)."""
     from assess_core import GOOGLE_MIN_DEADLINE_MS, build_gemini_client
 
-    client = build_gemini_client("AIza" + "F" * 35)
+    fake_key = "AIza" + "F" * 35  # never used for a call; no network
+    client = build_gemini_client(fake_key)
     options = client._api_client._http_options
     assert options.timeout >= 10_000 == GOOGLE_MIN_DEADLINE_MS
     assert options.retry_options.attempts == 1
+    # An explicit fake key: the test must not depend on a developer's real
+    # key that classifier.py's load_dotenv() may have put in os.environ.
     for env in ({}, {"ASSESS_DEADLINE_MS": "2500"}, {"CONVERSATION_DEADLINE_MS": "2000"}):
-        settings = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN, **env})
+        settings = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN, "GEMINI_API_KEY": fake_key, **env})
         gateway_client = GeminiAnalyzer(settings).gateway._real_client()
         assert gateway_client._api_client._http_options.timeout >= 10_000
 
