@@ -170,6 +170,18 @@ request path:
 - **Short tracking codes (`MZ-XXXX`) are guessable.** They are a demo
   setting; production must keep `MALAZ_TRACKING_CODE_FORMAT=long` (the
   default).
+- **`ai/classifier.py` calls `load_dotenv()` when it's imported.** The
+  service imports it lazily, for the shared prompt, at the first
+  assessment. That loads **every** key in `ai/.env` into the process
+  environment, bypassing the allow-list in `local_env.py`.
+  - **Impact is low:** settings, including `GEMINI_ENABLED` and the
+    token, are read once at startup, before that import, so a value in
+    the file can't switch Gemini on.
+  - **It did make one test silently depend on a developer's real key**
+    (fixed in `ai/tests/test_assess_api.py`).
+  - **Recommendation** for the AI team: move `SYSTEM_PROMPT` to a
+    module without side effects, or drop the `load_dotenv()` calls from
+    `classifier.py` and `llm_classification.py`.
 - **Backups contain request text and password hashes.** Encrypt them
   (see [database-operations.md](database-operations.md)).
 

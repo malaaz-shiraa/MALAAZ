@@ -58,6 +58,8 @@ launch. None blocks local use, the team preview or the demonstration.
 - **The browser and database suites need local PostgreSQL 16 binaries
   and Chrome.** They create their own throwaway clusters; CI machines
   need these packages installed.
+- **`ai/classifier.py` loads all of `ai/.env` when it's imported**
+  (`load_dotenv()`). The impact is low; see security-review §2.8.
 - **`ai/main.py` and the AI team's prototype files** remain in the
   repository for reference. Only `assess_api.py` is deployed.
 - **Live-AI demo:** the cluster's port and listen settings live in
