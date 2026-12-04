@@ -15,20 +15,50 @@ database by hand-editing migrations.
   (`npm run db:migrate:status --workspace server` before deploying);
 - the environment variables that changed.
 
-## 2. Application rollback (no schema change involved)
+## 2. Application rollback
+
+### 2.1 Decide first: can the previous API run on the current schema?
+
+**A code-only rollback is safe only if the release being rolled back
+applied no migrations.** In that case both API versions expect the same
+schema.
+
+**If the release applied migrations, don't assume the previous API works
+with the newer schema.** The migrations so far drop and rename nothing,
+but an older API can still break a new constraint.
+
+**Known case: rolling back to `v1.1.0-rc.1` or earlier, across migration
+`20261203100000_donations_and_request_expenses`.**
+
+- That migration adds `assistance_requests.amount_spent`, with a check
+  constraint that allows a value only while the request is `delivered`.
+- The current API clears the value when a delivered request is reopened.
+- The older API doesn't know the column, so it doesn't clear it. Reopening
+  a delivered request that has a recorded expense is then rejected by the
+  database.
+
+No older API version has been tested against a newer schema. So, when the
+release applied migrations, choose one:
+
+- **Restore the pre-migration backup** together with the previous API
+  ([§4](#4-database-rollback)). This is the default.
+- **Keep the schema and roll back only the code,** but only after testing
+  the previous API against a copy of the current schema in a throwaway
+  database (`tests/lib/throwaway-postgres.sh`), including the workflow
+  actions that touch the new columns.
+
+### 2.2 Code rollback steps
 
 1. Redeploy the previous API build with the previous environment.
-   Graceful SIGTERM drains the new instances.
+   Graceful SIGTERM drains the new instances. If §2.1 requires the
+   pre-migration backup, do [§4](#4-database-rollback) first and start
+   the previous API against the restored database.
 2. Restore the previous `client/dist`, replacing `index.html` and
    `service-worker.js` **last**. Browsers pick up the old version at the
    next update prompt. The service worker never caches API data, so no
    stale private data remains.
 3. Check `/api/v1/health/ready` and repeat the smoke test from the
    [production checklist](production-checklist.md) (C7).
-
-Every migration so far is **additive** (new tables, columns,
-constraints and triggers), so the previous API version runs against a
-newer schema. Prefer this path: roll back the code and leave the schema.
 
 ## 3. AI rollback
 
@@ -38,8 +68,9 @@ the AI service afterwards if needed. See [ai-operations.md](ai-operations.md) §
 
 ## 4. Database rollback
 
-Only when data is damaged, or a migration must be undone and the code
-rollback above isn't enough:
+Use this when data is damaged, or when a migration must be undone. That
+includes rolling the API back to a version that hasn't been shown to work
+with the newer schema (§2.1):
 
 1. Stop writes: stop the API or put the proxy into maintenance.
 2. Keep the current database as it is, for investigation. **Restore into

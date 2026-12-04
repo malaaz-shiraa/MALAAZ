@@ -1,0 +1,43 @@
+MALAZ v1.2.0-rc.1 (release candidate): citizen assistant, optional Gemini, donations and transparency
+
+RELEASE CANDIDATE. NOT A STABLE OR PRODUCTION-READY RELEASE.
+This candidate implements plan.pdf and the donations/transparency addendum
+(plan-add.pdf).
+Release notes: docs/release/v1.2.0-rc.1-notes.md
+Documentation: docs/release/README.md
+
+Changes since v1.1.0-rc.1 (50 commits, tested at cb335de):
+- floating citizen assistant, with a reviewed summary and a guided fallback
+- private Python AI service: Gemini is optional and off by default; local
+  rules are the default and the fallback
+- donations (recorded, not charged; idempotent), delivery expenses and
+  finance dashboards
+- public transparency page (aggregate figures only)
+- optional short MZ-XXXX tracking codes with a guessing guard (demo only)
+- migrations #10 and #11. They drop and rename nothing. The previous API
+  is not fully compatible with the new schema (it doesn't clear
+  amount_spent on reopen), so a rollback needs the pre-migration backup.
+- database and browser suites that run on throwaway clusters;
+  scripts/ci.sh
+- handover documentation package
+
+AI status:
+- Gemini is optional, and the local rules remain the safe fallback.
+- AI quality has not been independently validated.
+- Production should start on the local rules until data-processing approval
+  and a held-out evaluation are complete.
+
+Local verification:
+- client 190/190
+- server 720 passed, 62 skipped (database suites, run separately)
+- PostgreSQL and AI contract suites 62/62
+- backup/restore drill passed
+- Python 103/103
+- browser: e2e 45/45, overlap 160/160, responsive 805/805
+- lint, format, build, Prisma validate and secret scan: clean
+
+Version: the Git tag is the release version. The package.json "version"
+fields stay at 0.1.0 (private packages, not read at runtime).
+
+Not ready for production. Blockers B1-B8 are listed in
+docs/release/known-limitations.md.
