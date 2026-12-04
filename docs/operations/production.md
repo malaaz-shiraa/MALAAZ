@@ -55,14 +55,18 @@ secret manager, never in the repository.
 
 These are in-memory, fixed-window limits per client IP, and each process keeps its own:
 
-| Endpoint                       | Limit            |
-| ------------------------------ | ---------------- |
-| `POST /api/v1/auth/login`      | 5 per 15 minutes |
-| `POST /api/v1/requests`        | 5 per minute     |
-| `POST /api/v1/tracking/lookup` | 10 per minute    |
+| Endpoint                         | Limit                                     |
+| -------------------------------- | ----------------------------------------- |
+| `POST /api/v1/auth/login`        | 5 per 15 minutes                          |
+| `POST /api/v1/requests`          | 5 per minute                              |
+| `POST /api/v1/tracking/lookup`   | 10 per minute (+ short-code global guard) |
+| `POST /api/v1/donations`         | 10 per minute                             |
+| `GET /api/v1/stats/*`            | 60 per minute                             |
+| `POST /api/v1/conversation/turn` | 40 per minute                             |
+| `/api/v1/ai/*` (staff)           | 30 per minute                             |
 
 A 429 response includes `Retry-After`. If more than one API instance runs, the limits apply per instance;
-use a shared store before scaling horizontally.
+use a shared store before scaling horizontally (interface: `docs/release/security-review.md` §2.5).
 
 ## Health and shutdown
 

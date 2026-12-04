@@ -12,8 +12,9 @@ that distribute aid:
 An emergency guide works without internet. The original requirements are
 in `plan.pdf`.
 
-**Release:** `v1.0.0-rc.1`. See `docs/release/v1.0.0-rc.1.md` for the feature
-matrix, known limitations and verification.
+**Handover and release documentation:** start at `docs/release/README.md`
+(architecture, setup, testing, database operations, security review,
+deployment, production checklist, rollback, known limitations).
 
 ## Technology stack
 
@@ -30,7 +31,7 @@ matrix, known limitations and verification.
 client/            React citizen portal + staff dashboard (PWA)
 server/            Express API, Prisma schema and migrations, operator scripts
 scripts/preview/   Isolated team preview (database, API, web, Cloudflare tunnel)
-data/source/       Original datasets: 495 centers, 200 requests, 24 guide articles
+data/source/       Demo baseline: 495 centers, 200 requests, 300 donations, 31 guide articles
 docs/              API, database, security, operations, AI and release documentation
 plan.pdf           Original project plan
 ```
@@ -64,20 +65,16 @@ and restore: `docs/operations/production.md`.
 ## Quality gates
 
 ```bash
-npm run lint
-npm run format:check
-npm test                  # server and client tests (including the RBAC matrix)
-npm run build
+npm run ci                # install + lint, format, tests, build, Prisma, secrets, Python
+npm run test:database     # PostgreSQL suites + backup/restore drill (throwaway cluster)
+npm run test:browser      # real-Chrome e2e, overlap and responsive suites (throwaway cluster)
 ```
 
-PostgreSQL integration tests run sequentially, and only against an isolated
-database named `malaz_migration_rehearsal`:
+Details: `docs/release/testing-guide.md`.
 
-```bash
-MALAZ_RUN_IDEMPOTENCY_DATABASE_TESTS=1 MALAZ_RUN_OWNERSHIP_DATABASE_TESTS=1 \
-MALAZ_RUN_CENTER_STATUS_DATABASE_TESTS=1 MALAZ_RUN_REQUEST_HISTORY_DATABASE_TESTS=1 \
-DATABASE_URL=postgresql://…/malaz_migration_rehearsal npm run test:database --workspace server
-```
+`npm run test:database` creates its own cluster and the
+`malaz_migration_rehearsal` database the suites require; it never touches
+`malaz_dev`, the preview or the demo.
 
 ## Team preview and competition demo
 
@@ -113,7 +110,8 @@ scripts/preview/stop.sh --all                   # stop everything, including the
 | Production, migrations, backups   | `docs/operations/production.md`         |
 | Team preview                      | `docs/operations/team-preview.md`       |
 | Competition demo                  | `docs/operations/demo.md`               |
-| Release notes                     | `docs/release/v1.0.0-rc.1.md`           |
+| Handover package (start here)     | `docs/release/README.md`                |
+| Release notes (rc.1)              | `docs/release/v1.0.0-rc.1.md`           |
 
 ## Privacy at a glance
 
