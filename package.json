@@ -19,7 +19,8 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "test:scripts": "bash scripts/preview/tests/ai-smoke-cleanup.test.sh",
     "test:browser": "bash tests/browser/run.sh",
-    "test:database": "bash tests/database/run.sh"
+    "test:database": "bash tests/database/run.sh",
+    "ci": "bash scripts/ci.sh"
   },
   "engines": {
     "node": ">=24"
