@@ -39,7 +39,7 @@ const mobileNavigation = [
 export function BrandMark({ subtitle = 'MALAZ' }) {
   return (
     <span className="brand">
-      <img className="brand-logo" src="/icons/malaz.svg" alt="" />
+      <img className="brand-logo" src="/icons/malaz-icon.svg" alt="" />
       <span className="brand-text">
         <strong>ملاذ</strong>
         <small>{subtitle}</small>

@@ -24,6 +24,11 @@ export default defineConfig({
         // RouteErrorBoundary explains when they cannot.
         globIgnores: [
           '**/node_modules/**',
+          // The source logo and install icons are not needed offline: the
+          // header uses icons/malaz-icon.svg (precached).
+          '**/icons/malaz.svg',
+          '**/icons/icon-*.png',
+          '**/icons/apple-touch-icon.png',
           '**/assets/Staff*.js',
           '**/assets/AccessDeniedPage-*.js',
           '**/assets/AdminCentersPage-*.js',

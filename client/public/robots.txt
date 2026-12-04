@@ -1,0 +1,7 @@
+# MALAZ public site. Staff screens, the API and device-local pages are not
+# for search engines.
+User-agent: *
+Allow: /
+Disallow: /staff
+Disallow: /api/
+Disallow: /offline-requests

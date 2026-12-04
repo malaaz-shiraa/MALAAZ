@@ -1,5 +1,8 @@
 export const PRECACHE_PREFIX = 'malaz-precache-';
-export const PUBLIC_API_CACHE_NAME = 'malaz-public-api-v1';
+// v2 (v1.2.0 public launch): center data changed (demonstration centers
+// withdrawn, unverified phones unpublished), so every v1 copy is dropped at
+// activation as an obsolete cache.
+export const PUBLIC_API_CACHE_NAME = 'malaz-public-api-v2';
 export const CACHE_PREFIX = 'malaz-';
 
 export function buildPrecacheName(urls) {
@@ -22,18 +25,37 @@ export const pwaManifest = {
   theme_color: '#0f766e',
   background_color: '#f7f8f4',
   categories: ['medical', 'utilities', 'government'],
+  // Generated from icons/malaz.svg by scripts/generate-icons.mjs.
   icons: [
     {
-      src: '/icons/malaz.svg',
-      sizes: 'any',
-      type: 'image/svg+xml',
+      src: '/icons/icon-192.png',
+      sizes: '192x192',
+      type: 'image/png',
       purpose: 'any',
     },
     {
-      src: '/icons/malaz-maskable.svg',
+      src: '/icons/icon-512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'any',
+    },
+    {
+      src: '/icons/icon-maskable-192.png',
+      sizes: '192x192',
+      type: 'image/png',
+      purpose: 'maskable',
+    },
+    {
+      src: '/icons/icon-maskable-512.png',
+      sizes: '512x512',
+      type: 'image/png',
+      purpose: 'maskable',
+    },
+    {
+      src: '/icons/malaz-icon.svg',
       sizes: 'any',
       type: 'image/svg+xml',
-      purpose: 'maskable',
+      purpose: 'any',
     },
   ],
 };
