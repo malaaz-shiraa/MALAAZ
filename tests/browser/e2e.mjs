@@ -21,12 +21,16 @@ const report = createReport('e2e');
 const { note } = report;
 const accounts = readAccounts();
 const marker = `E2E-${randomUUID().slice(0, 8)}`;
-// Deliberate probes: the viewer asks for the donor list (403), and the
+// Deliberate probes: the viewer asks for the donor list (403), the
 // partner organization reads and acts on another organization's request
-// (404/403). Everything else must succeed.
+// (404/403), and a pending-triage request is accepted before it has a
+// center (409). Everything else must succeed.
 const { watch, errors } = createErrorWatcher({
   allow: (status, method, url) =>
     (status === 403 && method === 'GET' && url.endsWith('/api/v1/donations')) ||
+    (status === 409 &&
+      method === 'PATCH' &&
+      /\/api\/v1\/requests\/[^/?]+\/status$/.test(url)) ||
     ([403, 404].includes(status) &&
       /\/api\/v1\/requests\/[^/?]+(\/reopen)?$/.test(url)),
 });
@@ -533,6 +537,178 @@ async function offlineSync(browser, staff, chat) {
   await context.close();
 }
 
+// Public launch: with no verified aid center, citizens are told so and
+// their request is received for triage; MALAZ staff route it to a center.
+// The imported demonstration aid centers (treated as verified for the
+// scenarios above, see provision.mjs) are flagged again for this one.
+async function pendingTriage(browser, citizen) {
+  sql(
+    `update centers set is_demonstration = true where source = 'manual' and center_type = 'aid_center'`,
+  );
+  const eligible = await getJson('/centers?type=aid_center&status=active');
+  note(
+    eligible.status === 200 && eligible.body.meta.total === 0,
+    `triage: no verified aid center is published (${eligible.body?.meta?.total})`,
+  );
+  const page = await citizen.newPage();
+  await page.goto(`${BASE}/request`, { waitUntil: 'networkidle' });
+  note(
+    await page.getByText('لا يوجد مركز مساعدة مُتحقق منه متاح الآن').isVisible(),
+    'triage: the request form discloses that no verified center is available',
+  );
+  await page
+    .locator('#request-text')
+    .fill(`${marker} triage: محتاجين بطاطين لأربعة أفراد`);
+  await page.getByRole('button', { name: 'إرسال طلب المساعدة' }).click();
+  const box = page.locator('.tracking-code').first();
+  await box.waitFor({ timeout: 15_000 });
+  const code = (await box.innerText()).trim();
+  note(
+    await page.getByText('طلبك قيد الفرز').isVisible(),
+    'triage: the confirmation says the request is pending triage',
+  );
+  await screenshot(page, 'e2e-triage-done');
+  await page.close();
+  note(
+    sql(
+      `select count(*) from assistance_requests where center_id is null and request_text like '%${marker} triage:%'`,
+    ) === '1',
+    'db: triage request stored once, without a center',
+  );
+  const track = await citizen.newPage();
+  await track.goto(`${BASE}/track`);
+  await track.locator('#tracking-code').fill(code);
+  await track.getByRole('button', { name: 'متابعة' }).click();
+  await track.locator('.tracking-status-copy h2').first().waitFor();
+  note(
+    await track.getByText('قيد الفرز لدى فريق ملاذ').first().isVisible(),
+    'tracking: shows "قيد الفرز لدى فريق ملاذ" instead of a center',
+  );
+  await track.close();
+
+  // Chatbot: the center step offers triage instead of a center list.
+  const chatPage = await citizen.newPage();
+  await chatPage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+  await chatPage.getByRole('button', { name: 'افتح مساعد ملاذ' }).click();
+  const composer = chatPage.locator('#chat-input');
+  await composer.waitFor();
+  await composer.fill(`${marker} triage chat: محتاجين مية لأسرة من ٣ أفراد`);
+  await composer.press('Enter');
+  for (let turn = 0; turn < 10; turn += 1) {
+    await chatPage.waitForTimeout(700);
+    const submit = chatPage.getByRole('button', {
+      name: 'تأكيد وإرسال الطلب',
+    });
+    if (await submit.isVisible().catch(() => false)) {
+      note(
+        await chatPage.getByText('قيد الفرز لدى فريق ملاذ').isVisible(),
+        'chat: review shows the request goes to MALAZ triage',
+      );
+      await submit.click();
+      break;
+    }
+    const triage = chatPage.getByRole('button', {
+      name: 'أرسل طلبي لفريق ملاذ للفرز',
+    });
+    if (await triage.isVisible().catch(() => false)) {
+      await triage.click();
+      continue;
+    }
+    const label = await chatPage
+      .locator('label[for=chat-input]')
+      .innerText()
+      .catch(() => '');
+    if (/عدد/.test(label)) {
+      await composer.fill('3');
+      await composer.press('Enter');
+      continue;
+    }
+    const chip = chatPage.locator('[aria-label="ردود مقترحة"] button').first();
+    if (await chip.isVisible().catch(() => false)) {
+      await chip.click();
+      continue;
+    }
+    await composer.fill('مية');
+    await composer.press('Enter');
+  }
+  await chatPage.locator('.tracking-code').first().waitFor({ timeout: 20_000 });
+  await screenshot(chatPage, 'e2e-triage-chat-done');
+  await chatPage.close();
+  note(
+    sql(
+      `select count(*) from assistance_requests where center_id is null and request_text like '%${marker} triage chat:%'`,
+    ) === '1',
+    'db: chatbot triage request stored once, without a center',
+  );
+
+  // Staff: organization staff never see it; the platform admin routes it.
+  const staffContext = await newContext(browser, {
+    viewport: { width: 1280, height: 900 },
+  });
+  const operator = await staffLogin(
+    staffContext,
+    'browser.malaz.operator',
+    accounts['browser.malaz.operator'],
+  );
+  const operatorList = await staffApi(operator, '/requests?pageSize=100');
+  note(
+    !operatorList.body.data.some((item) => item.center === null),
+    'triage: organization staff do not see requests without a center',
+  );
+  await staffContext.close();
+  const adminContext = await newContext(browser, {
+    viewport: { width: 1280, height: 900 },
+  });
+  const admin = await staffLogin(
+    adminContext,
+    'browser.platform',
+    accounts['browser.platform'],
+  );
+  const summary = await staffApi(admin, '/dashboard/summary');
+  note(
+    summary.body.data.pendingTriage >= 2,
+    `dashboard: platform admin sees ${summary.body.data.pendingTriage} pending-triage requests`,
+  );
+  const queue = await staffApi(admin, '/requests?pendingTriage=true');
+  const requestId = queue.body.data.find((item) => item.status === 'new')?.id;
+  const accept = await staffApi(admin, `/requests/${requestId}/status`, {
+    method: 'PATCH',
+    body: { status: 'in_review' },
+  });
+  note(
+    accept.status === 409 &&
+      accept.body?.error?.code === 'CENTER_ASSIGNMENT_REQUIRED',
+    `triage: accepting before routing is refused (${accept.status})`,
+  );
+  // A verified center created by the platform admin through the UI API.
+  const created = await staffApi(admin, '/admin/centers', {
+    method: 'POST',
+    body: {
+      name: `${marker} مركز مساعدة مُتحقق منه`,
+      type: 'aid_center',
+      governorate: 'القاهرة',
+      city: 'شبرا',
+      latitude: 30.0806,
+      longitude: 31.2447,
+      phone: '0222223333',
+      phonePublic: true,
+    },
+  });
+  note(
+    created.status === 201,
+    `admin: verified center created (${created.status})`,
+  );
+  const routed = await staffApi(admin, `/requests/${requestId}/reassign`, {
+    method: 'POST',
+    body: { centerId: created.body.data.id, reason: 'routed after triage' },
+  });
+  note(
+    routed.status === 200,
+    `triage: request routed to the new center (${routed.status})`,
+  );
+  await adminContext.close();
+}
+
 async function main() {
   const browser = await launchBrowser();
   const citizen = await newContext(browser);
@@ -542,6 +718,7 @@ async function main() {
   await donation(citizen, chat);
   await isolation(browser, chat);
   await offlineSync(browser, staff, chat);
+  await pendingTriage(browser, citizen);
   await browser.close();
   note(errors.length === 0, `console/network errors: ${errors.length}`);
   if (errors.length) console.log(errors.slice(0, 20).join('\n'));

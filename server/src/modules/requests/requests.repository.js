@@ -20,6 +20,7 @@ const requestSelect = {
       city: true,
       governorate: true,
       operationalStatus: true,
+      isDemonstration: true,
       organization: { select: { id: true, name: true } },
     },
   },
@@ -92,6 +93,9 @@ export function requestScopeWhere(scope) {
   return { center: { organizationId: { in: scope.organizationIds ?? [] } } };
 }
 
+// Organization staff only ever see requests at centers their organizations
+// own; a pending-triage request (no center) is visible to platform
+// administrators only.
 function buildWhere(filters, scope) {
   const where = {};
   if (!scope.platformAdmin)
@@ -99,6 +103,8 @@ function buildWhere(filters, scope) {
   if (filters.status) where.status = filters.status;
   if (filters.needType) where.aiNeedType = filters.needType;
   if (filters.centerId) where.centerId = filters.centerId;
+  else if (filters.pendingTriage !== undefined)
+    where.centerId = filters.pendingTriage ? null : { not: null };
   if (filters.search) where.id = filters.search;
   if (filters.createdFrom || filters.createdTo) {
     where.createdAt = {};
@@ -130,6 +136,12 @@ function priorityConditions(filters, scope) {
     );
   if (filters.centerId)
     conditions.push(Prisma.sql`ar.center_id = ${filters.centerId}::uuid`);
+  else if (filters.pendingTriage !== undefined)
+    conditions.push(
+      filters.pendingTriage
+        ? Prisma.sql`ar.center_id IS NULL`
+        : Prisma.sql`ar.center_id IS NOT NULL`,
+    );
   if (filters.createdFrom)
     conditions.push(
       Prisma.sql`ar.created_at >= ${new Date(filters.createdFrom)}`,
@@ -158,7 +170,7 @@ function methods(client) {
         const orderedIds = await client.$queryRaw(Prisma.sql`
           SELECT ar.id
           FROM assistance_requests ar
-          JOIN centers c ON c.id = ar.center_id
+          LEFT JOIN centers c ON c.id = ar.center_id
           LEFT JOIN LATERAL (
             SELECT new_score
             FROM request_priority_overrides
@@ -227,11 +239,14 @@ function methods(client) {
       });
     },
 
+    // Verified routing targets: active aid centers that are not
+    // demonstration records.
     listEligibleCenters(organizationId) {
       return client.center.findMany({
         where: {
           centerType: 'aid_center',
           operationalStatus: 'active',
+          isDemonstration: false,
           ...(organizationId === undefined ? {} : { organizationId }),
         },
         select: {
@@ -247,7 +262,12 @@ function methods(client) {
 
     findEligibleCenter(id) {
       return client.center.findFirst({
-        where: { id, centerType: 'aid_center', operationalStatus: 'active' },
+        where: {
+          id,
+          centerType: 'aid_center',
+          operationalStatus: 'active',
+          isDemonstration: false,
+        },
         select: { id: true, organizationId: true },
       });
     },
@@ -263,6 +283,7 @@ function methods(client) {
           request: {
             select: {
               id: true,
+              centerId: true,
               status: true,
               createdAt: true,
               aiPriorityReason: true,

@@ -216,7 +216,8 @@ function UrgentQueue() {
                       : ''}
                   </strong>
                   <small>
-                    {item.center.name} · {formatRelative(item.createdAt)}
+                    {item.center?.name ?? 'قيد الفرز'} ·{' '}
+                    {formatRelative(item.createdAt)}
                   </small>
                 </span>
                 <ChevronLeft className="row-chevron" aria-hidden="true" />
@@ -370,8 +371,8 @@ export function StaffDashboardPage() {
     }));
   const priorities = priorityDistribution(data.byPriorityScore);
   const governorates = (data.byGovernorate ?? []).map((item) => ({
-    key: item.governorate,
-    label: item.governorate,
+    key: item.governorate ?? 'pending-triage',
+    label: item.governorate ?? 'قيد الفرز (بلا مركز)',
     value: item.count,
   }));
   const days = dailySeries(data.byDay);
@@ -414,6 +415,20 @@ export function StaffDashboardPage() {
           هذه الطلبات لن تُنقل تلقائيًا. افتح كل طلب وقرّر: متابعة التنفيذ، أو
           إعادة الإسناد لمركز نشط، أو الرفض أو الإلغاء مع ذكر السبب.{' '}
           <Link to="/staff/requests">عرض الطلبات</Link>
+        </Alert>
+      )}
+
+      {data.pendingTriage > 0 && (
+        <Alert
+          tone="warning"
+          className="gap-bottom"
+          title={`طلبات قيد الفرز بلا مركز: ${formatNumber(data.pendingTriage)}`}
+        >
+          وصلت هذه الطلبات حين لم يكن هناك مركز مساعدة مُتحقق منه متاحًا. أسند كل
+          طلب إلى مركز مساعدة حقيقي، أو ارفضه مع ذكر السبب.{' '}
+          <Link to="/staff/requests?pendingTriage=true">
+            عرض الطلبات قيد الفرز
+          </Link>
         </Alert>
       )}
 

@@ -7170,3 +7170,16 @@ input[dir='ltr'] {
     padding: var(--space-5);
   }
 }
+
+/* OpenStreetMap / ODbL data attribution under center lists and details. */
+.data-attribution {
+  margin-block-start: var(--space-5);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.data-attribution a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

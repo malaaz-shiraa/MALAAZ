@@ -10,6 +10,10 @@ import {
   expectedDatasetCounts,
 } from './imports.schemas.js';
 import { addImportIssue, createValidationReport } from './imports.report.js';
+import {
+  defaultPhonePublic,
+  isDemonstrationCenter,
+} from '../centers/center-classification.js';
 import { toDecimalString } from '../../lib/money.js';
 import { normalizeTrackingCode } from '../../security/tracking-code.js';
 
@@ -374,6 +378,15 @@ export function buildInitialImportPlan(
     governorate: center.governorate,
     city: center.city,
     phoneRaw: center.phone,
+    phonePublic: defaultPhonePublic({
+      source: center.source,
+      phoneRaw: center.phone,
+    }),
+    isDemonstration: isDemonstrationCenter({
+      source: center.source,
+      managedBy: center.managed_by,
+      centerType: center.type,
+    }),
     source: center.source,
     managedBy: center.managed_by,
     operationalStatus: centerStatusFromSource[center.operational_status],

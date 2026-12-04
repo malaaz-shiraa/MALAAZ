@@ -90,6 +90,14 @@ async function main() {
     select: { id: true },
   });
   if (aidCenters.length === 0) throw new Error('no aid centers imported');
+  // The dataset's aid centers are demonstration records, never routed in
+  // production. In this throwaway database only, they stand in for verified
+  // centers so the routed workflow can be exercised; e2e.mjs flags them
+  // again for the pending-triage scenario.
+  await prisma.center.updateMany({
+    where: { id: { in: aidCenters.map(({ id }) => id) } },
+    data: { isDemonstration: false },
+  });
   await organization('ملاذ', aidCenters, [
     ['browser.malaz.admin', 'ngo_admin'],
     ['browser.malaz.operator', 'ngo_operator'],

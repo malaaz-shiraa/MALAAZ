@@ -23,6 +23,7 @@ import {
   ErrorState,
   LoadingState,
 } from '../components/Feedback.jsx';
+import { OsmDataAttribution } from '../components/DataAttribution.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Pagination } from '../components/ui/DataDisplay.jsx';
@@ -486,6 +487,7 @@ export function CentersPage() {
               )}
             </>
           )}
+          <OsmDataAttribution />
         </div>
       </section>
     </>

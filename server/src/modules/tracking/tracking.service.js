@@ -130,13 +130,17 @@ export function createTrackingService(
             ...(entry.actorType === 'import' ? { imported: true } : {}),
           }),
         ),
-        center: {
-          id: request.center.id,
-          name: request.center.name,
-          city: request.center.city,
-          governorate: request.center.governorate,
-          operationalStatus: request.center.operationalStatus,
-        },
+        // Pending triage: received without a center; MALAZ staff route it.
+        pendingTriage: !request.center,
+        center: request.center
+          ? {
+              id: request.center.id,
+              name: request.center.name,
+              city: request.center.city,
+              governorate: request.center.governorate,
+              operationalStatus: request.center.operationalStatus,
+            }
+          : null,
       };
     },
   };

@@ -32,6 +32,7 @@ import { Alert, ErrorState } from '../components/Feedback.jsx';
 import { Button, buttonClass, Spinner } from '../components/ui/Button.jsx';
 import { Menu, Select } from '../components/ui/Dropdown.jsx';
 import { TrackingCodeBox } from '../components/TrackingCode.jsx';
+import { TRIAGE_LABEL, TriageNotice } from '../components/TriageNotice.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 import {
@@ -104,6 +105,10 @@ const COMPOSER = {
   },
 };
 
+// state.centerId when the citizen sends the request for triage (no verified
+// aid center is available); submitted as center_id null.
+const TRIAGE = 'pending-triage';
+
 function prefersReducedMotion() {
   return (
     typeof window.matchMedia === 'function' &&
@@ -161,6 +166,7 @@ export function ConversationPage({
   });
   const centerList = useMemo(() => centers.data?.data ?? [], [centers.data]);
   const selectedCenter = centerList.find((center) => center.id === centerId);
+  const triageChosen = centerId === TRIAGE;
   const centerOptions = useMemo(
     () =>
       centerList.map((center) => ({
@@ -174,7 +180,13 @@ export function ConversationPage({
   // A saved center that is no longer active is dropped; the citizen picks
   // another one. Eligibility is always rechecked by the server on submit.
   useEffect(() => {
-    if (centers.isSuccess && step === 'review' && centerId && !selectedCenter) {
+    if (
+      centers.isSuccess &&
+      step === 'review' &&
+      centerId &&
+      !triageChosen &&
+      !selectedCenter
+    ) {
       setState((current) => ({
         ...current,
         centerId: '',
@@ -188,7 +200,7 @@ export function ConversationPage({
         ],
       }));
     }
-  }, [centerId, centers.isSuccess, selectedCenter, step]);
+  }, [centerId, centers.isSuccess, selectedCenter, step, triageChosen]);
 
   useEffect(() => {
     let alive = true;
@@ -425,6 +437,30 @@ export function ConversationPage({
     );
   }
 
+  function chooseTriage() {
+    followRef.current = true;
+    setLocationMessage('');
+    setState((current) => ({
+      ...current,
+      centerId: TRIAGE,
+      step: 'review',
+      editing: null,
+      suggestions: [],
+      messages: [
+        ...current.messages,
+        makeMessage('user', 'أرسل طلبي لفريق ملاذ للفرز'),
+        makeMessage(
+          'assistant',
+          'تمام. طلبك هيتبعت لفريق ملاذ يراجعه ويحوّله لمركز مساعدة حقيقي لما يتوفر. راجع طلبك قبل ما نبعته.',
+        ),
+      ],
+    }));
+    window.setTimeout(
+      () => reviewHeadingRef.current?.focus({ preventScroll: true }),
+      0,
+    );
+  }
+
   function chooseNearestCenter() {
     setLocationMessage('');
     if (!navigator.geolocation) {
@@ -493,7 +529,7 @@ export function ConversationPage({
     // the request is in flight is ignored. A retry after a failure reuses the
     // same idempotency key, so the server never creates a duplicate.
     if (submittingRef.current || submission.isPending) return;
-    if (!selectedCenter || !submissionText) return;
+    if (!(selectedCenter || triageChosen) || !submissionText) return;
     if (submissionText.length > MAX_REQUEST_TEXT) {
       setSubmitError(
         'وصف الطلب طويل جدًا. اختصره من زرار «تعديل» جنب الوصف قبل الإرسال.',
@@ -508,7 +544,7 @@ export function ConversationPage({
     followRef.current = true;
     setSubmitError('');
     submission.mutate({
-      centerId,
+      centerId: triageChosen ? null : centerId,
       text: submissionText,
       idempotencyKey: submissionIdentity.current.key,
     });
@@ -660,6 +696,7 @@ export function ConversationPage({
                     لكن الاستجابة قد تستغرق وقتًا.
                   </Alert>
                 )}
+                {result.data.pending_triage && <TriageNotice variant="after" />}
                 <TrackingCodeBox code={result.data.tracking_code} />
                 <p>
                   لن نتمكن من استعادة كود المتابعة لك. احتفظ به في مكان آمن.
@@ -819,7 +856,16 @@ export function ConversationPage({
                     />
                   )}
                   {centers.isSuccess && centerList.length === 0 && (
-                    <Alert tone="warning">مفيش مراكز مساعدة نشطة دلوقتي.</Alert>
+                    <>
+                      <TriageNotice />
+                      <button
+                        type="button"
+                        className="chat-chip chat-chip-action"
+                        onClick={chooseTriage}
+                      >
+                        أرسل طلبي لفريق ملاذ للفرز
+                      </button>
+                    </>
                   )}
                   {centers.isSuccess && centerList.length > 0 && (
                     <>
@@ -859,89 +905,91 @@ export function ConversationPage({
                   )}
                 </div>
               )}
-              {step === 'review' && selectedCenter && !thinking && (
-                <div className="chat-step-card chat-review">
-                  <h2 ref={reviewHeadingRef} tabIndex={-1}>
-                    مراجعة الطلب
-                  </h2>
-                  <div className="chat-review-row">
-                    <span>وصف الاحتياج (بكلامك)</span>
-                    <p dir="auto">{description}</p>
-                    <button
-                      type="button"
-                      onClick={() => editStep('description')}
-                      disabled={busy}
-                      aria-label="تعديل وصف الاحتياج"
-                    >
-                      <Pencil aria-hidden="true" />
-                      تعديل
-                    </button>
-                  </div>
-                  <div className="chat-review-row">
-                    <span>نوع المساعدة</span>
-                    <p>
-                      {needLabels.length
-                        ? needLabels.join('، ')
-                        : 'هيتحدد من الوصف'}
+              {step === 'review' &&
+                (selectedCenter || triageChosen) &&
+                !thinking && (
+                  <div className="chat-step-card chat-review">
+                    <h2 ref={reviewHeadingRef} tabIndex={-1}>
+                      مراجعة الطلب
+                    </h2>
+                    <div className="chat-review-row">
+                      <span>وصف الاحتياج (بكلامك)</span>
+                      <p dir="auto">{description}</p>
+                      <button
+                        type="button"
+                        onClick={() => editStep('description')}
+                        disabled={busy}
+                        aria-label="تعديل وصف الاحتياج"
+                      >
+                        <Pencil aria-hidden="true" />
+                        تعديل
+                      </button>
+                    </div>
+                    <div className="chat-review-row">
+                      <span>نوع المساعدة</span>
+                      <p>
+                        {needLabels.length
+                          ? needLabels.join('، ')
+                          : 'هيتحدد من الوصف'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => editStep('needs')}
+                        disabled={busy}
+                        aria-label="تعديل نوع المساعدة"
+                      >
+                        <Pencil aria-hidden="true" />
+                        تعديل
+                      </button>
+                    </div>
+                    <div className="chat-review-row">
+                      <span>عدد الأشخاص</span>
+                      <p>{countLabel}</p>
+                      <button
+                        type="button"
+                        onClick={() => editStep('people_count')}
+                        disabled={busy}
+                        aria-label="تعديل عدد الأشخاص"
+                      >
+                        <Pencil aria-hidden="true" />
+                        تعديل
+                      </button>
+                    </div>
+                    <div className="chat-review-row">
+                      <span>مركز المساعدة</span>
+                      <p>{triageChosen ? TRIAGE_LABEL : selectedCenter.name}</p>
+                      <button
+                        type="button"
+                        onClick={() => editStep('center')}
+                        disabled={busy}
+                        aria-label="تعديل مركز المساعدة"
+                      >
+                        <Pencil aria-hidden="true" />
+                        تعديل
+                      </button>
+                    </div>
+                    <p className="chat-review-note">
+                      <ShieldCheck aria-hidden="true" />
+                      مش هنطلب اسمك أو رقمك. نوع الاحتياج والأولوية توصيات
+                      للفريق، مش قرار آلي.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => editStep('needs')}
-                      disabled={busy}
-                      aria-label="تعديل نوع المساعدة"
+                    {submitError && (
+                      <Alert tone="danger" role="alert">
+                        {submitError}
+                      </Alert>
+                    )}
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      block
+                      loading={submission.isPending}
+                      disabled={thinking}
+                      onClick={confirmSubmission}
                     >
-                      <Pencil aria-hidden="true" />
-                      تعديل
-                    </button>
+                      تأكيد وإرسال الطلب
+                    </Button>
                   </div>
-                  <div className="chat-review-row">
-                    <span>عدد الأشخاص</span>
-                    <p>{countLabel}</p>
-                    <button
-                      type="button"
-                      onClick={() => editStep('people_count')}
-                      disabled={busy}
-                      aria-label="تعديل عدد الأشخاص"
-                    >
-                      <Pencil aria-hidden="true" />
-                      تعديل
-                    </button>
-                  </div>
-                  <div className="chat-review-row">
-                    <span>مركز المساعدة</span>
-                    <p>{selectedCenter.name}</p>
-                    <button
-                      type="button"
-                      onClick={() => editStep('center')}
-                      disabled={busy}
-                      aria-label="تعديل مركز المساعدة"
-                    >
-                      <Pencil aria-hidden="true" />
-                      تعديل
-                    </button>
-                  </div>
-                  <p className="chat-review-note">
-                    <ShieldCheck aria-hidden="true" />
-                    مش هنطلب اسمك أو رقمك. نوع الاحتياج والأولوية توصيات للفريق،
-                    مش قرار آلي.
-                  </p>
-                  {submitError && (
-                    <Alert tone="danger" role="alert">
-                      {submitError}
-                    </Alert>
-                  )}
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    block
-                    loading={submission.isPending}
-                    disabled={thinking}
-                    onClick={confirmSubmission}
-                  >
-                    تأكيد وإرسال الطلب
-                  </Button>
-                </div>
-              )}
+                )}
               {submission.isPending && (
                 <TypingIndicator label="جارٍ إرسال طلبك…" />
               )}

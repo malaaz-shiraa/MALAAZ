@@ -37,12 +37,12 @@ export function FinanceStatGrid({ totals, label = 'الأرقام المالية
   return (
     <section aria-label={label} className="stat-grid finance-stat-grid">
       <StatCard
-        label="إجمالي التبرعات الواردة"
+        label="إجمالي التبرعات المسجلة"
         value={totals.incoming}
         format={money}
         icon={HandCoins}
         tone="brand"
-        hint={`${formatNumber(totals.donationCount)} تبرع`}
+        hint={`${formatNumber(totals.donationCount)} تبرع مُسجَّل يدويًا`}
       />
       <StatCard
         label="إجمالي المصروفات"
@@ -53,12 +53,12 @@ export function FinanceStatGrid({ totals, label = 'الأرقام المالية
         hint="ما صُرف على الطلبات المسلَّمة"
       />
       <StatCard
-        label="الرصيد المتبقي"
+        label="الرصيد حسب السجل"
         value={totals.balance}
         format={money}
         icon={Scale}
         tone={totals.balance < 0 ? 'danger' : 'success'}
-        hint="الوارد − المصروف"
+        hint="المسجل − المصروف"
       />
       <StatCard
         label="عدد التبرعات"
@@ -100,7 +100,7 @@ export function DonationTrendCard({ rows }) {
       {items.length ? (
         <ColumnChart
           items={items}
-          caption="قيمة التبرعات الواردة في كل يوم (جنيه)"
+          caption="قيمة التبرعات المسجلة في كل يوم (جنيه)"
           valueLabel="التبرعات (جنيه)"
         />
       ) : (

@@ -12,6 +12,7 @@ import { Link, useParams } from 'react-router';
 
 import { api } from '../api/client.js';
 import { CenterTypeIcon } from '../components/CenterCard.jsx';
+import { OsmDataAttribution } from '../components/DataAttribution.jsx';
 import { Alert, ErrorState, Skeleton } from '../components/Feedback.jsx';
 import { CenterStatusBadge } from '../components/ui/Badge.jsx';
 import { buttonClass } from '../components/ui/Button.jsx';
@@ -26,6 +27,13 @@ function BackLink() {
       العودة إلى المراكز
     </Link>
   );
+}
+
+// The first number of a field that may list several ("02…; 02…").
+function dialable(phone) {
+  return String(phone)
+    .split(/[;,/]/)[0]
+    .replace(/[^\d+]/g, '');
 }
 
 export function CenterDetailPage() {
@@ -106,7 +114,7 @@ export function CenterDetailPage() {
                   value: data.phone ? (
                     <a
                       className="text-link"
-                      href={`tel:${data.phone}`}
+                      href={`tel:${dialable(data.phone)}`}
                       dir="ltr"
                     >
                       {data.phone}
@@ -127,6 +135,7 @@ export function CenterDetailPage() {
                 {data.statusNote}
               </Alert>
             )}
+            {data.source === 'osm' && <OsmDataAttribution />}
           </div>
           <footer className="detail-actions">
             {canRequest && (
@@ -139,7 +148,7 @@ export function CenterDetailPage() {
               </Link>
             )}
             {data.phone && (
-              <a className={buttonClass()} href={`tel:${data.phone}`}>
+              <a className={buttonClass()} href={`tel:${dialable(data.phone)}`}>
                 <Phone className="btn-glyph" aria-hidden="true" />
                 اتصال
               </a>

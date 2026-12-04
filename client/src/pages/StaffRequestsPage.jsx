@@ -10,6 +10,9 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../api/client.js';
+import { useAuth } from '../auth/AuthProvider.jsx';
+import { TRIAGE_LABEL } from '../components/TriageNotice.jsx';
+import { Badge } from '../components/ui/Badge.jsx';
 import {
   EmptyState,
   ErrorState,
@@ -46,10 +49,20 @@ const initialFilters = {
   prioritySort: 'desc',
 };
 const OPEN_STATUSES = ['new', 'in_review'];
+// Center filter value for requests received without a center (triage).
+const TRIAGE = 'pending-triage';
+
+function listParameters(filters) {
+  return filters.centerId === TRIAGE
+    ? { ...filters, centerId: undefined, pendingTriage: 'true' }
+    : filters;
+}
 
 export function StaffRequestsPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { user } = useAuth();
+  const isPlatformAdmin = Boolean(user?.roles?.includes('platform_admin'));
   // Deep links (dashboard map, alerts) may preset the center and status.
   // The server still scopes every result to the caller's organizations.
   const [filters, setFilters] = useState(() => {
@@ -57,7 +70,11 @@ export function StaffRequestsPage() {
     const status = searchParams.get('status') ?? '';
     return {
       ...initialFilters,
-      centerId: UUID_PATTERN.test(centerId) ? centerId : '',
+      centerId: UUID_PATTERN.test(centerId)
+        ? centerId
+        : searchParams.get('pendingTriage') === 'true'
+          ? TRIAGE
+          : '',
       status: Object.hasOwn(requestStatusLabels, status) ? status : '',
     };
   });
@@ -65,17 +82,19 @@ export function StaffRequestsPage() {
   const [searchError, setSearchError] = useState('');
   const query = useQuery({
     queryKey: ['staff-requests', filters],
-    queryFn: () => api.listStaffRequests(filters),
+    queryFn: () => api.listStaffRequests(listParameters(filters)),
     placeholderData: keepPreviousData,
   });
-  // Requests are only ever assigned to aid centers; this is public data and
-  // the server still scopes results to the staff member's organizations.
+  // Requests are only ever assigned to aid centers. The list comes from the
+  // staff member's own scope (demonstration records included, labelled).
   const aidCenters = useQuery({
     queryKey: ['aid-centers-filter'],
     queryFn: () =>
       api
-        .listCenters({ type: 'aid_center', pageSize: 100 })
-        .then((result) => result.data),
+        .dashboardCenters()
+        .then((result) =>
+          (result.data ?? []).filter((center) => center.type === 'aid_center'),
+        ),
     staleTime: 5 * 60 * 1000,
   });
 
@@ -203,6 +222,9 @@ export function StaffRequestsPage() {
               onChange={(event) => update({ centerId: event.target.value })}
             >
               <option value="">كل المراكز</option>
+              {isPlatformAdmin && (
+                <option value={TRIAGE}>{TRIAGE_LABEL} (بلا مركز)</option>
+              )}
               {(aidCenters.data ?? []).map((center) => (
                 <option key={center.id} value={center.id}>
                   {center.name}
@@ -319,23 +341,40 @@ export function StaffRequestsPage() {
                         </div>
                       </td>
                       <td data-label="المركز">
-                        <div className="cell-primary">
-                          <span>{item.center.name}</span>
-                          {item.center.operationalStatus !== 'active' &&
-                          OPEN_STATUSES.includes(item.status) ? (
-                            <small className="center-warning">
-                              <TriangleAlert aria-hidden="true" />
-                              المركز{' '}
-                              {labelFor(
-                                centerStatusLabels,
-                                item.center.operationalStatus,
-                              )}{' '}
-                              — يحتاج قرارًا
-                            </small>
-                          ) : (
-                            <small>{item.center.city}</small>
-                          )}
-                        </div>
+                        {!item.center ? (
+                          <div className="cell-primary">
+                            <span>{TRIAGE_LABEL}</span>
+                            {OPEN_STATUSES.includes(item.status) && (
+                              <small className="center-warning">
+                                <TriangleAlert aria-hidden="true" />
+                                يحتاج إسنادًا إلى مركز
+                              </small>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="cell-primary">
+                            <span>
+                              {item.center.name}
+                              {item.center.isDemonstration && (
+                                <Badge tone="neutral"> تجريبي</Badge>
+                              )}
+                            </span>
+                            {item.center.operationalStatus !== 'active' &&
+                            OPEN_STATUSES.includes(item.status) ? (
+                              <small className="center-warning">
+                                <TriangleAlert aria-hidden="true" />
+                                المركز{' '}
+                                {labelFor(
+                                  centerStatusLabels,
+                                  item.center.operationalStatus,
+                                )}{' '}
+                                — يحتاج قرارًا
+                              </small>
+                            ) : (
+                              <small>{item.center.city}</small>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td data-label="التاريخ">
                         <div className="cell-primary">

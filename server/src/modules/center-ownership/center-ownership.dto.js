@@ -13,7 +13,19 @@ export const centerOwnershipListDto = (center) => ({
   governorate: center.governorate,
   city: center.city,
   operationalStatus: center.operationalStatus,
+  isDemonstration: center.isDemonstration ?? false,
   organization: organizationSummary(center.organization),
+});
+// Full record for the platform administrator (center management).
+export const centerDetailsDto = (center) => ({
+  latitude: Number(center.latitude),
+  longitude: Number(center.longitude),
+  phone: center.phoneRaw,
+  phonePublic: center.phonePublic,
+  managedBy: center.managedBy,
+  source: center.source,
+  createdAt: center.createdAt.toISOString(),
+  updatedAt: center.updatedAt.toISOString(),
 });
 export const centerOwnershipHistoryDto = (item) => ({
   id: item.id,

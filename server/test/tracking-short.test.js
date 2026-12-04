@@ -370,6 +370,7 @@ describe('short tracking codes: lookup and enumeration guard', () => {
       expect(Object.keys(result).sort()).toEqual([
         'center',
         'history',
+        'pendingTriage',
         'status',
         'submittedAt',
         'updatedAt',

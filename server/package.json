@@ -20,7 +20,7 @@
     "staff:reset-password": "node scripts/reset-platform-admin-password.js",
     "start": "node src/server.js",
     "test": "vitest run",
-    "test:database": "vitest run --no-file-parallelism test/idempotency.database.test.js test/center-ownership.database.test.js test/center-status.database.test.js test/request-history.database.test.js test/ai-remote.database.test.js test/ai-service.database.test.js test/tracking-short.database.test.js test/finance.database.test.js",
+    "test:database": "vitest run --no-file-parallelism test/idempotency.database.test.js test/center-ownership.database.test.js test/center-status.database.test.js test/request-history.database.test.js test/ai-remote.database.test.js test/ai-service.database.test.js test/tracking-short.database.test.js test/finance.database.test.js test/public-launch.database.test.js",
     "test:ai-service": "vitest run test/ai-service.contract.test.js"
   },
   "dependencies": {

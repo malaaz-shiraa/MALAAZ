@@ -73,9 +73,14 @@ export function openQueueDatabase(indexedDb = globalThis.indexedDB) {
   });
 }
 
+// centerId null: a pending-triage request (no verified aid center was
+// available when it was written).
+const validCenterId = (centerId) =>
+  centerId === null || UUID_V4.test(String(centerId).toLowerCase());
+
 function validateSubmission({ centerId, text, idempotencyKey }) {
   const normalizedText = typeof text === 'string' ? text.trim() : '';
-  if (!UUID_V4.test(String(centerId).toLowerCase()))
+  if (centerId === undefined || !validCenterId(centerId))
     throw new OfflineStorageError('INVALID_CENTER', 'معرّف المركز غير صالح.');
   if (normalizedText.length < 1 || normalizedText.length > 5000)
     throw new OfflineStorageError('INVALID_TEXT', 'نص الطلب غير صالح.');
@@ -85,14 +90,16 @@ function validateSubmission({ centerId, text, idempotencyKey }) {
       'تعذر إنشاء هوية آمنة للطلب.',
     );
   return {
-    centerId: centerId.toLowerCase(),
+    centerId: centerId === null ? null : centerId.toLowerCase(),
     text: normalizedText,
     idempotencyKey: idempotencyKey.toLowerCase(),
   };
 }
 
 async function fingerprint({ centerId, text }) {
-  const bytes = new TextEncoder().encode(`${centerId}\0${text}`);
+  const bytes = new TextEncoder().encode(
+    `${centerId ?? 'pending-triage'}\0${text}`,
+  );
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)]
     .map((byte) => byte.toString(16).padStart(2, '0'))
@@ -107,7 +114,7 @@ const TRACKING_CODE = /^[A-Z0-9-]{4,40}$/i;
 function validSynchronizedRecord(record) {
   return (
     UUID_V4.test(record.id) &&
-    UUID_V4.test(record.centerId) &&
+    validCenterId(record.centerId) &&
     typeof record.trackingCode === 'string' &&
     TRACKING_CODE.test(record.trackingCode) &&
     typeof record.syncedAt === 'string' &&
@@ -121,7 +128,7 @@ function validRecord(record) {
   return (
     record &&
     UUID_V4.test(record.id) &&
-    UUID_V4.test(record.centerId) &&
+    validCenterId(record.centerId) &&
     UUID_V4.test(record.idempotencyKey) &&
     typeof record.text === 'string' &&
     record.text.length > 0 &&

@@ -13,7 +13,7 @@ import {
   FundingShortages,
   FundingSplitCard,
 } from '../components/finance/FinanceWidgets.jsx';
-import { ErrorState, Skeleton } from '../components/Feedback.jsx';
+import { Alert, ErrorState, Skeleton } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { formatDateTime } from '../lib/format.js';
@@ -60,7 +60,7 @@ export function TransparencyPage() {
       <PageHeader
         eyebrow="الشفافية"
         title="أين تذهب التبرعات؟"
-        description="أرقام مجمعة ومباشرة لما ورد من تبرعات وما صُرف على الطلبات المسلَّمة، دون أي بيانات شخصية."
+        description="أرقام مجمعة ومباشرة لما سُجّل من تبرعات وما صُرف على الطلبات المسلَّمة، دون أي بيانات شخصية."
         icon={ChartPie}
       />
       <section className="section">
@@ -101,6 +101,10 @@ export function TransparencyPage() {
             </div>
           </div>
 
+          <Alert tone="info" title="لا يُحصّل الموقع أي أموال">
+            التبرعات المعروضة هنا مُسجَّلة لمعالجتها يدويًا لدى فريق المنصة. لا توجد
+            بوابة دفع في ملاذ، ولا تعني الأرقام أن المبالغ وصلت إلى حساب.
+          </Alert>
           {stats.isLoading ? (
             <TransparencySkeleton />
           ) : stats.isError ? (

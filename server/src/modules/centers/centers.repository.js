@@ -7,14 +7,17 @@ const centerSelect = {
   governorate: true,
   city: true,
   phoneRaw: true,
+  phonePublic: true,
+  source: true,
   managedBy: true,
   operationalStatus: true,
   statusNote: true,
   statusUpdatedAt: true,
 };
 
+// Public reads never include demonstration records (synthetic aid centers).
 function buildWhere(filters) {
-  const where = {};
+  const where = { isDemonstration: false };
   if (filters.search) {
     where.OR = [
       { name: { contains: filters.search, mode: 'insensitive' } },
@@ -58,8 +61,8 @@ export function createCentersRepository(prismaClient) {
     },
 
     findById(id) {
-      return prismaClient.center.findUnique({
-        where: { id },
+      return prismaClient.center.findFirst({
+        where: { id, isDemonstration: false },
         select: centerSelect,
       });
     },

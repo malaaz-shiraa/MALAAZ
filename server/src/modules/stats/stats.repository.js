@@ -75,6 +75,7 @@ export function createStatsRepository(prisma) {
             GROUP BY 1, 2`),
           prisma.center.groupBy({
             by: ['centerType', 'operationalStatus'],
+            where: { isDemonstration: false },
             _count: { _all: true },
             orderBy: [{ centerType: 'asc' }, { operationalStatus: 'asc' }],
           }),

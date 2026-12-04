@@ -119,6 +119,8 @@ enum AdministrativeAuditAction {
   center_ownership_changed
   staff_password_reset
   center_status_changed
+  center_created
+  center_updated
 
   @@map("administrative_audit_action")
 }
@@ -234,6 +236,10 @@ model Center {
   governorate       String
   city              String
   phoneRaw          String?                 @map("phone_raw")
+  // false: the phone is kept but not published (unverified mobile numbers).
+  phonePublic       Boolean                 @default(true) @map("phone_public")
+  // Synthetic record shipped for demonstrations; never public, never routed.
+  isDemonstration   Boolean                 @default(false) @map("is_demonstration")
   source            String
   managedBy         String?                 @map("managed_by")
   operationalStatus CenterOperationalStatus @default(active) @map("operational_status")
@@ -254,13 +260,15 @@ model Center {
   @@index([centerType, operationalStatus], map: "centers_type_status_idx")
   @@index([governorate, city], map: "centers_governorate_city_idx")
   @@index([organizationId, centerType, operationalStatus], map: "centers_organization_type_status_idx")
+  @@index([isDemonstration, centerType, operationalStatus], map: "centers_public_type_status_idx")
   @@map("centers")
 }
 
 model AssistanceRequest {
   id                     String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sourceId               String?       @unique(map: "assistance_requests_source_id_key") @map("source_id")
-  centerId               String        @map("center_id") @db.Uuid
+  // null: pending triage (no verified aid center was available).
+  centerId               String?       @map("center_id") @db.Uuid
   trackingCodeDigest     Bytes         @unique(map: "assistance_requests_tracking_code_digest_key") @map("tracking_code_digest")
   trackingCodeVersion    Int           @map("tracking_code_version") @db.SmallInt
   trackingHmacKeyVersion Int           @map("tracking_hmac_key_version") @db.SmallInt
@@ -276,7 +284,7 @@ model AssistanceRequest {
   createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  center            Center                     @relation(fields: [centerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  center            Center?                    @relation(fields: [centerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   statusHistory     RequestStatusHistory[]
   assignmentHistory RequestAssignmentHistory[]
   priorityOverrides RequestPriorityOverride[]
@@ -353,14 +361,15 @@ model CenterStatusHistory {
 model RequestAssignmentHistory {
   id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   requestId        String   @map("request_id") @db.Uuid
-  previousCenterId String   @map("previous_center_id") @db.Uuid
+  // null: the first assignment of a request received for triage.
+  previousCenterId String?  @map("previous_center_id") @db.Uuid
   newCenterId      String   @map("new_center_id") @db.Uuid
   staffUserId      String   @map("staff_user_id") @db.Uuid
   reason           String
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   request        AssistanceRequest @relation(fields: [requestId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  previousCenter Center            @relation("PreviousCenter", fields: [previousCenterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  previousCenter Center?           @relation("PreviousCenter", fields: [previousCenterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   newCenter      Center            @relation("NewCenter", fields: [newCenterId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   staffUser      StaffUser         @relation(fields: [staffUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 

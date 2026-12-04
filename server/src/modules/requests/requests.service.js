@@ -82,6 +82,17 @@ export function createRequestsService(
           `Cannot transition request from ${current.status} to ${nextStatus}`,
         );
       }
+      // A pending-triage request is routed to a verified center (reassign)
+      // before anyone accepts or delivers it (also a database CHECK).
+      if (
+        current.centerId === null &&
+        ['in_review', 'delivered'].includes(nextStatus)
+      ) {
+        throw conflict(
+          'CENTER_ASSIGNMENT_REQUIRED',
+          'Assign the request to an aid center before accepting it',
+        );
+      }
       if (['rejected', 'cancelled'].includes(nextStatus) && !reason) {
         throw new ApiError(
           400,
@@ -211,12 +222,16 @@ export function createRequestsService(
                 'This submission can no longer be retried',
               );
             }
-            const center = await transaction.findEligibleCenter(centerId);
-            if (!center) {
-              throw conflict(
-                'CENTER_NOT_ELIGIBLE',
-                'Center must be an active aid center',
-              );
+            // No center: pending triage (disclosed to the citizen). A named
+            // center must be a verified, active aid center.
+            if (centerId !== null) {
+              const center = await transaction.findEligibleCenter(centerId);
+              if (!center) {
+                throw conflict(
+                  'CENTER_NOT_ELIGIBLE',
+                  'Center must be an active aid center',
+                );
+              }
             }
             assessment ??= await aiService.assessRequest(text);
             const request = await transaction.createPublicRequest({
@@ -285,6 +300,7 @@ export function createRequestsService(
               data: {
                 tracking_code: replayedCode(replay),
                 status: replay.request.status,
+                pending_triage: replay.request.centerId === null,
                 created_at: replay.request.createdAt.toISOString(),
                 urgent: reasonIndicators(replay.request.aiPriorityReason)
                   .isUrgent,
@@ -296,6 +312,7 @@ export function createRequestsService(
             data: {
               tracking_code: issuedCode,
               status: result.request.status,
+              pending_triage: centerId === null,
               created_at: result.request.createdAt.toISOString(),
               // Advisory only (AI urgency): the citizen is reminded to call
               // the ambulance number. It never changes the workflow. Read from
@@ -344,7 +361,7 @@ export function createRequestsService(
         ...toRequestDetailDto(request),
         capabilities: requestCapabilities(
           actor,
-          request.center.organization?.id,
+          request.center?.organization?.id,
         ),
       };
     },
@@ -391,13 +408,16 @@ export function createRequestsService(
             'Only a terminal request can be reopened',
           );
         }
+        // A request without a center returns to pending triage (new); it
+        // cannot be in review before it is routed to a center.
+        const reopenedStatus = current.centerId === null ? 'new' : 'in_review';
         // A reopened request is no longer delivered, so its expense is
         // cleared (data schema: amount_spent only while delivered); the
         // delivery's history row keeps the amount.
         const updated = await transaction.updateStatusIfCurrent(
           id,
           current.status,
-          'in_review',
+          reopenedStatus,
           { amountSpent: null },
         );
         if (updated.count !== 1)
@@ -408,12 +428,12 @@ export function createRequestsService(
         await transaction.createStatusHistory({
           requestId: id,
           fromStatus: current.status,
-          toStatus: 'in_review',
+          toStatus: reopenedStatus,
           changedByStaffId: actor.staffUserId,
           actorType: 'staff',
           reason,
         });
-        return { id, status: 'in_review', amountSpent: null };
+        return { id, status: reopenedStatus, amountSpent: null };
       });
     },
 

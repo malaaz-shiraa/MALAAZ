@@ -1,10 +1,11 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, MapPinned, RotateCcw, SearchX } from 'lucide-react';
+import { ChevronLeft, MapPinned, Plus, RotateCcw, SearchX } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../api/client.js';
 import { CenterTypeIcon } from '../components/CenterCard.jsx';
+import { CenterEditorDialog } from '../components/CenterEditorDialog.jsx';
 import {
   EmptyState,
   ErrorState,
@@ -37,6 +38,7 @@ export function AdminCentersPage() {
       : '',
   }));
   const [page, setPage] = useState(1);
+  const [creating, setCreating] = useState(false);
   const deferredSearch = useDeferredValue(search.trim());
   const parameters = {
     page,
@@ -71,7 +73,16 @@ export function AdminCentersPage() {
       <StaffPageHeader
         breadcrumbs={[{ label: 'إدارة المنصة' }, { label: 'المراكز' }]}
         title="المراكز"
-        description="حالة تشغيل كل مركز والمنظمة المسؤولة عنه. افتح المركز لتغيير حالته أو ملكيته."
+        description="حالة تشغيل كل مركز والمنظمة المسؤولة عنه. افتح المركز لتعديل بياناته أو حالته أو ملكيته."
+        actions={
+          <Button
+            variant="primary"
+            icon={Plus}
+            onClick={() => setCreating(true)}
+          >
+            إضافة مركز
+          </Button>
+        }
         meta={
           total !== undefined && (
             <span className="meta-item">
@@ -201,6 +212,11 @@ export function AdminCentersPage() {
                             >
                               {center.name}
                             </Link>
+                            {center.isDemonstration && (
+                              <Badge tone="neutral">
+                                تجريبي — غير معروض للعامة
+                              </Badge>
+                            )}
                             <small>
                               {center.city}، {center.governorate}
                             </small>
@@ -243,6 +259,11 @@ export function AdminCentersPage() {
           </>
         )}
       </section>
+      <CenterEditorDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onSaved={(center) => navigate(`/staff/centers/${center.id}/ownership`)}
+      />
     </>
   );
 }

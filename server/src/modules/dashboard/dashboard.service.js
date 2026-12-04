@@ -26,7 +26,7 @@ function governorateCounts(prisma, scope) {
     ? prisma.$queryRaw`
         SELECT c.governorate, count(*)::int AS count
         FROM assistance_requests r
-        JOIN centers c ON c.id = r.center_id
+        LEFT JOIN centers c ON c.id = r.center_id
         GROUP BY 1 ORDER BY 2 DESC`
     : prisma.$queryRaw`
         SELECT c.governorate, count(*)::int AS count
@@ -158,6 +158,7 @@ export function createDashboardService(
         openAtUnavailableCenters,
         daily,
         openAtUnassignedCenters,
+        pendingTriage,
       ] = await prisma.$transaction([
         prisma.assistanceRequest.count({ where }),
         prisma.assistanceRequest.groupBy({
@@ -201,6 +202,13 @@ export function createDashboardService(
               }
             : { id: { in: [] } },
         }),
+        // Requests received without a center (no verified aid center was
+        // available); only platform administrators can route them.
+        prisma.assistanceRequest.count({
+          where: scope.platformAdmin
+            ? { status: 'new', centerId: null }
+            : { id: { in: [] } },
+        }),
       ]);
       return {
         total,
@@ -215,14 +223,16 @@ export function createDashboardService(
           score: row.aiPriorityScore,
           count: row._count._all,
         })),
+        // governorate null: pending triage (no center yet).
         byGovernorate: governorates.map((row) => ({
-          governorate: row.governorate,
+          governorate: row.governorate ?? null,
           count: Number(row.count),
         })),
         byDay: daily.map((row) => ({ day: row.day, count: Number(row.count) })),
         dailyWindowDays: DAILY_WINDOW_DAYS,
         openAtUnavailableCenters,
         openAtUnassignedCenters,
+        pendingTriage,
         recentActivity: recent.map((row) => ({
           id: row.id,
           requestId: row.request.id,

@@ -100,7 +100,7 @@ flags=(
   MALAZ_RUN_IDEMPOTENCY_DATABASE_TESTS=1 MALAZ_RUN_OWNERSHIP_DATABASE_TESTS=1
   MALAZ_RUN_CENTER_STATUS_DATABASE_TESTS=1 MALAZ_RUN_REQUEST_HISTORY_DATABASE_TESTS=1
   MALAZ_RUN_AI_REMOTE_DATABASE_TESTS=1 MALAZ_RUN_TRACKING_SHORT_DATABASE_TESTS=1
-  MALAZ_RUN_FINANCE_DATABASE_TESTS=1
+  MALAZ_RUN_FINANCE_DATABASE_TESTS=1 MALAZ_RUN_PUBLIC_LAUNCH_DATABASE_TESTS=1
 )
 if [[ -x "$ROOT/ai/.venv/bin/python" ]]; then
   flags+=(MALAZ_RUN_AI_SERVICE_TESTS=1 MALAZ_RUN_AI_SERVICE_DATABASE_TESTS=1)
@@ -114,7 +114,7 @@ log "running the database suites"
   test/center-status.database.test.js test/request-history.database.test.js \
   test/ai-remote.database.test.js test/ai-service.database.test.js \
   test/tracking-short.database.test.js test/finance.database.test.js \
-  test/ai-service.contract.test.js) || fail "database suites failed"
+  test/public-launch.database.test.js test/ai-service.contract.test.js) || fail "database suites failed"
 
 # ── 2. Backup and restore drill ───────────────────────────────────────────
 if ((DRILL)); then

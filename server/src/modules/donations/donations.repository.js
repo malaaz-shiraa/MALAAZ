@@ -42,10 +42,11 @@ function buildWhere(filters) {
 function methods(client) {
   return {
     // Donations may be earmarked for an aid center (the same centers that
-    // receive requests); any other center type is not a valid earmark.
+    // receive requests); any other center type, or a demonstration record,
+    // is not a valid earmark.
     findEarmarkCenter(id) {
       return client.center.findFirst({
-        where: { id, centerType: 'aid_center' },
+        where: { id, centerType: 'aid_center', isDemonstration: false },
         select: { id: true, name: true },
       });
     },

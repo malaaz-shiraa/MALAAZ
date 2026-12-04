@@ -28,6 +28,7 @@ import {
   Skeleton,
 } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
+import { TRIAGE_LABEL } from '../components/TriageNotice.jsx';
 import {
   Badge,
   PriorityBadge,
@@ -194,8 +195,11 @@ export function StaffRequestDetailPage() {
     if (!mutation.isPending) setDialog(null);
   };
 
+  // Received without a center (no verified aid center was available):
+  // it must be routed to a center before anyone accepts it.
+  const pendingTriage = !item.center;
   const available = {
-    accept: item.status === 'new' && can('accept'),
+    accept: item.status === 'new' && !pendingTriage && can('accept'),
     deliver: item.status === 'in_review' && can('deliver'),
     reject: open && can('reject'),
     cancel: open && can('cancel'),
@@ -351,7 +355,30 @@ export function StaffRequestDetailPage() {
         }
       />
 
-      {item.center.operationalStatus !== 'active' &&
+      {pendingTriage && open && (
+        <Alert
+          tone="info"
+          role="status"
+          className="gap-bottom"
+          title={TRIAGE_LABEL}
+        >
+          وصل هذا الطلب دون مركز لأنه لم يكن هناك مركز مساعدة مُتحقق منه متاحًا.
+          أسنده إلى مركز مساعدة حقيقي («إعادة إسناد») قبل قبوله، أو ارفضه مع ذكر
+          السبب. يرى المواطن حالة «قيد الفرز» في صفحة المتابعة.
+        </Alert>
+      )}
+      {item.center?.isDemonstration && (
+        <Alert
+          tone="warning"
+          className="gap-bottom"
+          title="مركز تجريبي للعرض فقط"
+        >
+          هذا الطلب مسند إلى سجل تجريبي ليس نقطة مساعدة حقيقية. أعد إسناده إلى
+          مركز حقيقي أو أغلقه مع ذكر السبب.
+        </Alert>
+      )}
+      {item.center &&
+        item.center.operationalStatus !== 'active' &&
         ['new', 'in_review'].includes(item.status) && (
           <Alert
             tone="warning"
@@ -471,18 +498,20 @@ export function StaffRequestDetailPage() {
                 {
                   term: 'المركز',
                   icon: Building2,
-                  value: (
+                  value: item.center ? (
                     <Link to={`/staff/centers/${item.center.id}`}>
                       {item.center.name}
                     </Link>
+                  ) : (
+                    TRIAGE_LABEL
                   ),
                 },
-                {
+                item.center && {
                   term: 'الموقع',
                   icon: MapPin,
                   value: `${item.center.city}، ${item.center.governorate}`,
                 },
-                item.center.organization && {
+                item.center?.organization && {
                   term: 'المنظمة',
                   value: item.center.organization.name,
                 },
@@ -708,8 +737,12 @@ export function StaffRequestDetailPage() {
       <FormDialog
         open={dialog === 'reassign'}
         onClose={closeDialog}
-        title="إعادة إسناد الطلب"
-        description={`المركز الحالي: ${item.center.name}. سينتقل الطلب إلى المركز الجديد وفريقه.`}
+        title={pendingTriage ? 'إسناد الطلب إلى مركز' : 'إعادة إسناد الطلب'}
+        description={
+          pendingTriage
+            ? 'الطلب قيد الفرز بلا مركز. اختر مركز مساعدة حقيقيًا نشطًا؛ سينتقل الطلب إليه وإلى فريقه.'
+            : `المركز الحالي: ${item.center.name}. سينتقل الطلب إلى المركز الجديد وفريقه.`
+        }
         submitLabel="إعادة الإسناد"
         loading={mutation.isPending}
         error={
@@ -739,6 +772,11 @@ export function StaffRequestDetailPage() {
                 ? 'جارٍ تحميل المراكز المؤهلة…'
                 : 'اختر مركزًا'}
             </option>
+            {eligibleCenters.isSuccess && eligibleCenters.data.length === 0 && (
+              <option value="" disabled>
+                لا توجد مراكز مساعدة مُتحقق منها نشطة بعد
+              </option>
+            )}
             {eligibleCenters.data?.map((center) => (
               <option key={center.id} value={center.id}>
                 {center.name}

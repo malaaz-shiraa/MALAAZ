@@ -2,13 +2,16 @@
 const money = (value) =>
   value === null || value === undefined ? null : Number(value);
 
+// null: the request is pending triage (no center yet).
 function centerSummary(center) {
+  if (!center) return null;
   return {
     id: center.id,
     name: center.name,
     city: center.city,
     governorate: center.governorate,
     operationalStatus: center.operationalStatus,
+    isDemonstration: center.isDemonstration ?? false,
     organization: center.organization ?? null,
   };
 }
@@ -30,6 +33,7 @@ export function toRequestListDto(request) {
     priorityReason: request.aiPriorityReason ?? null,
     amountSpent: money(request.amountSpent),
     center: centerSummary(request.center),
+    pendingTriage: !request.center,
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
   };

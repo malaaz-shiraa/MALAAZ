@@ -75,6 +75,7 @@ describe('public tracking contract', () => {
     expect(Object.keys(result).sort()).toEqual([
       'center',
       'history',
+      'pendingTriage',
       'status',
       'submittedAt',
       'updatedAt',

@@ -67,10 +67,12 @@ function defaultTrackingDerivationKeyProvider(version) {
   };
 }
 
+// A pending-triage request (no center) fingerprints with a marker that can
+// never equal a UUID, so it is never "the same request" as a routed one.
 function fingerprintPayload(centerId, text) {
   return createHash('sha256')
     .update('MALAZ:citizen-request-payload:v1\0', 'utf8')
-    .update(centerId.toLowerCase(), 'utf8')
+    .update(centerId ? centerId.toLowerCase() : 'pending-triage', 'utf8')
     .update('\0', 'utf8')
     .update(String(Buffer.byteLength(text, 'utf8')), 'utf8')
     .update('\0', 'utf8')

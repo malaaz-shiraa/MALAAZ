@@ -163,6 +163,7 @@ describe('request retry behavior', () => {
       data: {
         tracking_code: prepared.trackingCode,
         status: 'new',
+        pending_triage: false,
         created_at: createdAt.toISOString(),
         urgent: false,
       },

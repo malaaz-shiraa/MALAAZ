@@ -39,6 +39,32 @@ describe('IndexedDB offline queue', () => {
     expect(QUEUE_EXPIRATION_DAYS).toBe(7);
   });
 
+  it('queues a pending-triage request (no center) separately from a routed one', async () => {
+    const { repository, openDatabase } = repositoryAt();
+    const triage = await repository.enqueue({
+      centerId: null,
+      text,
+      idempotencyKey,
+    });
+    const routed = await repository.enqueue({
+      centerId,
+      text,
+      idempotencyKey: '44444444-4444-4444-8444-444444444444',
+    });
+    expect(triage.entry.centerId).toBeNull();
+    expect(routed.duplicate).toBe(false);
+    const reloaded = createQueueRepository({ openDatabase });
+    expect((await reloaded.list()).map((entry) => entry.centerId)).toEqual(
+      expect.arrayContaining([null, centerId]),
+    );
+    await expect(
+      repository.enqueue({ centerId: 'demo', text, idempotencyKey }),
+    ).rejects.toMatchObject({ code: 'INVALID_CENTER' });
+    await expect(
+      repository.enqueue({ text, idempotencyKey }),
+    ).rejects.toMatchObject({ code: 'INVALID_CENTER' });
+  });
+
   it('prevents duplicate active payloads without changing the original key', async () => {
     const { repository } = repositoryAt();
     const first = await repository.enqueue({ centerId, text, idempotencyKey });

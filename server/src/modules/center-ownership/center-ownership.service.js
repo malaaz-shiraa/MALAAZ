@@ -1,6 +1,7 @@
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
 import { canChangeCenterStatus } from './center-status.policy.js';
 import {
+  centerDetailsDto,
   centerOwnershipHistoryDto,
   centerOwnershipListDto,
   centerStatusHistoryDto,
@@ -54,9 +55,31 @@ const centerSelect = {
   governorate: true,
   city: true,
   operationalStatus: true,
+  isDemonstration: true,
   organizationId: true,
   organization: { select: { id: true, name: true, isActive: true } },
 };
+// Fields an administrator may edit, mapped to their columns.
+const editableFields = {
+  name: 'name',
+  type: 'centerType',
+  governorate: 'governorate',
+  city: 'city',
+  latitude: 'latitude',
+  longitude: 'longitude',
+  phone: 'phoneRaw',
+  phonePublic: 'phonePublic',
+  managedBy: 'managedBy',
+};
+const comparable = (value) =>
+  value !== null && typeof value === 'object' && 'toFixed' in value
+    ? Number(value)
+    : value;
+const demonstrationReadOnly = () =>
+  conflict(
+    'DEMONSTRATION_CENTER_READ_ONLY',
+    'Demonstration records cannot be edited; create a verified center instead',
+  );
 function listWhere(filters) {
   const where = {};
   if (filters.search)
@@ -79,6 +102,14 @@ export function createCenterOwnershipService(prisma) {
         ...centerSelect,
         statusNote: true,
         statusUpdatedAt: true,
+        latitude: true,
+        longitude: true,
+        phoneRaw: true,
+        phonePublic: true,
+        managedBy: true,
+        source: true,
+        createdAt: true,
+        updatedAt: true,
         statusHistory: statusHistorySelect,
         ownershipHistory: {
           select: {
@@ -100,11 +131,80 @@ export function createCenterOwnershipService(prisma) {
     if (!center) throw notFound('Center not found');
     return {
       ...centerOwnershipListDto(center),
+      ...centerDetailsDto(center),
       statusNote: center.statusNote,
       statusUpdatedAt: center.statusUpdatedAt.toISOString(),
       history: center.ownershipHistory.map(centerOwnershipHistoryDto),
       statusHistory: center.statusHistory.map(centerStatusHistoryDto),
     };
+  }
+  function updateCenter(centerId, expectedUpdatedAt, reason, fields, actor) {
+    return prisma.$transaction(
+      async (tx) => {
+        const current = await tx.center.findUnique({
+          where: { id: centerId },
+          select: {
+            id: true,
+            isDemonstration: true,
+            organizationId: true,
+            updatedAt: true,
+            ...Object.fromEntries(
+              Object.values(editableFields).map((column) => [column, true]),
+            ),
+            _count: {
+              select: { assistanceRequests: true, earmarkedDonations: true },
+            },
+          },
+        });
+        if (!current) throw notFound('Center not found');
+        if (current.isDemonstration) throw demonstrationReadOnly();
+        if (
+          current.updatedAt.getTime() !== new Date(expectedUpdatedAt).getTime()
+        )
+          throw conflict(
+            'CONCURRENT_CENTER_CHANGE',
+            'Center changed since it was loaded; reload and retry',
+          );
+        const data = {};
+        const changes = {};
+        for (const [field, column] of Object.entries(editableFields)) {
+          if (fields[field] === undefined) continue;
+          const before = comparable(current[column]);
+          if (before === fields[field]) continue;
+          data[column] = fields[field];
+          changes[field] =
+            field === 'phone'
+              ? { changed: true }
+              : { from: before, to: fields[field] };
+        }
+        if (Object.keys(data).length === 0)
+          throw conflict('CENTER_UNCHANGED', 'Nothing to change');
+        // Requests and donations were made for this kind of center.
+        if (
+          data.centerType &&
+          current._count.assistanceRequests +
+            current._count.earmarkedDonations >
+            0
+        )
+          throw conflict(
+            'CENTER_TYPE_LOCKED',
+            'The type of a center with requests or donations cannot change',
+          );
+        // Serializable: a concurrent edit aborts this transaction (below).
+        await tx.center.update({ where: { id: centerId }, data });
+        await tx.administrativeAuditLog.create({
+          data: {
+            actorStaffId: actor.staffUserId,
+            action: 'center_updated',
+            targetType: 'center',
+            targetId: centerId,
+            organizationId: current.organizationId,
+            metadata: { changes, reason },
+          },
+        });
+      },
+      { isolationLevel: 'Serializable' },
+    );
   }
   return {
     async list(filters) {
@@ -136,6 +236,79 @@ export function createCenterOwnershipService(prisma) {
       };
     },
     get,
+    // A new, verified center (never a demonstration record). Its creation,
+    // first status and audit event commit together.
+    async create(fields, actor) {
+      const id = await prisma.$transaction(
+        async (tx) => {
+          const center = await tx.center.create({
+            data: {
+              name: fields.name,
+              centerType: fields.type,
+              governorate: fields.governorate,
+              city: fields.city,
+              latitude: fields.latitude,
+              longitude: fields.longitude,
+              phoneRaw: fields.phone,
+              phonePublic: fields.phonePublic,
+              managedBy: fields.managedBy,
+              source: 'staff',
+              isDemonstration: false,
+              operationalStatus: 'active',
+            },
+            select: { id: true },
+          });
+          const history = await tx.centerStatusHistory.create({
+            data: {
+              centerId: center.id,
+              fromStatus: null,
+              toStatus: 'active',
+              statusNote: null,
+              changedByStaffId: actor.staffUserId,
+              actorType: 'staff',
+            },
+          });
+          await tx.administrativeAuditLog.create({
+            data: {
+              actorStaffId: actor.staffUserId,
+              action: 'center_created',
+              targetType: 'center',
+              targetId: center.id,
+              metadata: {
+                historyId: history.id,
+                name: fields.name,
+                type: fields.type,
+                governorate: fields.governorate,
+                city: fields.city,
+                // Phone numbers are not copied into the immutable audit log.
+                hasPhone: fields.phone !== null,
+                phonePublic: fields.phonePublic,
+              },
+            },
+          });
+          return center.id;
+        },
+        { isolationLevel: 'Serializable' },
+      );
+      return get(id);
+    },
+    // Edits the record the administrator saw (expectedUpdatedAt); the
+    // change and its audit event (field names, old and new values except
+    // phone numbers) commit together.
+    async update(centerId, { expectedUpdatedAt, reason, ...fields }, actor) {
+      const concurrentChange = () =>
+        conflict(
+          'CONCURRENT_CENTER_CHANGE',
+          'Center changed since it was loaded; reload and retry',
+        );
+      try {
+        await updateCenter(centerId, expectedUpdatedAt, reason, fields, actor);
+      } catch (error) {
+        if (isSerializationConflict(error)) throw concurrentChange();
+        throw error;
+      }
+      return get(centerId);
+    },
     async change({ centerId, organizationId, reason, actor }) {
       await prisma.$transaction(
         async (tx) => {

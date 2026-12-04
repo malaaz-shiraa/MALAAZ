@@ -6,7 +6,12 @@ export const requestIdParamsSchema = z.object({ id: z.uuid() }).strict();
 
 export const publicRequestBodySchema = z
   .object({
-    center_id: z.uuid(),
+    // null or absent: pending triage. The citizen found no verified aid
+    // center; MALAZ staff route the request to one.
+    center_id: z
+      .uuid()
+      .nullish()
+      .transform((value) => value ?? null),
     text: z.string().trim().min(1).max(5000),
   })
   .strict();
@@ -34,6 +39,11 @@ export const requestListQuerySchema = z
       .enum(['food', 'medical', 'water', 'shelter', 'other'])
       .optional(),
     centerId: z.uuid().optional(),
+    // Requests waiting for a center (platform administrators only see them).
+    pendingTriage: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     search: z.uuid().optional(),
     createdFrom: z.iso.datetime({ offset: true }).optional(),
     createdTo: z.iso.datetime({ offset: true }).optional(),

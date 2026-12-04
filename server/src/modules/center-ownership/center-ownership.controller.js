@@ -12,6 +12,22 @@ export function createCenterOwnershipController(service) {
         data: await service.get(request.validated.params.id),
       });
     },
+    async create(request, response) {
+      response.status(201).json({
+        success: true,
+        data: await service.create(request.validated.body, request.auth),
+      });
+    },
+    async update(request, response) {
+      response.json({
+        success: true,
+        data: await service.update(
+          request.validated.params.id,
+          request.validated.body,
+          request.auth,
+        ),
+      });
+    },
     async change(request, response) {
       response.json({
         success: true,

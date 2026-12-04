@@ -19,6 +19,7 @@ import { TrackingTimeline } from '../components/TrackingTimeline.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { formatDateTime } from '../lib/format.js';
 import { centerStatusLabels, labelFor } from '../lib/labels.js';
+import { TRIAGE_LABEL, TriageNotice } from '../components/TriageNotice.jsx';
 import {
   formatTrackingInput,
   TRACKING_PLACEHOLDER,
@@ -146,7 +147,11 @@ export function TrackingPage() {
                       'حالة الطلب مسجلة لدى المنظمة لكن لا يمكن عرض تفاصيلها هنا.'}
                   </p>
                 </div>
-                {result.center.operationalStatus !== 'active' &&
+                {!result.center && result.status === 'new' && (
+                  <TriageNotice variant="after" />
+                )}
+                {result.center &&
+                  result.center.operationalStatus !== 'active' &&
                   ['new', 'in_review'].includes(result.status) && (
                     <Alert tone="warning">
                       المركز المسند إلى طلبك غير متاح حاليًا (
@@ -176,13 +181,21 @@ export function TrackingPage() {
                   <span className="pickup-card-icon" aria-hidden="true">
                     <MapPin />
                   </span>
-                  <div>
-                    <span>مركز المساعدة</span>
-                    <strong>{result.center.name}</strong>
-                    <p>
-                      {result.center.city}، {result.center.governorate}
-                    </p>
-                  </div>
+                  {result.center ? (
+                    <div>
+                      <span>مركز المساعدة</span>
+                      <strong>{result.center.name}</strong>
+                      <p>
+                        {result.center.city}، {result.center.governorate}
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <span>مركز المساعدة</span>
+                      <strong>{TRIAGE_LABEL}</strong>
+                      <p>لم يُحدَّد مركز لهذا الطلب بعد.</p>
+                    </div>
+                  )}
                 </div>
               </article>
             )}

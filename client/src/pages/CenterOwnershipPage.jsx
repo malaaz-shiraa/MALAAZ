@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Building2, MapPin } from 'lucide-react';
+import { ArrowLeft, Building2, MapPin, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 
@@ -8,15 +8,21 @@ import {
   CenterStatusCard,
   CenterStatusHistory,
 } from '../components/CenterStatusPanel.jsx';
+import { CenterEditorDialog } from '../components/CenterEditorDialog.jsx';
 import { Alert, ErrorState, SkeletonRows } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
 import { Badge, CenterStatusBadge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
-import { Card, Timeline } from '../components/ui/DataDisplay.jsx';
+import {
+  Card,
+  DescriptionList,
+  Timeline,
+} from '../components/ui/DataDisplay.jsx';
 import { ConfirmDialog } from '../components/ui/Dialog.jsx';
 import { Field } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { formatDateTime } from '../lib/format.js';
+import { centerTypeLabels, labelFor } from '../lib/labels.js';
 
 export function CenterOwnershipPage() {
   const { id } = useParams();
@@ -24,6 +30,7 @@ export function CenterOwnershipPage() {
   const toast = useToast();
   const [pending, setPending] = useState(null);
   const [formKey, setFormKey] = useState(0);
+  const [editing, setEditing] = useState(false);
   const center = useQuery({
     queryKey: ['center-ownership', id],
     queryFn: () => api.getCenterOwnership(id).then((result) => result.data),
@@ -105,6 +112,62 @@ export function CenterOwnershipPage() {
             </Badge>
           </>
         }
+      />
+
+      {item.isDemonstration && (
+        <Alert tone="warning" className="gap-bottom" title="سجل تجريبي">
+          هذا المركز جزء من بيانات العرض وليس نقطة مساعدة حقيقية. لا يظهر للعامة
+          ولا تُحال إليه الطلبات، ولا يمكن تعديل بياناته.
+        </Alert>
+      )}
+      <Card
+        className="gap-bottom"
+        title="بيانات المركز"
+        description="ما يراه العامة في دليل المراكز والخريطة."
+        actions={
+          !item.isDemonstration && (
+            <Button icon={Pencil} onClick={() => setEditing(true)}>
+              تعديل البيانات
+            </Button>
+          )
+        }
+      >
+        <DescriptionList
+          items={[
+            { term: 'النوع', value: labelFor(centerTypeLabels, item.type) },
+            {
+              term: 'الموقع',
+              value: `${item.city}، ${item.governorate}`,
+            },
+            {
+              term: 'الإحداثيات',
+              ltr: true,
+              value: `${item.latitude}, ${item.longitude}`,
+            },
+            {
+              term: 'الهاتف',
+              ltr: Boolean(item.phone),
+              value: item.phone
+                ? `${item.phone}${item.phonePublic ? '' : ' — غير معروض للعامة'}`
+                : 'غير مسجل',
+            },
+            { term: 'الجهة المشغّلة', value: item.managedBy ?? '—' },
+            {
+              term: 'المصدر',
+              value:
+                item.source === 'osm'
+                  ? 'OpenStreetMap'
+                  : item.source === 'staff'
+                    ? 'أضافه فريق المنصة'
+                    : item.source,
+            },
+          ]}
+        />
+      </Card>
+      <CenterEditorDialog
+        open={editing}
+        onClose={() => setEditing(false)}
+        center={item}
       />
 
       <div className="two-col">

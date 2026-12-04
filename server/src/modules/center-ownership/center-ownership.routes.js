@@ -10,6 +10,8 @@ import {
   centerOwnershipListSchema,
   changeCenterOwnershipSchema,
   changeCenterStatusSchema,
+  createCenterSchema,
+  updateCenterSchema,
 } from './center-ownership.schemas.js';
 export function createCenterOwnershipRouter(controller) {
   const router = Router();
@@ -18,6 +20,21 @@ export function createCenterOwnershipRouter(controller) {
     '/',
     validate({ query: centerOwnershipListSchema }),
     controller.list,
+  );
+  router.post(
+    '/',
+    requireCsrf,
+    validate({ body: createCenterSchema }),
+    controller.create,
+  );
+  router.patch(
+    '/:id',
+    requireCsrf,
+    validate({
+      params: centerOwnershipIdParamsSchema,
+      body: updateCenterSchema,
+    }),
+    controller.update,
   );
   router.get(
     '/:id/ownership',

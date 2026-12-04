@@ -18,6 +18,7 @@ import { Alert, ErrorState, LoadingState } from '../components/Feedback.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { emergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { TrackingCodeBox } from '../components/TrackingCode.jsx';
+import { TriageNotice } from '../components/TriageNotice.jsx';
 import { Button, buttonClass } from '../components/ui/Button.jsx';
 import { formatNumber } from '../lib/format.js';
 import { Field } from '../components/ui/Field.jsx';
@@ -111,6 +112,9 @@ export function RequestPage() {
 
   const centerList = centers.data?.data;
   const selectedCenter = centerList?.find((center) => center.id === centerId);
+  // No verified aid center is available: the request is received for triage
+  // by MALAZ staff (disclosed below), never routed to a placeholder.
+  const triage = centers.isSuccess && (centerList?.length ?? 0) === 0;
 
   // A preselected center from a link is only kept if it is an active aid center.
   useEffect(() => {
@@ -167,12 +171,17 @@ export function RequestPage() {
       setFormError('اكتب وصفًا موجزًا لاحتياجك.');
       return;
     }
-    if (!centerId) {
-      setFormError('اختر مركز المساعدة الذي يناسبك.');
+    if (!centerId && !triage) {
+      setFormError(
+        centers.isSuccess
+          ? 'اختر مركز المساعدة الذي يناسبك.'
+          : 'انتظر حتى تُحمَّل قائمة المراكز، ثم أرسل الطلب.',
+      );
       return;
     }
+    const routedCenterId = triage ? null : centerId;
     const normalizedText = text.trim();
-    const payloadIdentity = `${centerId}\0${normalizedText}`;
+    const payloadIdentity = `${routedCenterId ?? 'triage'}\0${normalizedText}`;
     if (submissionAttempt.current?.payloadIdentity !== payloadIdentity) {
       submissionAttempt.current = {
         payloadIdentity,
@@ -180,7 +189,7 @@ export function RequestPage() {
       };
     }
     submission.mutate({
-      centerId,
+      centerId: routedCenterId,
       text: normalizedText,
       idempotencyKey: submissionAttempt.current.idempotencyKey,
     });
@@ -247,6 +256,9 @@ export function RequestPage() {
                 . وصل طلبك إلى المنظمة، لكن الاستجابة قد تستغرق وقتًا.
               </Alert>
             )}
+            {submission.data.data.pending_triage && (
+              <TriageNotice variant="after" />
+            )}
             <TrackingCodeBox code={submission.data.data.tracking_code} />
             <Alert tone="info">
               اكتب الكود في مكان آمن أو التقط صورة للشاشة. لا تشاركه إلا مع شخص
@@ -267,7 +279,11 @@ export function RequestPage() {
       <PageHeader
         eyebrow="طلب مساعدة"
         title="أخبرنا بما تحتاجه"
-        description="اكتب طلبك بالعربية واختر مركزًا نشطًا. لا نطلب اسمك أو رقم هاتفك."
+        description={
+          triage
+            ? 'اكتب طلبك بالعربية، وسيراجعه فريق ملاذ ويحيله إلى مركز مساعدة. لا نطلب اسمك أو رقم هاتفك.'
+            : 'اكتب طلبك بالعربية واختر مركزًا نشطًا. لا نطلب اسمك أو رقم هاتفك.'
+        }
         icon={HandHeart}
       />
       <div className="container request-chat-alternative">
@@ -363,97 +379,103 @@ export function RequestPage() {
               <span className="form-step-index" aria-hidden="true">
                 2
               </span>
-              <div className="form-step-body">
-                <div className="locate-panel">
-                  <div className="locate-panel-copy">
-                    <strong>أسرع طريقة: أقرب مركز يعمل الآن</strong>
-                    <p id="locate-why">
-                      نستخدم موقعك على جهازك فقط لحساب أقرب مركز. لا يُرسل الموقع
-                      إلى الخادم ولا يُحفظ. سيطلب المتصفح إذنك.
-                    </p>
-                  </div>
-                  <Button
-                    variant="primary"
-                    size="lg"
-                    block
-                    icon={LocateFixed}
-                    onClick={chooseNearestCenter}
-                    loading={locationState === 'loading'}
-                    disabled={centers.isLoading || centers.isError}
-                    aria-describedby="locate-why"
-                  >
-                    {locationState === 'loading'
-                      ? 'جارٍ تحديد موقعك…'
-                      : locationState === 'success'
-                        ? 'حدد أقرب مركز مرة أخرى'
-                        : 'حدد أقرب مركز متاح'}
-                  </Button>
-                  <div aria-live="polite">
-                    {locationState === 'success' && (
-                      <p className="inline-feedback success-text">
-                        <CircleCheck aria-hidden="true" />
-                        تم اختيار أقرب مركز نشط على جهازك.
-                      </p>
-                    )}
-                    {locationMessages[locationState] && (
-                      <p className="inline-feedback warning-text">
-                        <TriangleAlert aria-hidden="true" />
-                        {locationMessages[locationState]}
-                      </p>
-                    )}
-                  </div>
+              {triage ? (
+                <div className="form-step-body">
+                  <TriageNotice />
                 </div>
-
-                <div className="or-divider">
-                  <span>أو اختر مركزًا بنفسك</span>
-                </div>
-
-                <Field label="مركز المساعدة" htmlFor="center" required>
-                  {centers.isLoading ? (
-                    <LoadingState label="جارٍ تحميل المراكز..." />
-                  ) : centers.isError ? (
-                    <ErrorState
-                      error={centers.error}
-                      onRetry={() => centers.refetch()}
-                    />
-                  ) : (
-                    <select
-                      id="center"
-                      value={centerId}
-                      onChange={(event) => {
-                        setCenterId(event.target.value);
-                        setNearestKm(null);
-                        if (locationState === 'success')
-                          setLocationState('idle');
-                      }}
-                    >
-                      <option value="">اختر مركزًا من القائمة</option>
-                      {centers.data.data.map((center) => (
-                        <option key={center.id} value={center.id}>
-                          {center.name} - {center.location.city}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </Field>
-                {selectedCenter && (
-                  <div className="pickup-card">
-                    <span className="pickup-card-icon" aria-hidden="true">
-                      <MapPin />
-                    </span>
-                    <div>
-                      <span>سيُرسل طلبك إلى</span>
-                      <strong>{selectedCenter.name}</strong>
-                      <p>
-                        {selectedCenter.location.city}،{' '}
-                        {selectedCenter.location.governorate}
-                        {nearestKm !== null &&
-                          ` · نحو ${formatNumber(nearestKm)} كم من موقعك`}
+              ) : (
+                <div className="form-step-body">
+                  <div className="locate-panel">
+                    <div className="locate-panel-copy">
+                      <strong>أسرع طريقة: أقرب مركز يعمل الآن</strong>
+                      <p id="locate-why">
+                        نستخدم موقعك على جهازك فقط لحساب أقرب مركز. لا يُرسل
+                        الموقع إلى الخادم ولا يُحفظ. سيطلب المتصفح إذنك.
                       </p>
                     </div>
+                    <Button
+                      variant="primary"
+                      size="lg"
+                      block
+                      icon={LocateFixed}
+                      onClick={chooseNearestCenter}
+                      loading={locationState === 'loading'}
+                      disabled={centers.isLoading || centers.isError}
+                      aria-describedby="locate-why"
+                    >
+                      {locationState === 'loading'
+                        ? 'جارٍ تحديد موقعك…'
+                        : locationState === 'success'
+                          ? 'حدد أقرب مركز مرة أخرى'
+                          : 'حدد أقرب مركز متاح'}
+                    </Button>
+                    <div aria-live="polite">
+                      {locationState === 'success' && (
+                        <p className="inline-feedback success-text">
+                          <CircleCheck aria-hidden="true" />
+                          تم اختيار أقرب مركز نشط على جهازك.
+                        </p>
+                      )}
+                      {locationMessages[locationState] && (
+                        <p className="inline-feedback warning-text">
+                          <TriangleAlert aria-hidden="true" />
+                          {locationMessages[locationState]}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                )}
-              </div>
+
+                  <div className="or-divider">
+                    <span>أو اختر مركزًا بنفسك</span>
+                  </div>
+
+                  <Field label="مركز المساعدة" htmlFor="center" required>
+                    {centers.isLoading ? (
+                      <LoadingState label="جارٍ تحميل المراكز..." />
+                    ) : centers.isError ? (
+                      <ErrorState
+                        error={centers.error}
+                        onRetry={() => centers.refetch()}
+                      />
+                    ) : (
+                      <select
+                        id="center"
+                        value={centerId}
+                        onChange={(event) => {
+                          setCenterId(event.target.value);
+                          setNearestKm(null);
+                          if (locationState === 'success')
+                            setLocationState('idle');
+                        }}
+                      >
+                        <option value="">اختر مركزًا من القائمة</option>
+                        {centers.data.data.map((center) => (
+                          <option key={center.id} value={center.id}>
+                            {center.name} - {center.location.city}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Field>
+                  {selectedCenter && (
+                    <div className="pickup-card">
+                      <span className="pickup-card-icon" aria-hidden="true">
+                        <MapPin />
+                      </span>
+                      <div>
+                        <span>سيُرسل طلبك إلى</span>
+                        <strong>{selectedCenter.name}</strong>
+                        <p>
+                          {selectedCenter.location.city}،{' '}
+                          {selectedCenter.location.governorate}
+                          {nearestKm !== null &&
+                            ` · نحو ${formatNumber(nearestKm)} كم من موقعك`}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {formError && (
@@ -501,7 +523,7 @@ export function RequestPage() {
               {[
                 'لا نطلب اسمًا أو رقم هاتف.',
                 'موقعك لا يغادر جهازك.',
-                'نرسل فقط وصف الطلب ومعرّف المركز.',
+                'نرسل فقط وصف الطلب ومعرّف المركز إن اخترته.',
                 'التصنيف والأولوية توصيات للمنظمة.',
               ].map((item) => (
                 <li key={item}>

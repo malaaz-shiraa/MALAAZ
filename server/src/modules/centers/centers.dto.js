@@ -9,8 +9,11 @@ export function toCenterDto(center) {
       governorate: center.governorate,
       city: center.city,
     },
-    phone: center.phoneRaw,
+    // An unverified phone (phone_public false) is kept but never published.
+    phone: center.phonePublic === false ? null : center.phoneRaw,
     managedBy: center.managedBy,
+    // 'osm' rows are OpenStreetMap data (ODbL attribution in the client).
+    source: center.source,
     operationalStatus: center.operationalStatus,
     statusNote: center.statusNote,
     statusUpdatedAt: center.statusUpdatedAt.toISOString(),
