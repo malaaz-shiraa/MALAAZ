@@ -61,6 +61,10 @@ export function createReport(name) {
       const passed = results.filter((line) => line.startsWith('PASS')).length;
       console.log(`[${name}] ${passed} passed before the error`);
       process.exitCode = 1;
+      // An open browser keeps the event loop alive, so setting the exit code
+      // alone would leave the suite hanging. Exit after the output is
+      // flushed; Playwright closes the browsers it launched on exit.
+      setTimeout(() => process.exit(1), 1000);
     },
   };
 }
