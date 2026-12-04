@@ -377,7 +377,11 @@ export function createRequestsService(
       const organizationId = actor.platformAdmin
         ? undefined
         : current.center?.organizationId;
-      return repository.listEligibleCenters(organizationId);
+      const centers = await repository.listEligibleCenters(organizationId);
+      return centers.map(({ centerType, ...center }) => ({
+        ...center,
+        type: centerType,
+      }));
     },
 
     changeStatus,
@@ -459,11 +463,11 @@ export function createRequestsService(
             'New center must differ from the current center',
           );
         }
-        const center = await transaction.findEligibleCenter(centerId);
+        const center = await transaction.findAssignableCenter(centerId);
         if (!center) {
           throw conflict(
             'CENTER_NOT_ELIGIBLE',
-            'Center must be an active aid center',
+            'Location is not available for assignment',
           );
         }
         if (

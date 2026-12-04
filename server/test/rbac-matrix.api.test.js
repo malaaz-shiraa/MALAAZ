@@ -106,7 +106,7 @@ function createStore() {
     async createStatusHistory(entry) {
       writes.status.push(entry);
     },
-    async findEligibleCenter(id) {
+    async findAssignableCenter(id) {
       return centers.has(id) ? { id, organizationId: centers.get(id) } : null;
     },
     async updateCenterIfCurrent(id, from, to) {

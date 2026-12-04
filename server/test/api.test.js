@@ -309,7 +309,7 @@ describe('service DTO and workflow behavior', () => {
         status: 'new',
         centerId: id,
       }),
-      findEligibleCenter: vi.fn().mockResolvedValue({ id: secondId }),
+      findAssignableCenter: vi.fn().mockResolvedValue({ id: secondId }),
       updateCenterIfCurrent: vi.fn().mockResolvedValue({ count: 1 }),
       createAssignmentHistory: vi.fn().mockResolvedValue({}),
     };

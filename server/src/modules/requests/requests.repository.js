@@ -239,27 +239,43 @@ function methods(client) {
       });
     },
 
-    // Verified routing targets: active aid centers that are not
-    // demonstration records.
+    // Operational routing targets. The platform owner has approved the
+    // complete existing location dataset for staff assignment. Real-world
+    // operational status is returned for display, not used as an eligibility
+    // flag; organization scope is still enforced for non-platform staff.
     listEligibleCenters(organizationId) {
       return client.center.findMany({
         where: {
-          centerType: 'aid_center',
-          operationalStatus: 'active',
-          isDemonstration: false,
           ...(organizationId === undefined ? {} : { organizationId }),
         },
         select: {
           id: true,
           name: true,
+          centerType: true,
           city: true,
           governorate: true,
+          operationalStatus: true,
+          statusNote: true,
+          isDemonstration: true,
           organizationId: true,
         },
-        orderBy: [{ governorate: 'asc' }, { city: 'asc' }, { name: 'asc' }],
+        orderBy: [
+          { governorate: 'asc' },
+          { centerType: 'asc' },
+          { city: 'asc' },
+          { name: 'asc' },
+        ],
       });
     },
 
+    findAssignableCenter(id) {
+      return client.center.findUnique({
+        where: { id },
+        select: { id: true, organizationId: true },
+      });
+    },
+
+    // Citizen-side direct selection keeps its existing public safety policy.
     findEligibleCenter(id) {
       return client.center.findFirst({
         where: {

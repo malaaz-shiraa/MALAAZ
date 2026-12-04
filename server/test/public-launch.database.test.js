@@ -263,15 +263,15 @@ describe.skipIf(!enabled)('PostgreSQL public launch safety', () => {
         data: { status: 'in_review' },
       }),
     ).rejects.toThrow(/assistance_requests_center_required_check/);
-    // Nor be routed to a demonstration center.
-    await expect(
-      requests.reassign({
-        id: row.id,
-        centerId: demoCenter.id,
-        reason: 'demo',
-        actor: platform,
-      }),
-    ).rejects.toMatchObject({ code: 'CENTER_NOT_ELIGIBLE' });
+    // Staff assignment uses the complete owner-approved location dataset;
+    // the demonstration flag is preserved and displayed, not treated as an
+    // assignment eligibility flag.
+    await requests.reassign({
+      id: row.id,
+      centerId: demoCenter.id,
+      reason: 'owner-approved operational assignment',
+      actor: platform,
+    });
 
     await requests.reassign({
       id: row.id,
@@ -284,7 +284,8 @@ describe.skipIf(!enabled)('PostgreSQL public launch safety', () => {
       select: { previousCenterId: true, newCenterId: true },
     });
     expect(history).toEqual([
-      { previousCenterId: null, newCenterId: realCenter.id },
+      { previousCenterId: null, newCenterId: demoCenter.id },
+      { previousCenterId: demoCenter.id, newCenterId: realCenter.id },
     ]);
     // Now the owning organization sees it, and the code still works.
     expect((await requests.get(row.id, admin)).center.id).toBe(realCenter.id);
