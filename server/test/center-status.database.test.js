@@ -87,6 +87,7 @@ async function cleanup() {
           organizationId: imported.organizationId,
           operationalStatus: 'active',
           statusNote: imported.statusNote,
+          isDemonstration: imported.isDemonstration,
         },
       });
     }
@@ -123,8 +124,10 @@ describe.skipIf(!enabled)('PostgreSQL center status policy', () => {
     centerA = await center('a', orgA.id);
     centerB = await center('b', orgB.id);
     adminA = await staffUser('status.admin.a');
-    // A real imported aid center that holds requests, temporarily owned by
-    // the test organization (restored in cleanup).
+    // An imported aid center that holds requests, temporarily owned by the
+    // test organization. The baseline's aid centers are demonstration
+    // records (never eligible), so it is treated as a verified center for
+    // this suite. Everything is restored in cleanup.
     imported = await prisma.center.findFirst({
       where: {
         centerType: 'aid_center',
@@ -132,11 +135,16 @@ describe.skipIf(!enabled)('PostgreSQL center status policy', () => {
         source: { not: 'isolated_test' },
         assistanceRequests: { some: {} },
       },
-      select: { id: true, organizationId: true, statusNote: true },
+      select: {
+        id: true,
+        organizationId: true,
+        statusNote: true,
+        isDemonstration: true,
+      },
     });
     await prisma.center.update({
       where: { id: imported.id },
-      data: { organizationId: orgA.id },
+      data: { organizationId: orgA.id, isDemonstration: false },
     });
   });
   afterAll(async () => {
