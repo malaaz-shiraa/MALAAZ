@@ -157,8 +157,11 @@ describe('offline synchronization', () => {
       { ...baseEntry, status: 'syncing', attemptCount: 1 },
     ]);
     const submit = vi.fn().mockResolvedValue({ data: {} });
+    // A fixed clock inside the entry's 7-day lifetime (the fixture expires
+    // on 2026-12-04; the real clock would make the test date-dependent).
+    const now = () => new Date('2026-11-28T00:00:00.000Z');
 
-    await synchronizeQueue({ repository, submit });
+    await synchronizeQueue({ repository, submit, now });
 
     expect(submit).toHaveBeenCalledOnce();
     expect(repository.state.size).toBe(0);
@@ -204,8 +207,9 @@ describe('offline synchronization', () => {
     const submit = vi.fn(
       () => new Promise((resolve) => (release = () => resolve({ data: {} }))),
     );
-    const firstRun = synchronizeQueue({ repository, submit });
-    const secondRun = synchronizeQueue({ repository, submit });
+    const now = () => new Date('2026-11-28T00:00:00.000Z');
+    const firstRun = synchronizeQueue({ repository, submit, now });
+    const secondRun = synchronizeQueue({ repository, submit, now });
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
     release();
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
