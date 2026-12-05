@@ -380,18 +380,10 @@ function methods(client) {
       });
       if (!request) return null;
       await client.idempotencyRecord.deleteMany({ where: { requestId: id } });
-      await client.requestStatusHistory.updateMany({
-        where: { requestId: id },
-        data: { reason: null },
-      });
-      await client.requestAssignmentHistory.updateMany({
-        where: { requestId: id },
-        data: { reason: '[redacted]' },
-      });
-      await client.requestPriorityOverride.updateMany({
-        where: { requestId: id },
-        data: { reason: '[redacted]' },
-      });
+      // History rows are protected by database immutability triggers and are
+      // retained as legally necessary audit evidence. They are staff-only and
+      // become unreachable through normal request queries after deletedAt is
+      // set; never weaken those triggers to rewrite or remove the evidence.
       await client.assistanceRequest.update({
         where: { id },
         data: {
@@ -408,7 +400,10 @@ function methods(client) {
           action: 'request_deleted',
           targetType: 'assistance_request',
           targetId: id,
-          metadata: { retainedFinancialRecord: request.amountSpent !== null },
+          metadata: {
+            retainedFinancialRecord: request.amountSpent !== null,
+            retainedProtectedAuditHistory: true,
+          },
         },
       });
       return { id, retainedFinancialRecord: request.amountSpent !== null };
