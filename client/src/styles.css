@@ -584,7 +584,7 @@ input[dir='ltr'] {
 .input-group .input {
   padding-inline-end: var(--space-12);
 }
-.password-input[dir='rtl'] .input {
+.field .password-input[dir='rtl'] input.input {
   padding-left: var(--space-12);
   padding-right: var(--space-4);
 }
