@@ -97,6 +97,7 @@ export const api = {
       score,
       reason,
     }),
+  deleteRequest: (id) => staffMutation(`/requests/${id}`, 'DELETE'),
   listOrganizations: (parameters = {}) =>
     apiRequest(`/admin/organizations${queryString(parameters)}`),
   getOrganization: (id) => apiRequest(`/admin/organizations/${id}`),
@@ -149,6 +150,10 @@ export const api = {
     apiRequest(`/donations${queryString(parameters)}`),
   listCenters: (parameters = {}) =>
     apiRequest(`/centers${queryString(parameters)}`),
+  listAssignmentLocations: (parameters = {}) =>
+    apiRequest(
+      `/assignment-locations${queryString({ page: 1, pageSize: 500, ...parameters })}`,
+    ),
   // Same URLs the service worker warms for offline use (pwa/config.js).
   listActiveAidCenters: () =>
     apiRequest(

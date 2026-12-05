@@ -176,9 +176,8 @@ export function ConversationPage({
       })),
     [centerList],
   );
-
-  // A saved center that is no longer active is dropped; the citizen picks
-  // another one. Eligibility is always rechecked by the server on submit.
+  // A saved location that no longer exists is dropped. Eligibility is always
+  // rechecked by the unified assignment-location service on submit.
   useEffect(() => {
     if (
       centers.isSuccess &&
@@ -195,7 +194,7 @@ export function ConversationPage({
           ...current.messages,
           makeMessage(
             'assistant',
-            'المركز اللي اخترته مبقاش متاح. اختار مركز تاني.',
+            'الموقع اللي اخترته مبقاش متاح. اختار موقع تاني.',
           ),
         ],
       }));

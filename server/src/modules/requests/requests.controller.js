@@ -85,5 +85,12 @@ export function createRequestsController(service) {
       });
       response.status(201).json({ success: true, data });
     },
+    async delete(request, response) {
+      const data = await service.deleteRequest({
+        id: request.validated.params.id,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
   };
 }

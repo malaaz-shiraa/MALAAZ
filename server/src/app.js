@@ -13,6 +13,9 @@ import { createCentersController } from './modules/centers/centers.controller.js
 import { createCentersRepository } from './modules/centers/centers.repository.js';
 import { createCentersRouter } from './modules/centers/centers.routes.js';
 import { createCentersService } from './modules/centers/centers.service.js';
+import { createAssignmentLocationsRepository } from './modules/assignment-locations/assignment-locations.repository.js';
+import { createAssignmentLocationsRouter } from './modules/assignment-locations/assignment-locations.routes.js';
+import { createAssignmentLocationsService } from './modules/assignment-locations/assignment-locations.service.js';
 import { createGuideController } from './modules/guide/guide.controller.js';
 import { createGuideRepository } from './modules/guide/guide.repository.js';
 import { createGuideRouter } from './modules/guide/guide.routes.js';
@@ -88,6 +91,7 @@ export function createApp({
   prismaClient = prisma,
   staffAuthenticator = createStaffAuthenticator(prismaClient),
   centersService,
+  assignmentLocationsService,
   guideService,
   requestsService,
   trackingService,
@@ -117,12 +121,18 @@ export function createApp({
   const resolvedCentersService =
     centersService ??
     createCentersService(createCentersRepository(prismaClient));
+  const resolvedAssignmentLocationsService =
+    assignmentLocationsService ??
+    createAssignmentLocationsService(
+      createAssignmentLocationsRepository(prismaClient),
+    );
   const resolvedAiService =
     aiService ?? createConfiguredAiService({ config: env, logger });
   const resolvedRequestsService =
     requestsService ??
     createRequestsService(createRequestsRepository(prismaClient), {
       aiService: resolvedAiService,
+      assignmentLocationsService: resolvedAssignmentLocationsService,
       trackingCodeFormat: env.MALAZ_TRACKING_CODE_FORMAT,
     });
   const resolvedConversationService =
@@ -175,6 +185,10 @@ export function createApp({
     createCenterOwnershipRouter(
       createCenterOwnershipController(resolvedCenterOwnershipService),
     ),
+  );
+  application.use(
+    '/api/v1/assignment-locations',
+    createAssignmentLocationsRouter(resolvedAssignmentLocationsService),
   );
   application.use(
     '/api/v1/centers',

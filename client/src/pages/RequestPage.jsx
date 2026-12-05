@@ -112,11 +112,10 @@ export function RequestPage() {
 
   const centerList = centers.data?.data;
   const selectedCenter = centerList?.find((center) => center.id === centerId);
-  // No verified aid center is available: the request is received for triage
-  // by MALAZ staff (disclosed below), never routed to a placeholder.
+  // Only a genuinely empty assignment-location query uses pending triage.
   const triage = centers.isSuccess && (centerList?.length ?? 0) === 0;
 
-  // A preselected center from a link is only kept if it is an active aid center.
+  // A preselected location from a link is kept only if it still exists.
   useEffect(() => {
     if (centerList && centerId && !selectedCenter) setCenterId('');
   }, [centerList, centerId, selectedCenter]);

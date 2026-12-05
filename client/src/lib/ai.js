@@ -26,6 +26,8 @@ export function assessmentSourceOf(entry) {
   if (entry.providerMode === 'mock')
     return { tone: 'warning', label: 'نموذج محاكاة محلي' };
   if (entry.providerMode === 'production') {
+    if (String(entry.provider).toLowerCase().includes('gemini'))
+      return { tone: 'info', label: 'Gemini AI' };
     if (String(entry.provider).endsWith(':keyword_fallback'))
       return {
         tone: 'warning',

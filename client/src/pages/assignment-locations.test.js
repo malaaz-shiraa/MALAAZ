@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   assignmentGovernorates,
   filterAssignmentLocations,
+  normalizeLocationSearch,
 } from './assignment-locations.js';
 
 const locations = [
@@ -47,6 +48,16 @@ describe('assignment location filters', () => {
     expect(
       filterAssignmentLocations(locations, { search: 'القاهرة' }),
     ).toHaveLength(2);
+  });
+
+  it('supports English categories, Arabic variations, whitespace, and digits', () => {
+    expect(
+      filterAssignmentLocations(locations, { search: ' hospital ' }),
+    ).toEqual([locations[0]]);
+    expect(filterAssignmentLocations(locations, { search: 'عياده' })).toEqual([
+      locations[1],
+    ]);
+    expect(normalizeLocationSearch('  أمل  ١٢  ')).toBe('امل 12');
   });
 
   it('combines category and governorate filters', () => {

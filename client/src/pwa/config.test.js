@@ -87,6 +87,9 @@ describe('PWA configuration', () => {
     expect(cacheable('/api/v1/guide')).toBe(true);
     expect(cacheable('/api/v1/guide/first-aid-burns')).toBe(true);
     expect(cacheable('/api/v1/centers?page=2&pageSize=100')).toBe(true);
+    expect(cacheable('/api/v1/assignment-locations?page=1&pageSize=500')).toBe(
+      true,
+    );
     expect(
       cacheable('/api/v1/centers/0a000000-0000-4000-8000-000000000001'),
     ).toBe(true);
@@ -152,5 +155,8 @@ describe('PWA configuration', () => {
       asClient({ type: 'aid_center', status: 'active', pageSize: '100' }),
     );
     expect(publicApiUrls.guideArticle('a b')).toBe('/api/v1/guide/a%20b');
+    expect(publicApiUrls.assignmentLocations()).toBe(
+      '/api/v1/assignment-locations?page=1&pageSize=500',
+    );
   });
 });

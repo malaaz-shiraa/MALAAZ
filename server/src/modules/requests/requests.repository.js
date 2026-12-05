@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Prisma } from '../../generated/prisma/index.js';
 
 const requestSelect = {
@@ -89,15 +90,18 @@ const requestDetailSelect = {
 // authenticated session; fails closed when no scope is supplied.
 export function requestScopeWhere(scope) {
   if (!scope) throw new Error('request lookups require an authorization scope');
-  if (scope.platformAdmin) return {};
-  return { center: { organizationId: { in: scope.organizationIds ?? [] } } };
+  if (scope.platformAdmin) return { deletedAt: null };
+  return {
+    deletedAt: null,
+    center: { organizationId: { in: scope.organizationIds ?? [] } },
+  };
 }
 
 // Organization staff only ever see requests at centers their organizations
 // own; a pending-triage request (no center) is visible to platform
 // administrators only.
 function buildWhere(filters, scope) {
-  const where = {};
+  const where = { deletedAt: null };
   if (!scope.platformAdmin)
     where.center = { organizationId: { in: scope.organizationIds } };
   if (filters.status) where.status = filters.status;
@@ -116,7 +120,7 @@ function buildWhere(filters, scope) {
 }
 
 function priorityConditions(filters, scope) {
-  const conditions = [];
+  const conditions = [Prisma.sql`ar.deleted_at IS NULL`];
   if (!scope.platformAdmin) {
     if (scope.organizationIds.length === 0) {
       conditions.push(Prisma.sql`FALSE`);
@@ -268,7 +272,7 @@ function methods(client) {
       });
     },
 
-    findAssignableCenter(id) {
+    findAssignmentLocation(id) {
       return client.center.findUnique({
         where: { id },
         select: { id: true, organizationId: true },
@@ -367,6 +371,47 @@ function methods(client) {
 
     createIdempotencyRecord(data) {
       return client.idempotencyRecord.create({ data });
+    },
+
+    async securelyDeleteRequest(id, actorStaffId) {
+      const request = await client.assistanceRequest.findFirst({
+        where: { id, deletedAt: null },
+        select: { id: true, amountSpent: true },
+      });
+      if (!request) return null;
+      await client.idempotencyRecord.deleteMany({ where: { requestId: id } });
+      await client.requestStatusHistory.updateMany({
+        where: { requestId: id },
+        data: { reason: null },
+      });
+      await client.requestAssignmentHistory.updateMany({
+        where: { requestId: id },
+        data: { reason: '[redacted]' },
+      });
+      await client.requestPriorityOverride.updateMany({
+        where: { requestId: id },
+        data: { reason: '[redacted]' },
+      });
+      await client.assistanceRequest.update({
+        where: { id },
+        data: {
+          requestText: '[deleted]',
+          sourceGovernorate: null,
+          trackingCodeDigest: crypto.randomBytes(32),
+          deletedAt: new Date(),
+          deletedByStaffId: actorStaffId,
+        },
+      });
+      await client.administrativeAuditLog.create({
+        data: {
+          actorStaffId,
+          action: 'request_deleted',
+          targetType: 'assistance_request',
+          targetId: id,
+          metadata: { retainedFinancialRecord: request.amountSpent !== null },
+        },
+      });
+      return { id, retainedFinancialRecord: request.amountSpent !== null };
     },
 
     deleteIdempotencyRecordsBefore(cutoff) {

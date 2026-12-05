@@ -685,11 +685,13 @@ describe('request repository scoping contract', () => {
   const platform = { platformAdmin: true, organizationIds: [] };
 
   it('derives the organization filter from the scope and fails closed without one', () => {
-    expect(requestScopeWhere(platform)).toEqual({});
+    expect(requestScopeWhere(platform)).toEqual({ deletedAt: null });
     expect(requestScopeWhere(ngo)).toEqual({
+      deletedAt: null,
       center: { organizationId: { in: [ORG_A] } },
     });
     expect(requestScopeWhere({ platformAdmin: false })).toEqual({
+      deletedAt: null,
       center: { organizationId: { in: [] } },
     });
     expect(() => requestScopeWhere(undefined)).toThrow(/scope/);

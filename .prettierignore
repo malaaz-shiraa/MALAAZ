@@ -1,6 +1,7 @@
 node_modules
 dist
 coverage
+.pytest_cache
 package-lock.json
 plan.pdf
 data/source/**/*.json

@@ -3,6 +3,7 @@ export function createTrackingRepository(prismaClient) {
     findCandidate(candidates) {
       return prismaClient.assistanceRequest.findFirst({
         where: {
+          deletedAt: null,
           OR: candidates.map((candidate) => ({
             trackingCodeDigest: candidate.digest,
             trackingHmacKeyVersion: candidate.keyVersion,

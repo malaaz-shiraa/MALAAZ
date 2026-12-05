@@ -90,5 +90,12 @@ export function createRequestsRouter(
     }),
     controller.overridePriority,
   );
+  router.delete(
+    '/:id',
+    requireCsrf,
+    requirePermission('platform:admin'),
+    validate({ params: requestIdParamsSchema }),
+    controller.delete,
+  );
   return router;
 }

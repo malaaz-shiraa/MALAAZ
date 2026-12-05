@@ -63,7 +63,8 @@ export const pwaManifest = {
 // Public, non-personal API content that may be kept for offline use: the
 // guide and the center list, plus a single guide article or center. Nothing
 // deeper (e.g. /api/v1/centers/:id/status, a staff view) is ever cached.
-const PUBLIC_API_PATH = /^\/api\/v1\/(?:guide|centers)(?:\/[A-Za-z0-9_-]+)?$/;
+const PUBLIC_API_PATH =
+  /^\/api\/v1\/(?:guide|centers|assignment-locations)(?:\/[A-Za-z0-9_-]+)?$/;
 
 export function isCacheablePublicApiUrl(url, origin) {
   return url.origin === origin && PUBLIC_API_PATH.test(url.pathname);
@@ -99,6 +100,7 @@ export const publicApiUrls = {
     `/api/v1/centers?page=${page}&pageSize=${CENTER_PAGE_SIZE}`,
   activeAidCenters: () =>
     `/api/v1/centers?type=aid_center&status=active&pageSize=${CENTER_PAGE_SIZE}`,
+  assignmentLocations: () => '/api/v1/assignment-locations?page=1&pageSize=500',
 };
 
 export function obsoleteMalazCaches(keys, currentPrecacheName) {

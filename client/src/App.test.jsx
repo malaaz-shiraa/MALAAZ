@@ -88,7 +88,10 @@ describe('Citizen portal', () => {
 
   it('opens the floating citizen assistant without navigating away', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return response({ success: true, data: [center], meta: { total: 1 } });
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -118,7 +121,10 @@ describe('Citizen portal', () => {
 
   it('opens the floating assistant from the home-page call to action', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return response({ success: true, data: [center], meta: { total: 1 } });
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -132,7 +138,10 @@ describe('Citizen portal', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((url, options = {}) => {
-        if (String(url).includes('/centers'))
+        if (
+          String(url).includes('/centers') ||
+          String(url).includes('/assignment-locations')
+        )
           return response({
             success: true,
             data: [center],
@@ -224,7 +233,10 @@ describe('Citizen portal', () => {
 
   it('minimizes, restores and closes the assistant, keeping the draft', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return response({ success: true, data: [center], meta: { total: 1 } });
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -266,7 +278,10 @@ describe('Citizen portal', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((url, options = {}) => {
-        if (String(url).includes('/centers'))
+        if (
+          String(url).includes('/centers') ||
+          String(url).includes('/assignment-locations')
+        )
           return response({
             success: true,
             data: [center],
@@ -393,7 +408,10 @@ describe('Citizen portal', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((url, options = {}) => {
-        if (String(url).includes('/centers'))
+        if (
+          String(url).includes('/centers') ||
+          String(url).includes('/assignment-locations')
+        )
           return response({
             success: true,
             data: [center],
@@ -508,7 +526,10 @@ describe('Citizen portal', () => {
     function delayedTurns() {
       const pending = [];
       vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-        if (String(url).includes('/centers'))
+        if (
+          String(url).includes('/centers') ||
+          String(url).includes('/assignment-locations')
+        )
           return response({
             success: true,
             data: [center],
@@ -704,7 +725,10 @@ describe('Citizen portal', () => {
       reply('fallback', 'أهلًا بيك. احكيلي باختصار: محتاج مساعدة في إيه؟'),
     ];
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return response({ success: true, data: [center], meta: { total: 1 } });
       if (String(url).endsWith('/conversation/turn'))
         return response(replies.shift());
@@ -734,7 +758,10 @@ describe('Citizen portal', () => {
   it('falls back to guided questions when the assistant is unavailable', async () => {
     let turnCalls = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return response({ success: true, data: [center], meta: { total: 1 } });
       if (String(url).endsWith('/conversation/turn')) {
         turnCalls += 1;
@@ -775,7 +802,10 @@ describe('Citizen portal', () => {
       ],
     });
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return response({ success: true, data: [center], meta: { total: 1 } });
       throw new Error(`Unexpected request: ${url}`);
     });
@@ -791,7 +821,10 @@ describe('Citizen portal', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((url, options = {}) => {
-        if (String(url).includes('/centers'))
+        if (
+          String(url).includes('/centers') ||
+          String(url).includes('/assignment-locations')
+        )
           return response({
             success: true,
             data: [center],
@@ -837,7 +870,10 @@ describe('Citizen portal', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation((url, options = {}) => {
-        if (String(url).includes('/centers')) {
+        if (
+          String(url).includes('/centers') ||
+          String(url).includes('/assignment-locations')
+        ) {
           return response({
             success: true,
             data: [center],

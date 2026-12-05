@@ -54,7 +54,10 @@ describe('retry after both paths fail', () => {
   it('keeps one bubble, retries in place and leaves newer composer text alone', async () => {
     const releases = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
-      if (String(url).includes('/centers'))
+      if (
+        String(url).includes('/centers') ||
+        String(url).includes('/assignment-locations')
+      )
         return json({ success: true, data: [], meta: { total: 0 } }, 200);
       return new Promise((resolve) =>
         releases.push(() =>

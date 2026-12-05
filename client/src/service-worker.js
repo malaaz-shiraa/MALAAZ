@@ -29,6 +29,7 @@ async function warmOfflineContent() {
     settle(warm(publicApiUrls.guide())),
     settle(warm(publicApiUrls.centersPage(1))),
     settle(warm(publicApiUrls.activeAidCenters())),
+    settle(warm(publicApiUrls.assignmentLocations())),
   ]);
   const articles = (guide?.data ?? []).map((article) =>
     settle(warm(publicApiUrls.guideArticle(article.id))),

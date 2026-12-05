@@ -13,17 +13,14 @@ import {
   PackageCheck,
   RotateCcw,
   ShieldAlert,
+  Trash2,
   Users,
   XCircle,
 } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import { api } from '../api/client.js';
-import {
-  assignmentGovernorates,
-  filterAssignmentLocations,
-} from './assignment-locations.js';
 import { assessmentSourceOf, reasonIndicators } from '../lib/ai.js';
 import {
   Alert,
@@ -32,6 +29,7 @@ import {
   Skeleton,
 } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
+import { LocationCombobox } from '../components/LocationCombobox.jsx';
 import { TRIAGE_LABEL } from '../components/TriageNotice.jsx';
 import {
   Badge,
@@ -58,7 +56,6 @@ import {
   actorTypeLabels,
   aiAssessmentKindLabels,
   centerStatusLabels,
-  centerTypeLabels,
   labelFor,
   needTypeLabels,
   prioritySourceLabels,
@@ -135,12 +132,11 @@ function DetailSkeleton() {
 export function StaffRequestDetailPage() {
   const { id } = useParams();
   const cache = useQueryClient();
+  const navigate = useNavigate();
   const toast = useToast();
   const [dialog, setDialog] = useState(null);
   const [revealed, setRevealed] = useState(true);
-  const [locationSearch, setLocationSearch] = useState('');
-  const [locationType, setLocationType] = useState('');
-  const [locationGovernorate, setLocationGovernorate] = useState('');
+  const [reassignmentLocationId, setReassignmentLocationId] = useState('');
   const query = useQuery({
     queryKey: ['staff-request', id],
     queryFn: () => api.getStaffRequest(id).then((result) => result.data),
@@ -153,11 +149,12 @@ export function StaffRequestDetailPage() {
   });
   const mutation = useMutation({
     mutationFn: ({ operation }) => operation(),
-    onSuccess: async (_result, { successMessage }) => {
+    onSuccess: async (_result, { successMessage, redirect }) => {
       setDialog(null);
       toast.success(successMessage ?? 'تم حفظ التغيير بنجاح.');
-      await cache.invalidateQueries({ queryKey: ['staff-request', id] });
       await cache.invalidateQueries({ queryKey: ['staff-requests'] });
+      if (redirect) navigate(redirect, { replace: true });
+      else await cache.invalidateQueries({ queryKey: ['staff-request', id] });
     },
   });
 
@@ -191,12 +188,6 @@ export function StaffRequestDetailPage() {
 
   const item = query.data;
   const assignableLocations = eligibleCenters.data ?? [];
-  const locationGovernorates = assignmentGovernorates(assignableLocations);
-  const filteredLocations = filterAssignmentLocations(assignableLocations, {
-    search: locationSearch,
-    type: locationType,
-    governorate: locationGovernorate,
-  });
   const can = (value) => item.capabilities.includes(value);
   const open = ['new', 'in_review'].includes(item.status);
   const closed = ['delivered', 'rejected', 'cancelled'].includes(item.status);
@@ -204,6 +195,7 @@ export function StaffRequestDetailPage() {
     mutation.mutate({ operation, successMessage });
   const openDialog = (name) => {
     mutation.reset();
+    if (name === 'reassign') setReassignmentLocationId('');
     setDialog(name);
   };
   const closeDialog = () => {
@@ -221,6 +213,7 @@ export function StaffRequestDetailPage() {
     reopen: closed && can('reopen'),
     reassign: open && can('reassign'),
     priority: can('priority_override'),
+    delete: can('delete'),
   };
   const anyAction = Object.values(available).some(Boolean);
   const errorMessage = mutation.isError ? mutation.error.message : undefined;
@@ -496,6 +489,15 @@ export function StaffRequestDetailPage() {
                     إلغاء الطلب
                   </Button>
                 )}
+                {available.delete && (
+                  <Button
+                    variant="danger-outline"
+                    icon={Trash2}
+                    onClick={() => openDialog('delete')}
+                  >
+                    حذف الطلب نهائيًا
+                  </Button>
+                )}
               </div>
             ) : (
               <EmptyState
@@ -674,6 +676,25 @@ export function StaffRequestDetailPage() {
       </div>
 
       <ConfirmDialog
+        open={dialog === 'delete'}
+        onClose={closeDialog}
+        tone="danger"
+        title="حذف الطلب نهائيًا؟"
+        description="سيُلغى كود المتابعة وتُمحى بيانات المواطن والأسباب النصية. تُحفظ فقط سجلات التدقيق والمبالغ اللازمة للنزاهة المالية. لا يمكن التراجع عن هذا الإجراء."
+        confirmLabel="حذف نهائي"
+        loading={mutation.isPending}
+        onConfirm={() =>
+          mutation.mutate({
+            operation: () => api.deleteRequest(id),
+            successMessage: 'تم حذف الطلب وإلغاء كود المتابعة',
+            redirect: '/staff/requests',
+          })
+        }
+      >
+        {errorMessage && <Alert tone="danger">{errorMessage}</Alert>}
+      </ConfirmDialog>
+
+      <ConfirmDialog
         open={dialog === 'accept'}
         onClose={closeDialog}
         tone="default"
@@ -765,94 +786,25 @@ export function StaffRequestDetailPage() {
           (eligibleCenters.isError ? eligibleCenters.error.message : undefined)
         }
         onSubmit={(form) => {
-          const centerId = String(form.get('centerId') ?? '').trim();
           const value = String(form.get('reason') ?? '').trim();
-          if (!centerId || !value) return;
+          if (!reassignmentLocationId || !value) return;
           run(
-            () => api.reassignRequest(id, centerId, value),
+            () => api.reassignRequest(id, reassignmentLocationId, value),
             'تمت إعادة إسناد الطلب',
           );
         }}
       >
-        <div className="form-grid">
-          <Field label="البحث" htmlFor="location-search">
-            <input
-              id="location-search"
-              type="search"
-              value={locationSearch}
-              onChange={(event) => setLocationSearch(event.target.value)}
-              placeholder="اسم الموقع أو المدينة أو المحافظة"
-              autoFocus
-            />
-          </Field>
-          <Field label="الفئة" htmlFor="location-type-filter">
-            <select
-              id="location-type-filter"
-              value={locationType}
-              onChange={(event) => setLocationType(event.target.value)}
-            >
-              <option value="">كل الفئات</option>
-              {Object.entries(centerTypeLabels).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="المحافظة" htmlFor="location-governorate-filter">
-            <select
-              id="location-governorate-filter"
-              value={locationGovernorate}
-              onChange={(event) => setLocationGovernorate(event.target.value)}
-            >
-              <option value="">كل المحافظات</option>
-              {locationGovernorates.map((governorate) => (
-                <option key={governorate} value={governorate}>
-                  {governorate}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <Field
-          label={`الوجهة الجديدة (${filteredLocations.length} من ${assignableLocations.length})`}
-          htmlFor="reassign-center"
+        <LocationCombobox
+          id="reassign-center"
+          label={`الوجهة الجديدة (${assignableLocations.length})`}
+          locations={assignableLocations}
+          value={reassignmentLocationId}
+          loading={eligibleCenters.isLoading}
+          error={eligibleCenters.isError ? eligibleCenters.error : null}
+          onRetry={() => eligibleCenters.refetch()}
+          onChange={setReassignmentLocationId}
           required
-        >
-          <select
-            id="reassign-center"
-            name="centerId"
-            required
-            disabled={eligibleCenters.isLoading}
-          >
-            <option value="">
-              {eligibleCenters.isLoading
-                ? 'جارٍ تحميل المواقع المتاحة…'
-                : 'اختر موقعًا'}
-            </option>
-            {eligibleCenters.isSuccess && eligibleCenters.data.length === 0 && (
-              <option value="" disabled>
-                لا توجد مواقع متاحة ضمن نطاق صلاحياتك
-              </option>
-            )}
-            {eligibleCenters.isSuccess &&
-              assignableLocations.length > 0 &&
-              filteredLocations.length === 0 && (
-                <option value="" disabled>
-                  لا توجد نتائج مطابقة للفلاتر
-                </option>
-              )}
-            {filteredLocations.map((center) => (
-              <option key={center.id} value={center.id}>
-                {center.name} — {labelFor(centerTypeLabels, center.type)} —{' '}
-                {center.governorate}
-                {center.city ? ` / ${center.city}` : ''}
-                {` — ${labelFor(centerStatusLabels, center.operationalStatus)}`}
-                {center.isDemonstration ? ' — سجل تجريبي أصلي' : ''}
-              </option>
-            ))}
-          </select>
-        </Field>
+        />
         <ReasonField />
       </FormDialog>
 

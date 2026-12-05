@@ -25,7 +25,7 @@ describe('AI display helpers', () => {
         providerMode: 'production',
         provider: 'malaz_ai_service:gemini',
       }).label,
-    ).toBe('نموذج ذكاء اصطناعي');
+    ).toBe('Gemini AI');
     expect(
       assessmentSourceOf({
         providerMode: 'production',

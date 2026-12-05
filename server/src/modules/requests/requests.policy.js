@@ -37,6 +37,7 @@ export function requestCapabilities(actor, organizationId) {
       'reopen',
       'reassign',
       'priority_override',
+      'delete',
     ];
   }
   const role = actor?.organizations?.find(

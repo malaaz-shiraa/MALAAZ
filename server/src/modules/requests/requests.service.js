@@ -10,6 +10,7 @@ import { normalizeTrackingCode } from '../../security/tracking-code.js';
 import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
 import { reasonIndicators } from '../ai/priority-formula.js';
+import { createRepositoryAssignmentLocationsAdapter } from '../assignment-locations/assignment-locations.service.js';
 import { createDefaultIdempotencyService } from '../idempotency/index.js';
 import { toRequestDetailDto, toRequestListDto } from './requests.dto.js';
 import {
@@ -40,6 +41,9 @@ export function createRequestsService(
   repository,
   {
     authorize = authorizeRequestOperation,
+    assignmentLocationsService = createRepositoryAssignmentLocationsAdapter(
+      repository,
+    ),
     aiService = createDefaultAiService(),
     idempotencyService = createDefaultIdempotencyService(),
     trackingKeyProvider = getTrackingHmacKeyV1,
@@ -225,11 +229,14 @@ export function createRequestsService(
             // No center: pending triage (disclosed to the citizen). A named
             // center must be a verified, active aid center.
             if (centerId !== null) {
-              const center = await transaction.findEligibleCenter(centerId);
+              const center = await assignmentLocationsService.findById(
+                centerId,
+                transaction,
+              );
               if (!center) {
                 throw conflict(
                   'CENTER_NOT_ELIGIBLE',
-                  'Center must be an active aid center',
+                  'Location is not available for assignment',
                 );
               }
             }
@@ -377,11 +384,12 @@ export function createRequestsService(
       const organizationId = actor.platformAdmin
         ? undefined
         : current.center?.organizationId;
-      const centers = await repository.listEligibleCenters(organizationId);
-      return centers.map(({ centerType, ...center }) => ({
-        ...center,
-        type: centerType,
-      }));
+      const result = await assignmentLocationsService.list({
+        organizationId,
+        page: 1,
+        pageSize: 500,
+      });
+      return result.data;
     },
 
     changeStatus,
@@ -463,7 +471,10 @@ export function createRequestsService(
             'New center must differ from the current center',
           );
         }
-        const center = await transaction.findAssignableCenter(centerId);
+        const center = await assignmentLocationsService.findById(
+          centerId,
+          transaction,
+        );
         if (!center) {
           throw conflict(
             'CENTER_NOT_ELIGIBLE',
@@ -528,6 +539,25 @@ export function createRequestsService(
           reason,
         });
         return { id, priority: { score, source: 'staff_override' } };
+      });
+    },
+
+    async deleteRequest({ id, actor }) {
+      if (!actor?.platformAdmin) {
+        throw new ApiError(
+          403,
+          'REQUEST_OPERATION_FORBIDDEN',
+          'Request operation is not permitted',
+        );
+      }
+      return repository.transaction(async (transaction) => {
+        await requireStaffRecord(transaction, actor.staffUserId);
+        const deleted = await transaction.securelyDeleteRequest(
+          id,
+          actor.staffUserId,
+        );
+        if (!deleted) throw notFound('Assistance request not found');
+        return deleted;
       });
     },
   };

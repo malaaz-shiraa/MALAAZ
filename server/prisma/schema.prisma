@@ -121,6 +121,7 @@ enum AdministrativeAuditAction {
   center_status_changed
   center_created
   center_updated
+  request_deleted
 
   @@map("administrative_audit_action")
 }
@@ -130,6 +131,7 @@ enum AdministrativeAuditTargetType {
   staff_user
   staff_membership
   center
+  assistance_request
 
   @@map("administrative_audit_target_type")
 }
@@ -283,6 +285,8 @@ model AssistanceRequest {
   amountSpent            Decimal?      @map("amount_spent") @db.Decimal(12, 2)
   createdAt              DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt              DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt              DateTime?     @map("deleted_at") @db.Timestamptz(6)
+  deletedByStaffId       String?       @map("deleted_by_staff_id") @db.Uuid
 
   center            Center?                    @relation(fields: [centerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   statusHistory     RequestStatusHistory[]
@@ -290,11 +294,13 @@ model AssistanceRequest {
   priorityOverrides RequestPriorityOverride[]
   aiAssessments     AiAssessment[]
   idempotencyRecord IdempotencyRecord?
+  deletedByStaff    StaffUser?                 @relation("DeletedRequests", fields: [deletedByStaffId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@index([status, createdAt(sort: Desc)], map: "assistance_requests_status_created_idx")
   @@index([centerId, status, createdAt(sort: Desc)], map: "assistance_requests_center_status_created_idx")
   @@index([aiNeedType], map: "assistance_requests_ai_need_type_idx")
   @@index([aiPriorityScore(sort: Desc)], map: "assistance_requests_ai_priority_score_idx")
+  @@index([deletedAt], map: "assistance_requests_deleted_at_idx")
   @@map("assistance_requests")
 }
 
@@ -318,6 +324,7 @@ model StaffUser {
   sessions                  StaffSession[]
   administrativeAuditEvents AdministrativeAuditLog[]
   centerOwnershipChanges    CenterOwnershipHistory[]
+  deletedRequests           AssistanceRequest[]        @relation("DeletedRequests")
 
   @@map("staff_users")
 }

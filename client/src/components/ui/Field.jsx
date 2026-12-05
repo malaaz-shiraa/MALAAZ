@@ -48,15 +48,15 @@ export function Field({
   );
 }
 
-export function PasswordInput({ id, className = '', ...props }) {
+export function PasswordInput({ id, className = '', dir, ...props }) {
   const [visible, setVisible] = useState(false);
   return (
-    <div className="input-group">
+    <div className="input-group password-input" dir={dir}>
       <input
         id={id}
         type={visible ? 'text' : 'password'}
         className={`input ${className}`}
-        dir="ltr"
+        dir={dir ?? 'ltr'}
         {...props}
       />
       <button
