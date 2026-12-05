@@ -585,12 +585,8 @@ input[dir='ltr'] {
   padding-inline-end: var(--space-12);
 }
 .password-input[dir='rtl'] .input {
-  padding-inline-start: var(--space-12);
-  padding-inline-end: var(--space-4);
-}
-.password-input[dir='rtl'] .input-addon {
-  inset-inline-start: 4px;
-  inset-inline-end: auto;
+  padding-left: var(--space-12);
+  padding-right: var(--space-4);
 }
 .input-addon {
   position: absolute;
