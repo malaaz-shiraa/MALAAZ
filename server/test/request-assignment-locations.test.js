@@ -4,7 +4,7 @@ import { createRequestsRepository } from '../src/modules/requests/requests.repos
 import { createRequestsService } from '../src/modules/requests/requests.service.js';
 
 describe('request assignment locations', () => {
-  it('lists every category and status without legacy eligibility filters', async () => {
+  it('lists every verified active category with unified eligibility filters', async () => {
     const rows = [
       { id: '1', centerType: 'hospital', operationalStatus: 'active' },
       { id: '2', centerType: 'clinic', operationalStatus: 'damaged' },
@@ -20,7 +20,9 @@ describe('request assignment locations', () => {
 
     await expect(repository.listEligibleCenters()).resolves.toEqual(rows);
     expect(client.center.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: {} }),
+      expect.objectContaining({
+        where: { isDemonstration: false, operationalStatus: 'active' },
+      }),
     );
   });
 
@@ -35,7 +37,7 @@ describe('request assignment locations', () => {
         {
           id: 'location',
           centerType: 'hospital',
-          operationalStatus: 'temporarily_closed',
+          operationalStatus: 'active',
           organizationId,
         },
       ]),
@@ -51,7 +53,7 @@ describe('request assignment locations', () => {
       {
         id: 'location',
         type: 'hospital',
-        operationalStatus: 'temporarily_closed',
+        operationalStatus: 'active',
         organizationId,
       },
     ]);

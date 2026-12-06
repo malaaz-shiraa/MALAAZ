@@ -431,3 +431,109 @@ describe('questions, out-of-scope messages and urgency', () => {
     }
   });
 });
+
+describe('database-backed center recommendations (remote & fallback)', () => {
+  const sampleLocations = [
+    {
+      id: 'loc-demo',
+      name: '[تجريبي] مركز شباب الدقي',
+      type: 'aid_center',
+      location: { governorate: 'الجيزة', city: 'الدقي' },
+      operationalStatus: 'active',
+      isDemonstration: true,
+    },
+    {
+      id: 'loc-closed',
+      name: 'مستشفى مغلق في الدقي',
+      type: 'hospital',
+      location: { governorate: 'الجيزة', city: 'الدقي' },
+      operationalStatus: 'temporarily_closed',
+      isDemonstration: false,
+    },
+    {
+      id: 'loc-giza-hosp',
+      name: 'مستشفى أم المصريين',
+      type: 'hospital',
+      location: { governorate: 'الجيزة', city: 'الجيزة' },
+      operationalStatus: 'active',
+      isDemonstration: false,
+    },
+    {
+      id: 'loc-dokki-clinic',
+      name: 'عيادة الدقي التخصصية',
+      type: 'clinic',
+      location: { governorate: 'الجيزة', city: 'الدقي' },
+      operationalStatus: 'active',
+      isDemonstration: false,
+    },
+    {
+      id: 'loc-cairo-water',
+      name: 'نقطة مياه المعادي',
+      type: 'water_point',
+      location: { governorate: 'القاهرة', city: 'المعادي' },
+      operationalStatus: 'active',
+      isDemonstration: false,
+    },
+  ];
+  const assignmentLocationsService = {
+    list: vi.fn(async () => ({ data: sampleLocations })),
+  };
+
+  it('recommends matching active non-demonstration centers for Gemini output', async () => {
+    const provider = {
+      mode: 'remote',
+      understand: () =>
+        validOutput({
+          need_types: { add: ['medical'], remove: [] },
+          people_count: { value: 4, status: 'stated' },
+          location_hint: 'الدقي',
+        }),
+    };
+    const reply = await createConversationService({
+      provider,
+      assignmentLocationsService,
+    }).turn({ ...start, message: 'احنا 4 ومحتاجين علاج في الدقي' });
+
+    expect(reply.provenance.mode).toBe('remote');
+    expect(reply.understanding.location_hint).toBe('الدقي');
+    expect(reply.recommended_centers.map((c) => c.id)).toEqual([
+      'loc-dokki-clinic',
+    ]);
+    expect(reply.next.message).toContain('عيادة الدقي التخصصية');
+  });
+
+  it('uses the same database-backed lookup when deterministic fallback runs', async () => {
+    const provider = {
+      mode: 'remote',
+      understand: () => Promise.reject(new Error('upstream down')),
+    };
+    const reply = await createConversationService({
+      provider,
+      logger: { warn() {} },
+      assignmentLocationsService,
+    }).turn({ ...start, message: 'احنا 3 ومحتاجين مياه في المعادي' });
+
+    expect(reply.provenance.mode).toBe('fallback');
+    expect(reply.understanding.location_hint).toBe('المعادي');
+    expect(reply.recommended_centers.map((c) => c.id)).toEqual([
+      'loc-cairo-water',
+    ]);
+    expect(reply.next.message).toContain('نقطة مياه المعادي');
+  });
+
+  it('falls back to eligible centers by need type if location hint has no direct match', async () => {
+    const reply = await createConversationService({
+      assignmentLocationsService,
+    }).turn({ ...start, message: 'احنا 2 ومحتاجين مستشفى في أسوان' });
+
+    expect(reply.recommended_centers.map((c) => c.id)).not.toContain(
+      'loc-demo',
+    );
+    expect(reply.recommended_centers.map((c) => c.id)).not.toContain(
+      'loc-closed',
+    );
+    expect(reply.recommended_centers.map((c) => c.id)).toContain(
+      'loc-giza-hosp',
+    );
+  });
+});

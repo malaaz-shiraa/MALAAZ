@@ -140,8 +140,8 @@ export const envSchema = z
       .number()
       .int()
       .min(200)
-      .max(15_000)
-      .default(3000),
+      .max(25_000)
+      .default(19_500),
     // Citizen conversation provider (docs/ai/conversation-contract.md),
     // separate from the assessment provider above. "mock" (default) is the
     // local deterministic understanding; "remote" calls a future
@@ -168,8 +168,8 @@ export const envSchema = z
       .number()
       .int()
       .min(200)
-      .max(10_000)
-      .default(2500),
+      .max(25_000)
+      .default(19_500),
     // Tracking code format for NEW requests. "long" (default): MZ-XXXX-XXXX-
     // XXXX (~60 bits). "short": MZ-XXXX (~20 bits), for demonstrations only:
     // guessable, protected by the lookup guard (docs/api/README.md).

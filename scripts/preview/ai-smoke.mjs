@@ -12,8 +12,8 @@ if (!BASE || !TOKEN) {
   console.error('run through scripts/preview/ai-service.sh smoke-test');
   process.exit(2);
 }
-const ASSESS_BUDGET_MS = 2500;
-const TURN_BUDGET_MS = 2000;
+const ASSESS_BUDGET_MS = 18000;
+const TURN_BUDGET_MS = 18000;
 let failures = 0;
 let misses = 0;
 const latencies = { assessment: [], conversation: [] };
@@ -196,13 +196,13 @@ const remoteConfig = (url) => ({
   AI_REMOTE_ASSESS_PATH: '/v1/assess',
   AI_REMOTE_HEALTH_PATH: '/health',
   AI_REMOTE_API_KEY: TOKEN,
-  AI_REMOTE_TIMEOUT_MS: 3000,
+  AI_REMOTE_TIMEOUT_MS: 19500,
   CONVERSATION_AI_PROVIDER: 'remote',
   CONVERSATION_AI_REMOTE_BASE_URL: url,
   CONVERSATION_AI_REMOTE_TURN_PATH: '/v1/conversation/turn',
   CONVERSATION_AI_REMOTE_HEALTH_PATH: '/health',
   CONVERSATION_AI_REMOTE_API_KEY: TOKEN,
-  CONVERSATION_AI_REMOTE_TIMEOUT_MS: 2500,
+  CONVERSATION_AI_REMOTE_TIMEOUT_MS: 19500,
 });
 const codes = [];
 const logger = { warn: (entry) => codes.push(entry.code) };

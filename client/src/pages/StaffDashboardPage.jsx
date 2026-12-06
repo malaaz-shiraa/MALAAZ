@@ -440,7 +440,7 @@ export function StaffDashboardPage() {
         >
           لا يرى هذه الطلبات أي فريق منظمة؛ يراها مديرو المنصة فقط. أسند مراكزها
           إلى منظمة لتصل إلى فريق ميداني.{' '}
-          <Link to="/staff/centers?type=aid_center&unassigned=true">
+          <Link to="/staff/centers?unassigned=true">
             عرض المراكز غير المسندة
           </Link>
         </Alert>

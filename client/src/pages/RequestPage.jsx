@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { api } from '../api/client.js';
-import { Alert, ErrorState, LoadingState } from '../components/Feedback.jsx';
+import { Alert, ErrorState } from '../components/Feedback.jsx';
+import { LocationCombobox } from '../components/LocationCombobox.jsx';
 import { PageHeader } from '../components/PageHeader.jsx';
 import { emergencyNumbers } from '../components/EmergencyNumbers.jsx';
 import { TrackingCodeBox } from '../components/TrackingCode.jsx';
@@ -79,8 +80,8 @@ export function RequestPage() {
   const [nearestKm, setNearestKm] = useState(null);
   const submissionAttempt = useRef(null);
   const centers = useQuery({
-    queryKey: ['active-aid-centers'],
-    queryFn: api.listActiveAidCenters,
+    queryKey: ['active-assignment-locations'],
+    queryFn: api.listActiveAssignmentLocations,
   });
   const submission = useMutation({
     // Must run while offline: it saves the request on the device itself.
@@ -428,34 +429,21 @@ export function RequestPage() {
                     <span>أو اختر مركزًا بنفسك</span>
                   </div>
 
-                  <Field label="مركز المساعدة" htmlFor="center" required>
-                    {centers.isLoading ? (
-                      <LoadingState label="جارٍ تحميل المراكز..." />
-                    ) : centers.isError ? (
-                      <ErrorState
-                        error={centers.error}
-                        onRetry={() => centers.refetch()}
-                      />
-                    ) : (
-                      <select
-                        id="center"
-                        value={centerId}
-                        onChange={(event) => {
-                          setCenterId(event.target.value);
-                          setNearestKm(null);
-                          if (locationState === 'success')
-                            setLocationState('idle');
-                        }}
-                      >
-                        <option value="">اختر مركزًا من القائمة</option>
-                        {centers.data.data.map((center) => (
-                          <option key={center.id} value={center.id}>
-                            {center.name} - {center.location.city}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </Field>
+                  <LocationCombobox
+                    id="center"
+                    label="مركز المساعدة"
+                    required
+                    locations={centerList ?? []}
+                    value={centerId}
+                    loading={centers.isLoading}
+                    error={centers.isError ? centers.error : null}
+                    onRetry={() => centers.refetch()}
+                    onChange={(value) => {
+                      setCenterId(value);
+                      setNearestKm(null);
+                      if (locationState === 'success') setLocationState('idle');
+                    }}
+                  />
                   {selectedCenter && (
                     <div className="pickup-card">
                       <span className="pickup-card-icon" aria-hidden="true">

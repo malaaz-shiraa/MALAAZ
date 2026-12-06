@@ -1,3 +1,4 @@
+import { recommendEligibleCenters } from './center-recommendations.js';
 import {
   ASKABLE_FIELDS,
   providerInputFrom,
@@ -33,8 +34,9 @@ function withTimeout(promise, timeoutMs) {
 export function createConversationService({
   provider = createMockConversationProvider(),
   fallback = createMockConversationProvider(),
-  timeoutMs = 2500,
+  timeoutMs = 19_750,
   logger,
+  assignmentLocationsService,
 } = {}) {
   async function understand(input) {
     try {
@@ -74,6 +76,14 @@ export function createConversationService({
         ASKABLE_FIELDS.includes(step) && !sideTrack
           ? [...turn.asked, step].slice(-14)
           : turn.asked;
+      const locationHint = output.location_hint ?? null;
+      const recommendedCenters = assignmentLocationsService
+        ? await recommendEligibleCenters(assignmentLocationsService, {
+            needTypes: draft.need_types,
+            locationHint,
+            limit: 5,
+          }).catch(() => [])
+        : null;
       const reply = composeReply({
         step,
         draft,
@@ -82,6 +92,20 @@ export function createConversationService({
         pending: turn.pending_field,
         asked: turn.asked,
       });
+      if (
+        step === 'center' &&
+        Array.isArray(recommendedCenters) &&
+        recommendedCenters.length > 0 &&
+        !['question', 'out_of_scope'].includes(output.intent)
+      ) {
+        const preview = recommendedCenters
+          .slice(0, 3)
+          .map(
+            (center) => `${center.name} (${center.city || center.governorate})`,
+          )
+          .join('، ');
+        reply.message = `${reply.message} أقرب الاختيارات المناسبة من البيانات: ${preview}.`;
+      }
       return turnResponseSchema.parse({
         draft,
         asked,
@@ -94,8 +118,12 @@ export function createConversationService({
           people_count_changed: changes.countChanged,
           is_urgent: output.is_urgent,
           faq_topic: output.faq_topic,
+          location_hint: locationHint,
           confidence: output.confidence,
         },
+        ...(recommendedCenters
+          ? { recommended_centers: recommendedCenters }
+          : {}),
         provenance: {
           provider: output.provider,
           provider_version: output.provider_version,

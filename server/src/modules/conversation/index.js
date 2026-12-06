@@ -14,11 +14,13 @@ export function createConfiguredConversationService({
   config,
   logger,
   fetchImpl,
+  assignmentLocationsService,
 } = {}) {
   if (config?.CONVERSATION_AI_PROVIDER !== 'remote')
     return createConversationService({
       provider: createMockConversationProvider(),
       logger,
+      assignmentLocationsService,
     });
   return createConversationService({
     provider: createRemoteConversationProvider({
@@ -31,5 +33,6 @@ export function createConfiguredConversationService({
     }),
     timeoutMs: config.CONVERSATION_AI_REMOTE_TIMEOUT_MS + 250,
     logger,
+    assignmentLocationsService,
   });
 }

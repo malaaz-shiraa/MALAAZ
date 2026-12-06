@@ -6288,6 +6288,28 @@ input[dir='ltr'] {
 .chat-center-step .chat-typing {
   padding: 0;
 }
+.chat-recommended {
+  display: grid;
+  gap: var(--space-2);
+}
+.chat-recommended-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.chat-recommended-item {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-block-size: auto;
+  padding: 8px 12px;
+  text-align: start;
+  white-space: normal;
+}
+.chat-recommended-item small {
+  color: var(--text-tertiary);
+  font-size: var(--text-xs);
+}
 .chat-step-note {
   color: var(--text-tertiary);
   font-size: var(--text-xs);

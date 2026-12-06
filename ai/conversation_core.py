@@ -29,6 +29,7 @@ Intent = Literal["describe_need", "answer", "correction", "decline", "greeting",
 FaqTopic = Literal["how_it_works", "tracking", "privacy", "centers", "emergency",
                    "offline", "after_submission", "regular_form"]
 UNSAFE_TEXT = re.compile(r"[0-9٠-٩۰-۹]|https?:|www\.|@|\.com", re.IGNORECASE)
+UNSAFE_LOCATION_TEXT = re.compile(r"https?:|www\.|@", re.IGNORECASE)
 
 
 # ------------------------------------------------------------ MALAZ → service
@@ -79,6 +80,7 @@ class GeminiTurn(BaseModel):
     next_question_field: Optional[Field_]
     next_question_text: Optional[str]
     suggested_replies: List[str]
+    location_hint: Optional[str] = None
 
 
 class StrictGeminiTurn(GeminiTurn):
@@ -92,6 +94,7 @@ class StrictGeminiTurn(GeminiTurn):
     confidence_people_count: float = Field(ge=0, le=1)
     next_question_text: Optional[str] = Field(default=None, max_length=300)
     suggested_replies: List[str] = Field(max_length=4)
+    location_hint: Optional[str] = Field(default=None, max_length=100)
 
 
 def _consistent(turn: StrictGeminiTurn) -> bool:
@@ -141,8 +144,9 @@ SYSTEM_PROMPT = """
 - next_question_field / next_question_text: اختياري. لو فيه معلومة ناقصة (description أو needs أو people_count)،
   سؤال واحد قصير بالعامية للحقل ده بس، من غير أرقام أو لينكات أو وعود. وإلا null.
 - suggested_replies: لحد 4 ردود قصيرة (40 حرف) ممكن المواطن يختارها، أو [].
+- location_hint: المحافظة أو المدينة أو المنطقة اللي المواطن ذكرها في رسالته (زي "القاهرة"، "الجيزة"، "مدينة نصر"، "الدقي"، "الإسكندرية"، "6 أكتوبر")، أو null لو ماذكرش مكان. استخرج المكان من كلام المواطن بس.
 
-ممنوع: تشخيص طبي، اختراع مراكز أو أرقام أو مواعيد أو وعود بالمساعدة، أو اختيار مركز.
+ممنوع: تشخيص طبي، اختراع أسماء مراكز أو مستشفيات أو أرقام أو مواعيد أو وعود بالمساعدة، أو الادعاء إن مفيش مراكز متاحة، أو اختيار مركز.
 """
 
 
@@ -177,6 +181,9 @@ def to_contract(answer: StrictGeminiTurn, model: str) -> dict:
     text = (answer.next_question_text or "").strip()
     if answer.next_question_field and text and not UNSAFE_TEXT.search(text):
         question = {"field": answer.next_question_field, "text": text}
+    location_hint = (answer.location_hint or "").strip()
+    if not location_hint or UNSAFE_LOCATION_TEXT.search(location_hint):
+        location_hint = None
     return {
         "intent": answer.intent,
         "need_types": {"add": answer.need_types_add, "remove": answer.need_types_remove},
@@ -184,6 +191,7 @@ def to_contract(answer: StrictGeminiTurn, model: str) -> dict:
         "adds_detail": answer.adds_detail,
         "is_urgent": answer.is_urgent,
         "faq_topic": answer.faq_topic,
+        "location_hint": location_hint,
         "confidence": {
             "need_types": answer.confidence_need_types,
             "people_count": answer.confidence_people_count,

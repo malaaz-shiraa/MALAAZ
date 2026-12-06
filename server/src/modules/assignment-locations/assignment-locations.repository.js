@@ -19,6 +19,12 @@ const locationSelect = {
 
 function whereFor(filters, organizationId) {
   const where = {
+    // A verified operational destination is a real (non-demonstration)
+    // record that is currently active. Center type describes the service;
+    // it is not a verification flag. Keep this predicate shared by public
+    // intake and staff reassignment through this repository.
+    isDemonstration: false,
+    operationalStatus: 'active',
     ...(organizationId === undefined ? {} : { organizationId }),
   };
   if (filters.search) {
@@ -58,8 +64,12 @@ export function createAssignmentLocationsRepository(prismaClient) {
     },
 
     findById(id) {
-      return prismaClient.center.findUnique({
-        where: { id },
+      return prismaClient.center.findFirst({
+        where: {
+          id,
+          isDemonstration: false,
+          operationalStatus: 'active',
+        },
         select: { id: true, organizationId: true },
       });
     },

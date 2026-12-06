@@ -154,6 +154,8 @@ export const api = {
     apiRequest(
       `/assignment-locations${queryString({ page: 1, pageSize: 500, ...parameters })}`,
     ),
+  listActiveAssignmentLocations: () =>
+    apiRequest('/assignment-locations?page=1&pageSize=500'),
   // Same URLs the service worker warms for offline use (pwa/config.js).
   listActiveAidCenters: () =>
     apiRequest(

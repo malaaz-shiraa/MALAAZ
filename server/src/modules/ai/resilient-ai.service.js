@@ -12,7 +12,7 @@ const deterministicFallback = () =>
 
 // Wraps a real AI provider so a slow, failing or misbehaving model never
 // blocks or corrupts a citizen submission:
-// - a time limit per assessment (default 3 s);
+// - a time limit per assessment (default 19.75 s);
 // - the output is checked against the AI contract (docs/ai/integration.md);
 // - on timeout, error or invalid output, the deterministic stand-in answers
 //   instead. Its provenance (providerMode "mock") is stored, so staff always
@@ -63,7 +63,7 @@ function withTimeout(promise, timeoutMs) {
 export function createResilientAiService({
   primary,
   fallback = deterministicFallback(),
-  timeoutMs = 3000,
+  timeoutMs = 19_750,
   logger,
 } = {}) {
   if (!primary) return fallback;

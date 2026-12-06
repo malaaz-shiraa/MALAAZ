@@ -243,13 +243,14 @@ function methods(client) {
       });
     },
 
-    // Operational routing targets. The platform owner has approved the
-    // complete existing location dataset for staff assignment. Real-world
-    // operational status is returned for display, not used as an eligibility
-    // flag; organization scope is still enforced for non-platform staff.
+    // The same verified/active predicate used by citizen intake. Closed and
+    // demonstration locations remain visible in administration, but are not
+    // offered for a new assignment.
     listEligibleCenters(organizationId) {
       return client.center.findMany({
         where: {
+          isDemonstration: false,
+          operationalStatus: 'active',
           ...(organizationId === undefined ? {} : { organizationId }),
         },
         select: {
@@ -273,18 +274,21 @@ function methods(client) {
     },
 
     findAssignmentLocation(id) {
-      return client.center.findUnique({
-        where: { id },
+      return client.center.findFirst({
+        where: {
+          id,
+          isDemonstration: false,
+          operationalStatus: 'active',
+        },
         select: { id: true, organizationId: true },
       });
     },
 
-    // Citizen-side direct selection keeps its existing public safety policy.
+    // Backward-compatible repository entry point with the unified policy.
     findEligibleCenter(id) {
       return client.center.findFirst({
         where: {
           id,
-          centerType: 'aid_center',
           operationalStatus: 'active',
           isDemonstration: false,
         },

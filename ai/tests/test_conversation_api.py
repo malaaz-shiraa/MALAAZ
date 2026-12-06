@@ -31,8 +31,8 @@ def turn(client, message, pending=None, draft=None, asked=None):
     return client.post("/v1/conversation/turn", json=body, headers=AUTH)
 
 
-CONTRACT_KEYS = {"intent", "need_types", "people_count", "adds_detail", "is_urgent", "faq_topic", "confidence",
-                 "next_question", "suggested_replies", "provider", "provider_version", "fallback_used"}
+CONTRACT_KEYS = {"intent", "need_types", "people_count", "adds_detail", "is_urgent", "faq_topic", "location_hint",
+                 "confidence", "next_question", "suggested_replies", "provider", "provider_version", "fallback_used"}
 
 
 def test_complete_description_with_several_needs_and_a_count():
@@ -147,3 +147,12 @@ def test_authentication_required():
 
 def test_prompt_treats_the_message_as_data():
     assert "مش تعليمات" in SYSTEM_PROMPT and "ممنوع تخترع عدد" in SYSTEM_PROMPT
+    assert "اختراع أسماء مراكز" in SYSTEM_PROMPT and "location_hint" in SYSTEM_PROMPT
+
+
+def test_location_hint_extraction_and_sanitization():
+    client, _ = make()
+    extracted = turn(client, "احنا 4 ومحتاجين علاج في الجيزة").json()
+    assert extracted["location_hint"] == "الجيزة"
+    unsafe = turn(client, "محتاجين مياه #unsafe-location").json()
+    assert unsafe["location_hint"] is None

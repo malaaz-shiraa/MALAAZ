@@ -206,6 +206,67 @@ const ASKED_ANSWER = new Set(['description', 'needs', 'people_count']);
 const COUNT_ONLY =
   /^ (?:حوالي |تقريبا )?(?:\d{1,3}|[ء-ي]+)(?: افراد| اشخاص| نفر| فرد| شخص)? $/;
 
+const LOCATION_HINTS = [
+  ['مدينه نصر', 'مدينة نصر'],
+  ['nasr city', 'مدينة نصر'],
+  ['القاهره الجديده', 'القاهرة الجديدة'],
+  ['new cairo', 'القاهرة الجديدة'],
+  ['مصر الجديده', 'مصر الجديدة'],
+  ['heliopolis', 'مصر الجديدة'],
+  ['مصر القديمه', 'مصر القديمة'],
+  ['old cairo', 'مصر القديمة'],
+  ['الشيخ زايد', 'الشيخ زايد'],
+  ['sheikh zayed', 'الشيخ زايد'],
+  ['6 اكتوبر', '6 أكتوبر'],
+  ['السادس من اكتوبر', '6 أكتوبر'],
+  ['6th of october', '6 أكتوبر'],
+  ['6 october', '6 أكتوبر'],
+  ['october', '6 أكتوبر'],
+  ['بولاق الدكرور', 'بولاق الدكرور'],
+  ['السيده زينب', 'السيدة زينب'],
+  ['عين شمس', 'عين شمس'],
+  ['قصر النيل', 'قصر النيل'],
+  ['الدقي', 'الدقي'],
+  ['dokki', 'الدقي'],
+  ['المعادي', 'المعادي'],
+  ['maadi', 'المعادي'],
+  ['العجوزه', 'العجوزة'],
+  ['agouza', 'العجوزة'],
+  ['العمرانيه', 'العمرانية'],
+  ['النزهه', 'النزهة'],
+  ['البساتين', 'البساتين'],
+  ['الاهرام', 'الأهرام'],
+  ['الهرم', 'الأهرام'],
+  ['الزيتون', 'الزيتون'],
+  ['الوايلي', 'الوايلي'],
+  ['المطريه', 'المطرية'],
+  ['الساحل', 'الساحل'],
+  ['امبابه', 'إمبابة'],
+  ['imbaba', 'إمبابة'],
+  ['شبرا', 'شبرا'],
+  ['shobra', 'شبرا'],
+  ['حلوان', 'حلوان'],
+  ['عابدين', 'عابدين'],
+  ['القاهره', 'القاهرة'],
+  ['cairo', 'القاهرة'],
+  ['الجيزه', 'الجيزة'],
+  ['giza', 'الجيزة'],
+  ['الاسكندريه', 'الإسكندرية'],
+  ['alexandria', 'الإسكندرية'],
+];
+
+export function extractLocationHint(message) {
+  const normalized = space(message);
+  for (const [needle, canonical] of LOCATION_HINTS) {
+    if (normalized.includes(` ${needle} `)) return canonical;
+  }
+  // Handle attached prepositions like "بالقاهرة", "بالمعادي", "للقاهرة".
+  for (const [needle, canonical] of LOCATION_HINTS) {
+    if (/[ء-ي]/.test(needle) && normalized.includes(needle)) return canonical;
+  }
+  return null;
+}
+
 export function understandMessage({ message, context }) {
   const text = space(message);
   const needs = understandNeeds(message);
@@ -274,6 +335,7 @@ export function understandMessage({ message, context }) {
       : adds_detail,
     is_urgent: detectIndicators(message).isUrgent,
     faq_topic: faqTopic,
+    location_hint: faqTopic ? null : extractLocationHint(message),
     confidence: {
       need_types: needs.added.length
         ? Math.min(0.95, 0.55 + 0.1 * needs.hits)

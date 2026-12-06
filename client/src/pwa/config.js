@@ -1,8 +1,8 @@
 export const PRECACHE_PREFIX = 'malaz-precache-';
-// v2 (v1.2.0 public launch): center data changed (demonstration centers
-// withdrawn, unverified phones unpublished), so every v1 copy is dropped at
-// activation as an obsolete cache.
-export const PUBLIC_API_CACHE_NAME = 'malaz-public-api-v2';
+// v3: assignment eligibility now includes every verified active operational
+// location. Drop v2 so an offline copy cannot keep showing the old empty
+// aid-center-only result after this production fix.
+export const PUBLIC_API_CACHE_NAME = 'malaz-public-api-v3';
 export const CACHE_PREFIX = 'malaz-';
 
 export function buildPrecacheName(urls) {

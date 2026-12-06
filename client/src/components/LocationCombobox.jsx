@@ -128,7 +128,7 @@ export function LocationCombobox({
             />
             <button
               type="button"
-              aria-label={open ? 'إغلاق قائمة المواقع' : 'فتح قائمة المواقع'}
+              aria-label={open ? `إغلاق قائمة ${label}` : `فتح قائمة ${label}`}
               onClick={() => {
                 setOpen((current) => !current);
                 inputRef.current?.focus();

@@ -19,7 +19,7 @@ export function findNearestActiveAidCenter(centers, position) {
   return centers
     .filter(
       (center) =>
-        center.type === 'aid_center' && center.operationalStatus === 'active',
+        center.operationalStatus === 'active' && !center.isDemonstration,
     )
     .map((center) => ({
       center,

@@ -99,6 +99,8 @@ export function initialState() {
     structured: { ...EMPTY_DRAFT },
     asked: [],
     centerId: '',
+    locationHint: null,
+    recommendedCenters: [],
     messages: [WELCOME],
     suggestions: [],
     editing: null,
@@ -185,12 +187,22 @@ export function applyTurn(state, { message, shown, messageId }, reply) {
     reply.next.step === 'center' && state.centerId && state.step !== 'center'
       ? 'review'
       : reply.next.step;
+  const nextLocationHint =
+    reply.understanding?.location_hint ?? state.locationHint ?? null;
+  const nextRecommended =
+    Array.isArray(reply.recommended_centers) &&
+    reply.recommended_centers.length > 0 &&
+    (reply.understanding?.location_hint || !state.recommendedCenters?.length)
+      ? reply.recommended_centers
+      : (state.recommendedCenters ?? []);
   return {
     ...state,
     step,
     description,
     structured: reply.draft,
     asked: reply.asked,
+    locationHint: nextLocationHint,
+    recommendedCenters: nextRecommended,
     suggestions: reply.next.suggestions,
     editing: null,
     messages: [

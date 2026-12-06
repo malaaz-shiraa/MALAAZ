@@ -81,7 +81,7 @@ export function CenterDetailPage() {
     );
   const data = center.data.data;
   const canRequest =
-    data.type === 'aid_center' && data.operationalStatus === 'active';
+    data.operationalStatus === 'active' && !data.isDemonstration;
   return (
     <section className="section">
       <div className="container narrow">

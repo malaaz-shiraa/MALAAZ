@@ -137,6 +137,14 @@ export const providerOutputSchema = z
     // approved emergency advisory. It never changes the workflow.
     is_urgent: z.boolean(),
     faq_topic: z.enum(FAQ_TOPICS).nullable(),
+    location_hint: z
+      .string()
+      .trim()
+      .min(1)
+      .max(100)
+      .nullable()
+      .optional()
+      .default(null),
     confidence: z.object({ need_types: ratio, people_count: ratio }).strict(),
     next_question: z
       .object({
@@ -186,11 +194,27 @@ export const turnResponseSchema = z
         people_count_changed: z.boolean(),
         is_urgent: z.boolean(),
         faq_topic: z.enum(FAQ_TOPICS).nullable(),
+        location_hint: z.string().nullable().optional(),
         confidence: z
           .object({ need_types: ratio, people_count: ratio })
           .strict(),
       })
       .strict(),
+    recommended_centers: z
+      .array(
+        z
+          .object({
+            id: z.string().min(1),
+            name: z.string().min(1),
+            type: z.enum(['aid_center', 'hospital', 'clinic', 'water_point']),
+            governorate: z.string(),
+            city: z.string(),
+            operationalStatus: z.string(),
+          })
+          .strict(),
+      )
+      .max(5)
+      .optional(),
     provenance: z
       .object({
         provider: z.string().max(80),

@@ -23,15 +23,16 @@ describe('center geolocation utilities', () => {
     expect(formatDistance(3.46)).toBe('3.5 كم');
   });
 
-  it('selects only the nearest active aid center', () => {
+  it('selects the nearest verified active operational center regardless of type', () => {
     const centers = [
-      center('hospital', 'hospital', 'active', 30.001, 31.001),
-      center('closed', 'aid_center', 'damaged', 30.002, 31.002),
+      center('demo', 'aid_center', 'active', 30.0005, 31.0005),
+      center('closed', 'hospital', 'damaged', 30.002, 31.002),
       center('far', 'aid_center', 'active', 30.2, 31.2),
-      center('nearest', 'aid_center', 'active', 30.01, 31.01),
+      center('nearest-hospital', 'hospital', 'active', 30.01, 31.01),
     ];
+    centers[0].isDemonstration = true;
     expect(
       findNearestActiveAidCenter(centers, location(30, 31)).center.id,
-    ).toBe('nearest');
+    ).toBe('nearest-hospital');
   });
 });

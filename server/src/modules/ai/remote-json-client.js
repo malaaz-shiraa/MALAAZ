@@ -58,7 +58,7 @@ async function readLimitedJson(response, maxBytes) {
 export function createRemoteJsonClient({
   baseUrl,
   apiKey,
-  timeoutMs = 3000,
+  timeoutMs = 19_500,
   maxBytes = MAX_RESPONSE_BYTES,
   fetchImpl = globalThis.fetch,
 }) {

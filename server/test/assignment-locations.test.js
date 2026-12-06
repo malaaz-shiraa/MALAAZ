@@ -26,17 +26,12 @@ const row = (id, centerType, operationalStatus = 'active') => ({
 });
 
 describe('unified assignment locations', () => {
-  it('returns every category and preserves operational status', async () => {
-    const rows = [
-      row('1', 'aid_center'),
-      row('2', 'hospital'),
-      row('3', 'clinic', 'damaged'),
-      row('4', 'water_point', 'permanently_unavailable'),
-    ];
+  it('returns every verified active category with one eligibility policy', async () => {
+    const eligibleRows = [row('1', 'aid_center'), row('2', 'hospital')];
     const prisma = {
       center: {
-        count: vi.fn().mockResolvedValue(rows.length),
-        findMany: vi.fn().mockResolvedValue(rows),
+        count: vi.fn().mockResolvedValue(eligibleRows.length),
+        findMany: vi.fn().mockResolvedValue(eligibleRows),
       },
     };
     const service = createAssignmentLocationsService(
@@ -49,12 +44,13 @@ describe('unified assignment locations', () => {
       data: [
         { type: 'aid_center', operationalStatus: 'active' },
         { type: 'hospital', operationalStatus: 'active' },
-        { type: 'clinic', operationalStatus: 'damaged' },
-        { type: 'water_point', operationalStatus: 'permanently_unavailable' },
       ],
-      meta: { total: 4 },
+      meta: { total: 2 },
     });
-    expect(prisma.center.findMany.mock.calls[0][0].where).toEqual({});
+    expect(prisma.center.findMany.mock.calls[0][0].where).toEqual({
+      isDemonstration: false,
+      operationalStatus: 'active',
+    });
   });
 
   it('exposes the same service through the public API', async () => {

@@ -13,7 +13,7 @@ export function createRemoteConversationProvider({
   turnPath = '/v1/conversation/turn',
   healthPath = '/health',
   apiKey,
-  timeoutMs = 2500,
+  timeoutMs = 19_500,
   fetchImpl = globalThis.fetch,
 }) {
   const client = createRemoteJsonClient({

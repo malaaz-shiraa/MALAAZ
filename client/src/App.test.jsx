@@ -53,6 +53,17 @@ function renderApp(path = '/') {
   );
 }
 
+async function waitForCenterCombobox() {
+  return screen.findByRole('button', { name: 'فتح قائمة مركز المساعدة' });
+}
+
+async function chooseTestCenter() {
+  fireEvent.click(await waitForCenterCombobox());
+  fireEvent.click(
+    await screen.findByRole('option', { name: /مركز ملاذ - الدقي/ }),
+  );
+}
+
 afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
@@ -846,13 +857,11 @@ describe('Citizen portal', () => {
       });
     renderApp('/request');
 
-    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    await waitForCenterCombobox();
     fireEvent.change(screen.getByLabelText('وصف الاحتياج'), {
       target: { value: 'نحتاج مياه شرب لخمسة أشخاص' },
     });
-    fireEvent.change(screen.getByLabelText('مركز المساعدة'), {
-      target: { value: center.id },
-    });
+    await chooseTestCenter();
     fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
 
     expect(await screen.findByText('MZ-0123-4567-89AB')).toBeInTheDocument();
@@ -887,13 +896,11 @@ describe('Citizen portal', () => {
       });
     renderApp('/request');
 
-    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    await waitForCenterCombobox();
     fireEvent.change(screen.getByLabelText('وصف الاحتياج'), {
       target: { value: 'نحتاج مياه شرب' },
     });
-    fireEvent.change(screen.getByLabelText('مركز المساعدة'), {
-      target: { value: center.id },
-    });
+    await chooseTestCenter();
     fireEvent.click(screen.getByRole('button', { name: 'إرسال طلب المساعدة' }));
     expect(
       await screen.findByRole('heading', {
@@ -927,10 +934,12 @@ describe('Citizen portal', () => {
     });
     renderApp('/request');
 
-    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    await waitForCenterCombobox();
     fireEvent.click(screen.getByRole('button', { name: /حدد أقرب مركز/ }));
 
-    expect(screen.getByLabelText('مركز المساعدة')).toHaveValue(center.id);
+    expect(screen.getByRole('combobox', { name: /مركز المساعدة/ })).toHaveValue(
+      center.name,
+    );
     expect(
       screen.getByText('تم اختيار أقرب مركز نشط على جهازك.'),
     ).toBeInTheDocument();
@@ -957,14 +966,14 @@ describe('Citizen portal', () => {
     });
     renderApp('/request');
 
-    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    await waitForCenterCombobox();
     fireEvent.click(screen.getByRole('button', { name: /حدد أقرب مركز/ }));
 
     expect(screen.getByText(/لم يُسمح بالوصول إلى الموقع/)).toBeInTheDocument();
-    expect(screen.getByLabelText('مركز المساعدة')).toHaveValue('');
-    fireEvent.change(screen.getByLabelText('مركز المساعدة'), {
-      target: { value: center.id },
-    });
+    expect(screen.getByRole('combobox', { name: /مركز المساعدة/ })).toHaveValue(
+      '',
+    );
+    await chooseTestCenter();
     expect(screen.getByText('سيُرسل طلبك إلى')).toBeInTheDocument();
   });
 
@@ -982,7 +991,7 @@ describe('Citizen portal', () => {
     });
     renderApp('/request');
 
-    await screen.findByRole('option', { name: /مركز ملاذ/ });
+    await waitForCenterCombobox();
     fireEvent.click(screen.getByRole('button', { name: /حدد أقرب مركز/ }));
     expect(screen.getByText(/تعذر تحديد موقعك الآن/)).toBeInTheDocument();
   });
@@ -1080,9 +1089,7 @@ describe('Citizen portal', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /أقرب مركز مساعدة/ }));
 
-    expect(
-      await screen.findByText(/أقرب مركز مساعدة نشط يبعد/),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/أقرب موقع نشط يبعد/)).toBeInTheDocument();
     expect(screen.getByLabelText('اختيار يدوي')).toHaveValue(center.id);
     expect(
       fetchMock.mock.calls.every(

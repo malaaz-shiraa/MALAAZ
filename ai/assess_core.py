@@ -28,16 +28,17 @@ from reviewed_summary import parse_reviewed_summary, primary_need
 MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:+-]{0,79}$")
 TOKEN = re.compile(r"^[\x21-\x7e]{32,512}$")
 MAX_TEXT_CHARS = 5000
-# MALAZ waits 3000 ms in total (AI_REMOTE_TIMEOUT_MS); the service must
+# MALAZ waits 19500 ms in total (AI_REMOTE_TIMEOUT_MS); the service must
 # answer, or fail, well before that.
-# Configurable application deadlines (defaults: 2500 ms assessment, 2000 ms
-# conversation, inside MALAZ's default 3000/2500 ms). They may be raised
-# (e.g. the live demo: 4000/5000 ms with MALAZ at 5000/6000 ms) but always
-# stay under Google's 10 s server deadline (GOOGLE_MIN_DEADLINE_MS), so the
-# service's own deadline fires first and answers in time. The caller's
-# timeout must exceed these (checked by scripts/demo/ai-demo.sh).
-MAX_DEADLINE_MS = 9000
-MAX_CONVERSATION_DEADLINE_MS = 9000
+# Configurable application deadlines (defaults: 18000 ms assessment, 18000 ms
+# conversation, inside MALAZ's default 19500 ms upstream timeout). They are
+# bounded by MAX_DEADLINE_MS / MAX_CONVERSATION_DEADLINE_MS (20 s) so requests
+# are never unlimited, and Google's SDK timeout exceeds them so the service's
+# own deadline fires first and answers 504 in time.
+DEFAULT_DEADLINE_MS = 18_000
+DEFAULT_CONVERSATION_DEADLINE_MS = 18_000
+MAX_DEADLINE_MS = 20_000
+MAX_CONVERSATION_DEADLINE_MS = 20_000
 
 
 class ConfigError(ValueError):
@@ -58,22 +59,26 @@ class AssessError(Exception):
 # Google rejects a server deadline under 10 s ("Manually set deadline 3s is
 # too short. Minimum allowed deadline is 10s", HTTP 400). google-genai sends
 # HttpOptions.timeout as that server deadline (X-Server-Timeout, rounded up
-# to whole seconds), so the client always uses this minimum; MALAZ's short
-# deadlines (2500 ms assessment, 2000 ms conversation) are enforced locally
-# by the service (assess_api.run_bounded), which answers 504 in time.
+# to whole seconds) and as the httpx timeout, so it must be >= 10 s AND exceed
+# the service's application deadline (clamped to MAX_GOOGLE_TIMEOUT_MS).
 GOOGLE_MIN_DEADLINE_MS = 10_000
+DEFAULT_GOOGLE_TIMEOUT_MS = 20_000
+MAX_GOOGLE_TIMEOUT_MS = 25_000
 
 
-def build_gemini_client(api_key: str):
-    """The one Gemini client configuration (runtime and verify): Google's
-    minimum server deadline, a single attempt, no SDK retries."""
+def build_gemini_client(api_key: str, *, timeout_ms: Optional[int] = None):
+    """The one Gemini client configuration (runtime and verify): bounded SDK
+    timeout (>= Google's 10 s minimum and > application deadline), a single
+    attempt, no SDK retries."""
     from google import genai
     from google.genai import types
 
+    requested = DEFAULT_GOOGLE_TIMEOUT_MS if timeout_ms is None else int(timeout_ms)
+    bounded_timeout = min(MAX_GOOGLE_TIMEOUT_MS, max(GOOGLE_MIN_DEADLINE_MS, requested))
     return genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(
-            timeout=GOOGLE_MIN_DEADLINE_MS,
+            timeout=bounded_timeout,
             retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
@@ -121,7 +126,7 @@ class Settings:
     gemini_api_key: Optional[str]
     deadline_ms: int
     max_concurrency: int
-    conversation_deadline_ms: int = 2000
+    conversation_deadline_ms: int = DEFAULT_CONVERSATION_DEADLINE_MS
     conversation_model: Optional[str] = None
 
     @property
@@ -142,7 +147,7 @@ class Settings:
         if enabled and not (model and key):
             raise ConfigError("GEMINI_ENABLED=1 requires GEMINI_MODEL and GEMINI_API_KEY")
         try:
-            deadline = int(env.get("ASSESS_DEADLINE_MS", "2500"))
+            deadline = int(env.get("ASSESS_DEADLINE_MS", str(DEFAULT_DEADLINE_MS)))
             concurrency = int(env.get("ASSESS_MAX_CONCURRENCY", "4"))
         except ValueError as error:
             raise ConfigError("ASSESS_DEADLINE_MS and ASSESS_MAX_CONCURRENCY must be integers") from error
@@ -151,10 +156,10 @@ class Settings:
         if not 1 <= concurrency <= 32:
             raise ConfigError("ASSESS_MAX_CONCURRENCY must be 1-32")
         try:
-            conversation_deadline = int(env.get("CONVERSATION_DEADLINE_MS", "2000"))
+            conversation_deadline = int(env.get("CONVERSATION_DEADLINE_MS", str(DEFAULT_CONVERSATION_DEADLINE_MS)))
         except ValueError as error:
             raise ConfigError("CONVERSATION_DEADLINE_MS must be an integer") from error
-        # MALAZ waits CONVERSATION_AI_REMOTE_TIMEOUT_MS (2500) per turn.
+        # MALAZ waits CONVERSATION_AI_REMOTE_TIMEOUT_MS (> CONVERSATION_DEADLINE_MS) per turn.
         if not 200 <= conversation_deadline <= MAX_CONVERSATION_DEADLINE_MS:
             raise ConfigError(f"CONVERSATION_DEADLINE_MS must be 200-{MAX_CONVERSATION_DEADLINE_MS}")
         conversation_model = env.get("GEMINI_CONVERSATION_MODEL") or model
@@ -203,7 +208,11 @@ class GeminiGateway:
         self._client = None
 
     def _real_client(self):
-        return build_gemini_client(self.settings.gemini_api_key)
+        sdk_timeout_ms = max(
+            GOOGLE_MIN_DEADLINE_MS,
+            max(self.settings.deadline_ms, self.settings.conversation_deadline_ms) + 2_000,
+        )
+        return build_gemini_client(self.settings.gemini_api_key, timeout_ms=sdk_timeout_ms)
 
     def _get_client(self):
         if self._client is None:
@@ -236,6 +245,8 @@ class GeminiGateway:
                     raise AssessError("GEMINI_QUOTA", 429, detail) from None
                 raise AssessError("GEMINI_REJECTED", 502, detail) from None
             if isinstance(error, errors.ServerError):
+                if getattr(error, "code", None) == 504:
+                    raise AssessError("GEMINI_TIMEOUT", 504, detail) from None
                 raise AssessError("GEMINI_UNAVAILABLE", 503, detail) from None
             if "timeout" in type(error).__name__.lower():
                 raise AssessError("GEMINI_TIMEOUT", 504, detail) from None

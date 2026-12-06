@@ -213,7 +213,7 @@ describe('conversation provider configuration', () => {
     expect(parsed.CONVERSATION_AI_REMOTE_TURN_PATH).toBe(
       '/v1/conversation/turn',
     );
-    expect(parsed.CONVERSATION_AI_REMOTE_TIMEOUT_MS).toBe(2500);
+    expect(parsed.CONVERSATION_AI_REMOTE_TIMEOUT_MS).toBe(19_500);
   });
   it.each([
     [{ CONVERSATION_AI_PROVIDER: 'remote' }, 'CONVERSATION_AI_REMOTE_BASE_URL'],
@@ -234,6 +234,11 @@ describe('conversation provider configuration', () => {
     [
       { CONVERSATION_AI_REMOTE_TURN_PATH: '//evil' },
       'CONVERSATION_AI_REMOTE_TURN_PATH',
+    ],
+    [{ AI_REMOTE_TIMEOUT_MS: '26000' }, 'AI_REMOTE_TIMEOUT_MS'],
+    [
+      { CONVERSATION_AI_REMOTE_TIMEOUT_MS: '26000' },
+      'CONVERSATION_AI_REMOTE_TIMEOUT_MS',
     ],
   ])('rejects an unsafe configuration %#', (overrides, field) => {
     const result = envSchema.safeParse({ ...base, ...overrides });

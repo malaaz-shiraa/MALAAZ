@@ -73,6 +73,13 @@ def _turn(contents: str) -> dict:
         question_field, question_text = "people_count", "كام واحد معاكم؟"
     if "#unsafe-question" in text:
         question_field, question_text = "people_count", "اتصل على 0100 وقولنا العدد"
+    location_hint = None
+    for loc in ("مدينة نصر", "6 أكتوبر", "القاهرة", "الجيزة", "الإسكندرية", "الدقي", "المعادي"):
+        if loc in text:
+            location_hint = loc
+            break
+    if "#unsafe-location" in text:
+        location_hint = "https://evil.example/cairo"
     return {
         "intent": intent,
         "need_types_add": add,
@@ -82,6 +89,7 @@ def _turn(contents: str) -> dict:
         "adds_detail": bool(add or remove) or (pending in (None, "description", "needs") and intent not in ("greeting", "question", "out_of_scope")),
         "is_urgent": "بينزف" in text,
         "faq_topic": topic,
+        "location_hint": location_hint,
         "confidence_need_types": 0.9 if add else 0.0,
         "confidence_people_count": 0.9 if status == "stated" else 0.5,
         "next_question_field": question_field,

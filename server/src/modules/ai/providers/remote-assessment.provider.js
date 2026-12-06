@@ -48,7 +48,7 @@ export function createRemoteAssessmentProvider({
   assessPath = '/v1/assess',
   healthPath = '/health',
   apiKey,
-  timeoutMs = 3000,
+  timeoutMs = 19_500,
   fetchImpl = globalThis.fetch,
 }) {
   const client = createRemoteJsonClient({

@@ -6,8 +6,8 @@ export const requestIdParamsSchema = z.object({ id: z.uuid() }).strict();
 
 export const publicRequestBodySchema = z
   .object({
-    // null or absent: pending triage. The citizen found no verified aid
-    // center; MALAZ staff route the request to one.
+    // null or absent: pending triage. The citizen found no verified active
+    // operational location; MALAZ staff route the request to one.
     center_id: z
       .uuid()
       .nullish()

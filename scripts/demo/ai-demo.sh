@@ -32,7 +32,7 @@ CONVERSATION_DEADLINE_MS=5000 # Python, per conversation turn
 CONVERSATION_TIMEOUT_MS=6000  # Express → Python (MALAZ adds 250 ms)
 ASSESS_DEADLINE_MS=4000       # Python, per assessment
 ASSESS_TIMEOUT_MS=5000        # Express → Python (MALAZ adds 250 ms)
-BROWSER_TURN_TIMEOUT_MS=8000  # client/src/pages/ConversationPage.jsx
+BROWSER_TURN_TIMEOUT_MS=22000  # client/src/pages/ConversationPage.jsx
 GOOGLE_MIN_DEADLINE_MS=10000
 
 mkdir -p "$STATE" "$CONF"

@@ -205,8 +205,8 @@ def test_health_details_need_authentication():
      {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "GEMINI_ENABLED": "1"},
      {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "GEMINI_ENABLED": "1", "GEMINI_MODEL": "m"},
      {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "GEMINI_MODEL": "bad model!"},
-     {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "ASSESS_DEADLINE_MS": "9500"},
-     {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "CONVERSATION_DEADLINE_MS": "10000"},
+     {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "ASSESS_DEADLINE_MS": "21000"},
+     {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "CONVERSATION_DEADLINE_MS": "21000"},
      {"MALAZ_AI_SERVICE_TOKEN": TOKEN, "ASSESS_DEADLINE_MS": "100"}],
 )
 def test_unsafe_configuration_is_refused(env):
@@ -273,10 +273,15 @@ def test_real_client_never_sends_a_server_deadline_under_ten_seconds():
     assert options.retry_options.attempts == 1
     # An explicit fake key: the test must not depend on a developer's real
     # key that classifier.py's load_dotenv() may have put in os.environ.
-    for env in ({}, {"ASSESS_DEADLINE_MS": "2500"}, {"CONVERSATION_DEADLINE_MS": "2000"}):
+    for env, expected_min in (
+        ({}, 10_000),
+        ({"ASSESS_DEADLINE_MS": "2500"}, 10_000),
+        ({"CONVERSATION_DEADLINE_MS": "2000"}, 10_000),
+        ({"ASSESS_DEADLINE_MS": "15000", "CONVERSATION_DEADLINE_MS": "18000"}, 20_000),
+    ):
         settings = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN, "GEMINI_API_KEY": fake_key, **env})
         gateway_client = GeminiAnalyzer(settings).gateway._real_client()
-        assert gateway_client._api_client._http_options.timeout >= 10_000
+        assert gateway_client._api_client._http_options.timeout >= expected_min
 
 
 def test_slow_call_answers_on_time_and_keeps_its_slot_until_done():
@@ -316,12 +321,20 @@ def test_sanitizer_removes_keys_and_urls():
     assert (detail["http_status"], detail["google_status"], detail["exception"]) == (400, "INVALID_ARGUMENT", "ClientError")
 
 
-def test_demo_deadlines_are_accepted_and_stay_under_googles_minimum():
-    from assess_core import GOOGLE_MIN_DEADLINE_MS, MAX_CONVERSATION_DEADLINE_MS, MAX_DEADLINE_MS
+def test_production_and_demo_deadlines_are_bounded_and_exceeded_by_sdk():
+    from assess_core import (
+        GOOGLE_MIN_DEADLINE_MS,
+        MAX_CONVERSATION_DEADLINE_MS,
+        MAX_DEADLINE_MS,
+        MAX_GOOGLE_TIMEOUT_MS,
+    )
 
-    settings = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN, "ASSESS_DEADLINE_MS": "4000",
-                                  "CONVERSATION_DEADLINE_MS": "5000"})
-    assert (settings.deadline_ms, settings.conversation_deadline_ms) == (4000, 5000)
-    assert max(MAX_DEADLINE_MS, MAX_CONVERSATION_DEADLINE_MS) < GOOGLE_MIN_DEADLINE_MS
+    demo = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN, "ASSESS_DEADLINE_MS": "4000",
+                              "CONVERSATION_DEADLINE_MS": "5000"})
+    assert (demo.deadline_ms, demo.conversation_deadline_ms) == (4000, 5000)
+    assert MAX_DEADLINE_MS == 20_000 and MAX_CONVERSATION_DEADLINE_MS == 20_000
+    assert GOOGLE_MIN_DEADLINE_MS == 10_000 and MAX_GOOGLE_TIMEOUT_MS == 25_000
     defaults = Settings.from_env({"MALAZ_AI_SERVICE_TOKEN": TOKEN})
-    assert (defaults.deadline_ms, defaults.conversation_deadline_ms) == (2500, 2000)
+    assert (defaults.deadline_ms, defaults.conversation_deadline_ms) == (18000, 18000)
+    client = GeminiAnalyzer(defaults).gateway._real_client()
+    assert defaults.deadline_ms < client._api_client._http_options.timeout <= MAX_GOOGLE_TIMEOUT_MS

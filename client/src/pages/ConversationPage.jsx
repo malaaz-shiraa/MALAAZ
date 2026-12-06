@@ -29,11 +29,14 @@ import {
   TypingIndicator,
 } from '../components/chat/ChatControls.jsx';
 import { Alert, ErrorState } from '../components/Feedback.jsx';
+import { LocationCombobox } from '../components/LocationCombobox.jsx';
 import { Button, buttonClass, Spinner } from '../components/ui/Button.jsx';
-import { Menu, Select } from '../components/ui/Dropdown.jsx';
+import { Menu } from '../components/ui/Dropdown.jsx';
 import { TrackingCodeBox } from '../components/TrackingCode.jsx';
 import { TRIAGE_LABEL, TriageNotice } from '../components/TriageNotice.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
+import { centerTypeLabels, labelFor } from '../lib/labels.js';
+import { findNearestActiveAidCenter } from '../utils/geo.js';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 import {
   addPendingMessage,
@@ -74,7 +77,7 @@ const PROVENANCE_NOTES = {
   local: 'المساعد مش متاح، فبنكمل بأسئلة بسيطة على جهازك.',
   none: 'المساعد بيجهّز الطلب، وإنت اللي بتأكده قبل ما يتبعت.',
 };
-const TURN_TIMEOUT_MS = 8000;
+const TURN_TIMEOUT_MS = 22000;
 
 const NEED_STARTERS = [
   { id: 'water', label: 'مياه شرب', icon: Droplets, text: 'محتاجين مياه شرب' },
@@ -116,16 +119,6 @@ function prefersReducedMotion() {
   );
 }
 
-function centerPlace(center) {
-  const { city, governorate } = center.location ?? {};
-  return (
-    [city, governorate].filter(Boolean).join('، ') ||
-    center.area ||
-    center.address ||
-    'مركز مساعدة'
-  );
-}
-
 export function ConversationPage({
   embedded = false,
   active = true,
@@ -158,24 +151,27 @@ export function ConversationPage({
   const submittingRef = useRef(false);
   const turnInFlight = useRef(false);
 
-  const { step, description, structured, centerId, messages } = state;
+  const {
+    step,
+    description,
+    structured,
+    centerId,
+    messages,
+    recommendedCenters = [],
+  } = state;
 
   const centers = useQuery({
-    queryKey: ['active-aid-centers'],
-    queryFn: api.listActiveAidCenters,
+    queryKey: ['active-assignment-locations'],
+    queryFn: api.listActiveAssignmentLocations,
   });
   const centerList = useMemo(() => centers.data?.data ?? [], [centers.data]);
+  const verifiedRecommendations = useMemo(() => {
+    if (!recommendedCenters?.length || !centerList.length) return [];
+    const byId = new Map(centerList.map((center) => [center.id, center]));
+    return recommendedCenters.map((item) => byId.get(item.id)).filter(Boolean);
+  }, [centerList, recommendedCenters]);
   const selectedCenter = centerList.find((center) => center.id === centerId);
   const triageChosen = centerId === TRIAGE;
-  const centerOptions = useMemo(
-    () =>
-      centerList.map((center) => ({
-        value: center.id,
-        label: center.name,
-        description: centerPlace(center),
-      })),
-    [centerList],
-  );
   // A saved location that no longer exists is dropped. Eligibility is always
   // rechecked by the unified assignment-location service on submit.
   useEffect(() => {
@@ -476,28 +472,12 @@ export function ConversationPage({
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setLocating(false);
-        const radians = (value) => (value * Math.PI) / 180;
-        const distance = (center) => {
-          const lat = radians(center.location.latitude - coords.latitude);
-          const lon = radians(center.location.longitude - coords.longitude);
-          const a =
-            Math.sin(lat / 2) ** 2 +
-            Math.cos(radians(coords.latitude)) *
-              Math.cos(radians(center.location.latitude)) *
-              Math.sin(lon / 2) ** 2;
-          return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        };
-        const nearest = centerList
-          .filter(
-            (center) =>
-              Number.isFinite(center.location?.latitude) &&
-              Number.isFinite(center.location?.longitude),
-          )
-          .reduce((best, center) => {
-            const km = distance(center);
-            return !best || km < best.km ? { center, km } : best;
-          }, null);
+        const nearest = findNearestActiveAidCenter(centerList, {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+        });
         if (nearest) chooseCenter(nearest.center);
+        else setLocationMessage('مفيش مراكز نشطة متاحة دلوقتي.');
       },
       (error) => {
         setLocating(false);
@@ -868,12 +848,36 @@ export function ConversationPage({
                   )}
                   {centers.isSuccess && centerList.length > 0 && (
                     <>
-                      <Select
+                      {verifiedRecommendations.length > 0 && (
+                        <div className="chat-recommended">
+                          <small className="chat-step-note">
+                            مقترحات مناسبة لطلبك من المراكز النشطة:
+                          </small>
+                          <div className="chat-recommended-list">
+                            {verifiedRecommendations.map((center) => (
+                              <button
+                                key={center.id}
+                                type="button"
+                                className="chat-chip chat-recommended-item"
+                                onClick={() => chooseCenter(center)}
+                              >
+                                <span>{center.name}</span>
+                                <small>
+                                  {labelFor(centerTypeLabels, center.type)} —{' '}
+                                  {center.location?.city ||
+                                    center.location?.governorate}
+                                </small>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <LocationCombobox
                         id="chat-center"
                         label="مركز المساعدة"
-                        placeholder="اختار من المراكز النشطة"
+                        placeholder="ابحث بالاسم أو المحافظة أو المدينة أو النوع…"
                         value={centerId}
-                        options={centerOptions}
+                        locations={centerList}
                         onChange={(value) => {
                           const center = centerList.find(
                             (item) => item.id === value,

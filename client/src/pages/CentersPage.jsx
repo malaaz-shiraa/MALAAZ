@@ -34,6 +34,8 @@ import {
   formatDistance,
 } from '../utils/geo.js';
 import { countLabel, nouns } from '../lib/format.js';
+import { centerTypeLabels } from '../lib/labels.js';
+import { normalizeLocationSearch } from './assignment-locations.js';
 
 const PAGE_SIZE = 24;
 const CenterMap = lazy(() =>
@@ -48,19 +50,32 @@ const initialFilters = {
   type: '',
   status: '',
 };
-const normalize = (value) => value.trim().toLocaleLowerCase('ar');
+const TYPE_SEARCH_ALIASES = {
+  aid_center: 'aid center assistance center help center',
+  hospital: 'hospital',
+  clinic: 'clinic',
+  water_point: 'water point water station',
+};
 const uniqueSorted = (items) =>
   [...new Set(items)].sort((first, second) =>
     first.localeCompare(second, 'ar'),
   );
 
 function filterCenters(centers, filters) {
-  const search = normalize(filters.search);
+  const search = normalizeLocationSearch(filters.search);
   return centers.filter((center) => {
     const matchesSearch =
       !search ||
-      normalize(center.name).includes(search) ||
-      normalize(center.location.city).includes(search);
+      [
+        center.name,
+        center.location.city,
+        center.location.governorate,
+        center.type,
+        centerTypeLabels[center.type],
+        TYPE_SEARCH_ALIASES[center.type],
+      ]
+        .filter(Boolean)
+        .some((value) => normalizeLocationSearch(value).includes(search));
     return (
       matchesSearch &&
       (!filters.governorate ||
@@ -159,20 +174,20 @@ export function CentersPage() {
         if (!nearest) {
           setLocationState({
             status: 'error',
-            message: 'لا يوجد مركز مساعدة نشط ضمن البيانات الحالية.',
+            message: 'لا يوجد موقع نشط ضمن البيانات الحالية.',
           });
           return;
         }
         setSelectedCenterId(nearest.center.id);
         setFilters({
           ...initialFilters,
-          type: 'aid_center',
+          type: nearest.center.type,
           status: 'active',
         });
         setPage(1);
         setLocationState({
           status: 'success',
-          message: `أقرب مركز مساعدة نشط يبعد ${formatDistance(nearest.distance)}.`,
+          message: `أقرب موقع نشط يبعد ${formatDistance(nearest.distance)}.`,
         });
       },
       () =>

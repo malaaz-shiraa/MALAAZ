@@ -137,7 +137,11 @@ export function createApp({
     });
   const resolvedConversationService =
     conversationService ??
-    createConfiguredConversationService({ config: env, logger });
+    createConfiguredConversationService({
+      config: env,
+      logger,
+      assignmentLocationsService: resolvedAssignmentLocationsService,
+    });
   const resolvedGuideService =
     guideService ?? createGuideService(createGuideRepository());
   const resolvedTrackingService =

@@ -85,16 +85,11 @@ export function StaffRequestsPage() {
     queryFn: () => api.listStaffRequests(listParameters(filters)),
     placeholderData: keepPreviousData,
   });
-  // Requests are only ever assigned to aid centers. The list comes from the
-  // staff member's own scope (demonstration records included, labelled).
+  // Requests may be routed to any verified active operational location.
+  // The dashboard endpoint remains scoped to the signed-in staff member.
   const aidCenters = useQuery({
     queryKey: ['aid-centers-filter'],
-    queryFn: () =>
-      api
-        .dashboardCenters()
-        .then((result) =>
-          (result.data ?? []).filter((center) => center.type === 'aid_center'),
-        ),
+    queryFn: () => api.dashboardCenters().then((result) => result.data ?? []),
     staleTime: 5 * 60 * 1000,
   });
 
