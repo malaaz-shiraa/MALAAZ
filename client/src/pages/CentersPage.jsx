@@ -37,7 +37,7 @@ import { countLabel, nouns } from '../lib/format.js';
 import { centerTypeLabels, needTypeLabels } from '../lib/labels.js';
 import {
   centerMatchesNeedTypes,
-  normalizeLocationSearch,
+  matchesLocationSearch,
 } from './assignment-locations.js';
 
 const PAGE_SIZE = 24;
@@ -73,11 +73,9 @@ const uniqueSorted = (items) =>
   );
 
 function filterCenters(centers, filters) {
-  const search = normalizeLocationSearch(filters.search);
   return centers.filter((center) => {
     const supported = center.supportedNeedTypes ?? [];
-    const matchesSearch =
-      !search ||
+    const matchesSearch = matchesLocationSearch(
       [
         center.name,
         center.location.city,
@@ -88,9 +86,9 @@ function filterCenters(centers, filters) {
         ...supported.map((need) => needTypeLabels[need]),
         ...supported.map((need) => NEED_SEARCH_ALIASES[need]),
         center.organization?.name,
-      ]
-        .filter(Boolean)
-        .some((value) => normalizeLocationSearch(value).includes(search));
+      ],
+      filters.search,
+    );
     return (
       matchesSearch &&
       (!filters.governorate ||

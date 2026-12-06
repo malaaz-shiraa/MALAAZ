@@ -92,6 +92,17 @@ export function normalizeLocationSearch(value) {
   return normalizeBase(value);
 }
 
+export function matchesLocationSearch(fields, search) {
+  const variants = searchVariants(search);
+  if (variants.length === 0) return true;
+  const normalizedFields = fields
+    .filter(Boolean)
+    .map((value) => normalizeBase(value));
+  return variants.some((variant) =>
+    normalizedFields.some((field) => field.includes(variant)),
+  );
+}
+
 function searchVariants(search) {
   const base = normalizeBase(search);
   if (!base) return [];
@@ -119,28 +130,23 @@ export function filterAssignmentLocations(
   locations,
   { search = '', type = '', governorate = '', needType = '' } = {},
 ) {
-  const variants = searchVariants(search);
   return locations.filter((location) => {
     const supported = location.supportedNeedTypes ?? [];
-    const fields = [
-      location.name,
-      cityOf(location),
-      governorateOf(location),
-      location.type,
-      centerTypeLabels[location.type],
-      TYPE_ALIASES[location.type],
-      ...supported.map((need) => needTypeLabels[need]),
-      ...supported.map((need) => NEED_ALIASES[need]),
-      location.organization?.name,
-      location.id,
-    ]
-      .filter(Boolean)
-      .map((value) => normalizeBase(value));
-    const matchesSearch =
-      variants.length === 0 ||
-      variants.some((variant) =>
-        fields.some((field) => field.includes(variant)),
-      );
+    const matchesSearch = matchesLocationSearch(
+      [
+        location.name,
+        cityOf(location),
+        governorateOf(location),
+        location.type,
+        centerTypeLabels[location.type],
+        TYPE_ALIASES[location.type],
+        ...supported.map((need) => needTypeLabels[need]),
+        ...supported.map((need) => NEED_ALIASES[need]),
+        location.organization?.name,
+        location.id,
+      ],
+      search,
+    );
     const matchesNeed =
       !needType || centerMatchesNeedTypes(location, [needType]);
     return (
