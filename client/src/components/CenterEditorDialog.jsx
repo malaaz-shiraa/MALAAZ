@@ -2,7 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { api } from '../api/client.js';
-import { centerTypeLabels } from '../lib/labels.js';
+import {
+  centerTypeLabels,
+  centerVerificationLabels,
+  needTypeLabels,
+} from '../lib/labels.js';
+import {
+  allowedCategoriesForCenterType,
+  defaultCategoriesForCenterType,
+} from '../pages/assignment-locations.js';
 import { FormDialog } from './ui/Dialog.jsx';
 import { Field } from './ui/Field.jsx';
 import { useToast } from './ui/Toast.jsx';
@@ -62,6 +70,14 @@ function readNumber(form, name) {
 export function CenterEditorDialog({ open, onClose, center, onSaved }) {
   const editing = Boolean(center);
   const [localError, setLocalError] = useState('');
+  const [selectedType, setSelectedType] = useState(
+    center?.type ?? 'aid_center',
+  );
+  const [selectedCategories, setSelectedCategories] = useState(
+    () =>
+      center?.supportedNeedTypes ??
+      defaultCategoriesForCenterType(center?.type ?? 'aid_center'),
+  );
   const queryClient = useQueryClient();
   const toast = useToast();
   const save = useMutation({
@@ -72,15 +88,20 @@ export function CenterEditorDialog({ open, onClose, center, onSaved }) {
       queryClient.invalidateQueries({ queryKey: ['admin-centers'] });
       queryClient.invalidateQueries({ queryKey: ['center-ownership'] });
       queryClient.invalidateQueries({ queryKey: ['active-aid-centers'] });
+      queryClient.invalidateQueries({
+        queryKey: ['active-assignment-locations'],
+      });
       onSaved?.(result.data);
       onClose();
     },
   });
   const serverError = save.isError
     ? (errorMessages[save.error?.code] ??
-      (save.error?.code === 'VALIDATION_ERROR'
-        ? 'راجع الحقول: الإحداثيات داخل مصر، والمحافظة من القائمة، والهاتف أرقام فقط.'
-        : 'تعذر حفظ المركز. حاول مرة أخرى.'))
+      (save.error?.code === 'CENTER_CATEGORIES_NOT_ALLOWED'
+        ? 'بعض فئات المساعدة غير متوافقة مع نوع المركز.'
+        : save.error?.code === 'VALIDATION_ERROR'
+          ? 'راجع الحقول: الإحداثيات داخل مصر، والمحافظة من القائمة، والهاتف أرقام فقط.'
+          : 'تعذر حفظ المركز. حاول مرة أخرى.'))
     : undefined;
 
   function submit(form) {
@@ -108,6 +129,9 @@ export function CenterEditorDialog({ open, onClose, center, onSaved }) {
       managedBy: String(form.get('managedBy') ?? '').trim() || null,
     };
     if (!editing) {
+      fields.verificationStatus =
+        form.get('verificationStatus') ?? 'awaiting_verification';
+      fields.supportedNeedTypes = selectedCategories;
       save.mutate(fields);
       return;
     }
@@ -150,7 +174,7 @@ export function CenterEditorDialog({ open, onClose, center, onSaved }) {
       description={
         editing
           ? 'يُسجَّل كل تعديل باسمك وسببه في سجل التدقيق. لتشغيل المركز أو إيقافه استخدم «حالة التشغيل».'
-          : 'يُضاف المركز نشطًا ومُتحققًا منه، ويظهر للعامة فورًا. أضف فقط مراكز تأكدت من وجودها وعملها.'
+          : 'أضف مركزًا جديدًا مع تحديد حالة التحقق وفئات المساعدة المدعومة بشكل مستقل.'
       }
       submitLabel={editing ? 'حفظ التعديلات' : 'إضافة المركز'}
       loading={save.isPending}
@@ -174,7 +198,13 @@ export function CenterEditorDialog({ open, onClose, center, onSaved }) {
             id="center-type"
             name="type"
             required
-            defaultValue={center?.type ?? 'aid_center'}
+            value={selectedType}
+            onChange={(event) => {
+              const nextType = event.target.value;
+              setSelectedType(nextType);
+              if (!editing)
+                setSelectedCategories(defaultCategoriesForCenterType(nextType));
+            }}
           >
             {Object.entries(centerTypeLabels).map(([value, label]) => (
               <option key={value} value={value}>
@@ -281,6 +311,46 @@ export function CenterEditorDialog({ open, onClose, center, onSaved }) {
           defaultValue={center?.managedBy ?? ''}
         />
       </Field>
+      {!editing && (
+        <>
+          <Field label="حالة التحقق" htmlFor="center-verification-status">
+            <select
+              id="center-verification-status"
+              name="verificationStatus"
+              defaultValue="awaiting_verification"
+            >
+              {Object.entries(centerVerificationLabels).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
+          </Field>
+          <fieldset className="form-stack">
+            <legend>فئات المساعدة المدعومة</legend>
+            <div className="badge-row">
+              {allowedCategoriesForCenterType(selectedType).map((need) => (
+                <label key={need} className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={selectedCategories.includes(need)}
+                    onChange={(event) =>
+                      setSelectedCategories((current) =>
+                        event.target.checked
+                          ? [...current, need]
+                          : current.filter((item) => item !== need),
+                      )
+                    }
+                  />
+                  <span>{needTypeLabels[need]}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
       {editing && (
         <Field label="سبب التعديل" htmlFor="center-edit-reason" required>
           <textarea

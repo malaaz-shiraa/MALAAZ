@@ -21,7 +21,13 @@ describe('request assignment locations', () => {
     await expect(repository.listEligibleCenters()).resolves.toEqual(rows);
     expect(client.center.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { isDemonstration: false, operationalStatus: 'active' },
+        where: {
+          isDemonstration: false,
+          verificationStatus: 'verified',
+          operationalStatus: 'active',
+          governorate: { not: '' },
+          city: { not: '' },
+        },
       }),
     );
   });
@@ -37,6 +43,8 @@ describe('request assignment locations', () => {
         {
           id: 'location',
           centerType: 'hospital',
+          verificationStatus: 'verified',
+          supportedNeedTypes: ['medical'],
           operationalStatus: 'active',
           organizationId,
         },
@@ -53,6 +61,8 @@ describe('request assignment locations', () => {
       {
         id: 'location',
         type: 'hospital',
+        verificationStatus: 'verified',
+        supportedNeedTypes: ['medical'],
         operationalStatus: 'active',
         organizationId,
       },

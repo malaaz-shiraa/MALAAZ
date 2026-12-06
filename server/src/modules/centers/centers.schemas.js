@@ -16,6 +16,9 @@ export const centerListQuerySchema = z
     type: z
       .enum(['aid_center', 'hospital', 'clinic', 'water_point'])
       .optional(),
+    needType: z
+      .enum(['food', 'water', 'medical', 'shelter', 'other'])
+      .optional(),
     status: z
       .enum([
         'active',

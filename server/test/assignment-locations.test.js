@@ -18,11 +18,14 @@ const row = (id, centerType, operationalStatus = 'active') => ({
   phonePublic: true,
   source: 'osm',
   managedBy: null,
+  verificationStatus: 'verified',
+  supportedNeedTypes: centerType === 'water_point' ? ['water'] : ['medical'],
   operationalStatus,
   statusNote: null,
   statusUpdatedAt: new Date('2026-12-04T00:00:00Z'),
   isDemonstration: false,
   organizationId: null,
+  organization: null,
 });
 
 describe('unified assignment locations', () => {
@@ -49,7 +52,10 @@ describe('unified assignment locations', () => {
     });
     expect(prisma.center.findMany.mock.calls[0][0].where).toEqual({
       isDemonstration: false,
+      verificationStatus: 'verified',
       operationalStatus: 'active',
+      governorate: { not: '' },
+      city: { not: '' },
     });
   });
 

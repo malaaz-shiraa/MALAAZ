@@ -34,8 +34,11 @@ import {
   formatDistance,
 } from '../utils/geo.js';
 import { countLabel, nouns } from '../lib/format.js';
-import { centerTypeLabels } from '../lib/labels.js';
-import { normalizeLocationSearch } from './assignment-locations.js';
+import { centerTypeLabels, needTypeLabels } from '../lib/labels.js';
+import {
+  centerMatchesNeedTypes,
+  normalizeLocationSearch,
+} from './assignment-locations.js';
 
 const PAGE_SIZE = 24;
 const CenterMap = lazy(() =>
@@ -48,13 +51,21 @@ const initialFilters = {
   governorate: '',
   city: '',
   type: '',
+  needType: '',
   status: '',
 };
 const TYPE_SEARCH_ALIASES = {
-  aid_center: 'aid center assistance center help center',
-  hospital: 'hospital',
-  clinic: 'clinic',
-  water_point: 'water point water station',
+  aid_center: 'aid center assistance center help center markaz',
+  hospital: 'hospital mustashfa',
+  clinic: 'clinic eyada',
+  water_point: 'water point water station drinking water sabil',
+};
+const NEED_SEARCH_ALIASES = {
+  water: 'water drinking water mayah',
+  medical: 'medical treatment dawa',
+  food: 'food meals akl',
+  shelter: 'shelter housing mawa',
+  other: 'other assistance',
 };
 const uniqueSorted = (items) =>
   [...new Set(items)].sort((first, second) =>
@@ -64,6 +75,7 @@ const uniqueSorted = (items) =>
 function filterCenters(centers, filters) {
   const search = normalizeLocationSearch(filters.search);
   return centers.filter((center) => {
+    const supported = center.supportedNeedTypes ?? [];
     const matchesSearch =
       !search ||
       [
@@ -73,6 +85,9 @@ function filterCenters(centers, filters) {
         center.type,
         centerTypeLabels[center.type],
         TYPE_SEARCH_ALIASES[center.type],
+        ...supported.map((need) => needTypeLabels[need]),
+        ...supported.map((need) => NEED_SEARCH_ALIASES[need]),
+        center.organization?.name,
       ]
         .filter(Boolean)
         .some((value) => normalizeLocationSearch(value).includes(search));
@@ -82,6 +97,8 @@ function filterCenters(centers, filters) {
         center.location.governorate === filters.governorate) &&
       (!filters.city || center.location.city === filters.city) &&
       (!filters.type || center.type === filters.type) &&
+      (!filters.needType ||
+        centerMatchesNeedTypes(center, [filters.needType])) &&
       (!filters.status || center.operationalStatus === filters.status)
     );
   });
@@ -135,9 +152,13 @@ export function CentersPage() {
     selectedCenter && userPosition
       ? distanceInKilometers(userPosition, selectedCenter.location)
       : null;
-  const activeFilterCount = ['governorate', 'city', 'type', 'status'].filter(
-    (key) => filters[key],
-  ).length;
+  const activeFilterCount = [
+    'governorate',
+    'city',
+    'type',
+    'needType',
+    'status',
+  ].filter((key) => filters[key]).length;
   const hasFilters = activeFilterCount > 0 || filters.search.trim() !== '';
 
   const updateFilter = (key, value) => {
@@ -282,6 +303,26 @@ export function CentersPage() {
                 <option value="hospital">مستشفى</option>
                 <option value="clinic">عيادة</option>
                 <option value="water_point">نقطة مياه</option>
+              </select>
+            </Field>
+            <Field
+              label="الاحتياج المدعوم"
+              htmlFor="filter-need"
+              className="optional-filter"
+            >
+              <select
+                id="filter-need"
+                value={filters.needType}
+                onChange={(event) =>
+                  updateFilter('needType', event.target.value)
+                }
+              >
+                <option value="">كل الاحتياجات</option>
+                <option value="water">مياه</option>
+                <option value="medical">رعاية طبية</option>
+                <option value="food">غذاء</option>
+                <option value="shelter">مأوى</option>
+                <option value="other">احتياج آخر</option>
               </select>
             </Field>
             <Field
@@ -460,7 +501,11 @@ export function CentersPage() {
                       </select>
                     </Field>
                     {selectedCenter ? (
-                      <CenterCard center={selectedCenter} compact />
+                      <CenterCard
+                        center={selectedCenter}
+                        compact
+                        distance={selectedDistance}
+                      />
                     ) : (
                       <div className="map-panel-placeholder">
                         <MapPinned aria-hidden="true" />
@@ -485,7 +530,18 @@ export function CentersPage() {
                 <>
                   <div className="centers-grid">
                     {visibleListCenters.map((center) => (
-                      <CenterCard key={center.id} center={center} />
+                      <CenterCard
+                        key={center.id}
+                        center={center}
+                        distance={
+                          userPosition
+                            ? distanceInKilometers(
+                                userPosition,
+                                center.location,
+                              )
+                            : null
+                        }
+                      />
                     ))}
                   </div>
                   {totalPages > 1 && (

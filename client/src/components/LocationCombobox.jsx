@@ -7,7 +7,18 @@ import {
   labelFor,
 } from '../lib/labels.js';
 import { filterAssignmentLocations } from '../pages/assignment-locations.js';
+import { distanceInKilometers, formatDistance } from '../utils/geo.js';
 import { ErrorState, LoadingState } from './Feedback.jsx';
+
+function distanceLabel(userPosition, location) {
+  const lat = Number(location?.location?.latitude);
+  const lng = Number(location?.location?.longitude);
+  if (!userPosition || !Number.isFinite(lat) || !Number.isFinite(lng))
+    return null;
+  return formatDistance(
+    distanceInKilometers(userPosition, { latitude: lat, longitude: lng }),
+  );
+}
 
 export function LocationCombobox({
   id,
@@ -15,6 +26,7 @@ export function LocationCombobox({
   locations = [],
   value = '',
   onChange,
+  userPosition = null,
   loading = false,
   error,
   onRetry,
@@ -143,6 +155,9 @@ export function LocationCombobox({
               {labelFor(centerTypeLabels, selected.type)} —{' '}
               {selected.location?.governorate} —{' '}
               {labelFor(centerStatusLabels, selected.operationalStatus)}
+              {distanceLabel(userPosition, selected)
+                ? ` · يبعد ${distanceLabel(userPosition, selected)}`
+                : ''}
             </small>
           )}
           {open && (
@@ -186,6 +201,12 @@ export function LocationCombobox({
                           centerStatusLabels,
                           location.operationalStatus,
                         )}
+                        {location.organization?.name
+                          ? ` · ${location.organization.name}`
+                          : ''}
+                        {distanceLabel(userPosition, location)
+                          ? ` · ${distanceLabel(userPosition, location)}`
+                          : ''}
                       </small>
                     </span>
                     {location.id === value && <Check aria-hidden="true" />}

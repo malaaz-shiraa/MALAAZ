@@ -137,6 +137,7 @@ export function StaffRequestDetailPage() {
   const [dialog, setDialog] = useState(null);
   const [revealed, setRevealed] = useState(true);
   const [reassignmentLocationId, setReassignmentLocationId] = useState('');
+  const [selectedOrgId, setSelectedOrgId] = useState('');
   const query = useQuery({
     queryKey: ['staff-request', id],
     queryFn: () => api.getStaffRequest(id).then((result) => result.data),
@@ -146,6 +147,12 @@ export function StaffRequestDetailPage() {
     queryFn: () =>
       api.listEligibleRequestCenters(id).then((result) => result.data),
     enabled: dialog === 'reassign',
+  });
+  const organizations = useQuery({
+    queryKey: ['organizations-for-request'],
+    queryFn: () =>
+      api.listOrganizations({ page: 1, pageSize: 100 }).then((r) => r.data),
+    enabled: dialog === 'assign-organization',
   });
   const mutation = useMutation({
     mutationFn: ({ operation }) => operation(),
@@ -196,6 +203,11 @@ export function StaffRequestDetailPage() {
   const openDialog = (name) => {
     mutation.reset();
     if (name === 'reassign') setReassignmentLocationId('');
+    if (name === 'assign-organization') {
+      setSelectedOrgId(
+        item.assignedOrganization?.id ?? item.center?.organization?.id ?? '',
+      );
+    }
     setDialog(name);
   };
   const closeDialog = () => {
@@ -212,6 +224,7 @@ export function StaffRequestDetailPage() {
     cancel: open && can('cancel'),
     reopen: closed && can('reopen'),
     reassign: open && can('reassign'),
+    assignOrganization: open && can('assign_organization'),
     priority: can('priority_override'),
     delete: can('delete'),
   };
@@ -269,6 +282,31 @@ export function StaffRequestDetailPage() {
     meta: (
       <>
         {entry.staff?.displayName && <span>{entry.staff.displayName}</span>}
+        <time dateTime={entry.createdAt}>
+          {formatDateTime(entry.createdAt)}
+        </time>
+      </>
+    ),
+  }));
+  const organizationAssignmentItems = (
+    item.organizationAssignmentHistory ?? []
+  ).map((entry) => ({
+    id: entry.id,
+    tone: 'info',
+    title: (
+      <span className="arrow-flow">
+        <span>{entry.previousOrganization?.name ?? 'بانتظار منظمة'}</span>
+        <ArrowLeft aria-label="إلى" />
+        <span>{entry.newOrganization?.name ?? 'بانتظار منظمة'}</span>
+      </span>
+    ),
+    body: entry.reason,
+    meta: (
+      <>
+        <span>
+          {entry.staff?.displayName ??
+            labelFor(actorTypeLabels, entry.actorType)}
+        </span>
         <time dateTime={entry.createdAt}>
           {formatDateTime(entry.createdAt)}
         </time>
@@ -463,6 +501,14 @@ export function StaffRequestDetailPage() {
                     إعادة الإسناد لمركز آخر
                   </Button>
                 )}
+                {available.assignOrganization && (
+                  <Button
+                    icon={Building2}
+                    onClick={() => openDialog('assign-organization')}
+                  >
+                    إسناد الطلب لمنظمة
+                  </Button>
+                )}
                 {available.priority && (
                   <Button icon={Gauge} onClick={() => openDialog('priority')}>
                     تعديل الأولوية
@@ -528,9 +574,13 @@ export function StaffRequestDetailPage() {
                   icon: MapPin,
                   value: `${item.center.city}، ${item.center.governorate}`,
                 },
-                item.center?.organization && {
-                  term: 'المنظمة',
-                  value: item.center.organization.name,
+                {
+                  term: 'المنظمة المسؤولة',
+                  value: item.responsibleOrganization ? (
+                    item.responsibleOrganization.name
+                  ) : (
+                    <Badge tone="neutral">بانتظار إسناد منظمة</Badge>
+                  ),
                 },
                 { term: 'آخر تحديث', value: formatDateTime(item.updatedAt) },
                 {
@@ -644,10 +694,21 @@ export function StaffRequestDetailPage() {
                 },
                 {
                   id: 'assignment',
-                  label: 'سجل الإسناد',
+                  label: 'سجل إسناد المراكز',
                   count: assignmentItems.length,
                   content: (
                     <Timeline items={assignmentItems} empty="لا توجد أحداث." />
+                  ),
+                },
+                {
+                  id: 'org-assignment',
+                  label: 'سجل إسناد المنظمات',
+                  count: organizationAssignmentItems.length,
+                  content: (
+                    <Timeline
+                      items={organizationAssignmentItems}
+                      empty="لم يُسند لمنظمة بعد."
+                    />
                   ),
                 },
                 {
@@ -805,6 +866,49 @@ export function StaffRequestDetailPage() {
           onChange={setReassignmentLocationId}
           required
         />
+        <ReasonField />
+      </FormDialog>
+
+      <FormDialog
+        open={dialog === 'assign-organization'}
+        onClose={closeDialog}
+        title="إسناد الطلب لمنظمة"
+        description={
+          item.center
+            ? `سيحتفظ الطلب بالمركز المختار (${item.center.name}) وتُحدَّد المنظمة المسؤولة عن التنفيذ والمتابعة.`
+            : 'تحديد المنظمة المسؤولة عن متابعة هذا الطلب.'
+        }
+        submitLabel="حفظ إسناد المنظمة"
+        loading={mutation.isPending}
+        error={
+          errorMessage ??
+          (organizations.isError ? organizations.error.message : undefined)
+        }
+        onSubmit={(form) => {
+          const reason = String(form.get('reason') ?? '').trim();
+          if (!reason) return;
+          run(
+            () =>
+              api.assignRequestOrganization(id, selectedOrgId || null, reason),
+            'تم تحديث المنظمة المسؤولة عن الطلب',
+          );
+        }}
+      >
+        <Field label="المنظمة" htmlFor="request-assign-org">
+          <select
+            id="request-assign-org"
+            value={selectedOrgId}
+            onChange={(event) => setSelectedOrgId(event.target.value)}
+          >
+            <option value="">بانتظار إسناد منظمة</option>
+            {(organizations.data ?? []).map((org) => (
+              <option key={org.id} value={org.id}>
+                {org.name}
+                {org.isActive ? '' : ' (غير نشطة)'}
+              </option>
+            ))}
+          </select>
+        </Field>
         <ReasonField />
       </FormDialog>
 

@@ -13,9 +13,11 @@ function dailyCounts(prisma, scope) {
         SELECT to_char(date_trunc('day', r.created_at AT TIME ZONE 'Africa/Cairo'), 'YYYY-MM-DD') AS day,
                count(*)::int AS count
         FROM assistance_requests r
-        JOIN centers c ON c.id = r.center_id
+        LEFT JOIN centers c ON c.id = r.center_id
         WHERE r.created_at >= now() - make_interval(days => ${DAILY_WINDOW_DAYS})
-          AND c.organization_id = ANY(${scope.organizationIds}::uuid[])
+          AND r.deleted_at IS NULL
+          AND (r.assigned_organization_id = ANY(${scope.organizationIds}::uuid[])
+               OR (r.assigned_organization_id IS NULL AND c.organization_id = ANY(${scope.organizationIds}::uuid[])))
         GROUP BY 1 ORDER BY 1`;
 }
 
@@ -31,8 +33,10 @@ function governorateCounts(prisma, scope) {
     : prisma.$queryRaw`
         SELECT c.governorate, count(*)::int AS count
         FROM assistance_requests r
-        JOIN centers c ON c.id = r.center_id
-        WHERE c.organization_id = ANY(${scope.organizationIds}::uuid[])
+        LEFT JOIN centers c ON c.id = r.center_id
+        WHERE r.deleted_at IS NULL
+          AND (r.assigned_organization_id = ANY(${scope.organizationIds}::uuid[])
+               OR (r.assigned_organization_id IS NULL AND c.organization_id = ANY(${scope.organizationIds}::uuid[])))
         GROUP BY 1 ORDER BY 2 DESC`;
 }
 
@@ -139,8 +143,17 @@ export function createDashboardService(
     },
     async summary(scope) {
       const where = scope.platformAdmin
-        ? {}
-        : { center: { organizationId: { in: scope.organizationIds } } };
+        ? { deletedAt: null }
+        : {
+            deletedAt: null,
+            OR: [
+              { assignedOrganizationId: { in: scope.organizationIds } },
+              {
+                assignedOrganizationId: null,
+                center: { organizationId: { in: scope.organizationIds } },
+              },
+            ],
+          };
       const openAtUnavailableWhere = {
         AND: [
           where,
@@ -197,8 +210,10 @@ export function createDashboardService(
         prisma.assistanceRequest.count({
           where: scope.platformAdmin
             ? {
+                deletedAt: null,
                 status: { in: ['new', 'in_review'] },
-                center: { organizationId: null },
+                assignedOrganizationId: null,
+                OR: [{ centerId: null }, { center: { organizationId: null } }],
               }
             : { id: { in: [] } },
         }),

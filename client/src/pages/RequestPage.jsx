@@ -76,8 +76,10 @@ export function RequestPage() {
   );
   const [formError, setFormError] = useState('');
   const [locationState, setLocationState] = useState('idle');
-  // Only the computed distance is kept; coordinates never leave the callback.
+  // In-memory only for local distance calculation; never sent to the server.
+  const [userPosition, setUserPosition] = useState(null);
   const [nearestKm, setNearestKm] = useState(null);
+  const [manualTriage, setManualTriage] = useState(false);
   const submissionAttempt = useRef(null);
   const centers = useQuery({
     queryKey: ['active-assignment-locations'],
@@ -113,8 +115,10 @@ export function RequestPage() {
 
   const centerList = centers.data?.data;
   const selectedCenter = centerList?.find((center) => center.id === centerId);
-  // Only a genuinely empty assignment-location query uses pending triage.
-  const triage = centers.isSuccess && (centerList?.length ?? 0) === 0;
+  // Pending triage when no verified active location exists, or when the
+  // citizen explicitly chooses manual coordination.
+  const emptyList = centers.isSuccess && (centerList?.length ?? 0) === 0;
+  const triage = emptyList || manualTriage;
 
   // A preselected location from a link is kept only if it still exists.
   useEffect(() => {
@@ -135,11 +139,13 @@ export function RequestPage() {
     setLocationState('loading');
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
+        const point = {
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+        };
+        setUserPosition(point);
         const nearest = centerList.reduce((best, center) => {
-          const distance = distanceKm(
-            { latitude: coords.latitude, longitude: coords.longitude },
-            center,
-          );
+          const distance = distanceKm(point, center);
           return !best || distance < best.distance
             ? { center, distance }
             : best;
@@ -382,6 +388,14 @@ export function RequestPage() {
               {triage ? (
                 <div className="form-step-body">
                   <TriageNotice />
+                  {!emptyList && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => setManualTriage(false)}
+                    >
+                      العودة لاختيار مركز مساعدة
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <div className="form-step-body">
@@ -435,6 +449,7 @@ export function RequestPage() {
                     required
                     locations={centerList ?? []}
                     value={centerId}
+                    userPosition={userPosition}
                     loading={centers.isLoading}
                     error={centers.isError ? centers.error : null}
                     onRetry={() => centers.refetch()}
@@ -455,12 +470,26 @@ export function RequestPage() {
                         <p>
                           {selectedCenter.location.city}،{' '}
                           {selectedCenter.location.governorate}
+                          {selectedCenter.organization?.name &&
+                            ` · ${selectedCenter.organization.name}`}
                           {nearestKm !== null &&
                             ` · نحو ${formatNumber(nearestKm)} كم من موقعك`}
                         </p>
                       </div>
                     </div>
                   )}
+                  <div className="or-divider">
+                    <span>لم تجد مركزًا مناسبًا؟</span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      setManualTriage(true);
+                      setCenterId('');
+                    }}
+                  >
+                    إرسال الطلب لقيد الفرز لدى فريق ملاذ
+                  </Button>
                 </div>
               )}
             </div>
@@ -475,6 +504,11 @@ export function RequestPage() {
                 <Alert tone="warning" role="alert">
                   المركز الذي اخترته توقف عن استقبال الطلبات قبل قليل. حدّثنا
                   قائمة المراكز؛ اختر مركزًا آخر ثم أرسل الطلب مرة أخرى.
+                </Alert>
+              ) : submission.error?.code === 'CENTER_CATEGORY_INCOMPATIBLE' ? (
+                <Alert tone="warning" role="alert">
+                  المركز الذي اخترته لا يدعم نوع المساعدة المطلوب في وصفك. اختر
+                  مركزًا مناسبًا لاحتياجك أو أرسله للفرز اليدوي.
                 </Alert>
               ) : (
                 <ErrorState error={submission.error} />

@@ -11,7 +11,11 @@ import {
 import { CenterEditorDialog } from '../components/CenterEditorDialog.jsx';
 import { Alert, ErrorState, SkeletonRows } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
-import { Badge, CenterStatusBadge } from '../components/ui/Badge.jsx';
+import {
+  Badge,
+  CenterStatusBadge,
+  CenterVerificationBadge,
+} from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import {
   Card,
@@ -22,7 +26,13 @@ import { ConfirmDialog } from '../components/ui/Dialog.jsx';
 import { Field } from '../components/ui/Field.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { formatDateTime } from '../lib/format.js';
-import { centerTypeLabels, labelFor } from '../lib/labels.js';
+import {
+  centerTypeLabels,
+  centerVerificationLabels,
+  labelFor,
+  needTypeLabels,
+} from '../lib/labels.js';
+import { allowedCategoriesForCenterType } from './assignment-locations.js';
 
 export function CenterOwnershipPage() {
   const { id } = useParams();
@@ -31,6 +41,7 @@ export function CenterOwnershipPage() {
   const [pending, setPending] = useState(null);
   const [formKey, setFormKey] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [selectedCategories, setSelectedCategories] = useState(null);
   const center = useQuery({
     queryKey: ['center-ownership', id],
     queryFn: () => api.getCenterOwnership(id).then((result) => result.data),
@@ -50,6 +61,30 @@ export function CenterOwnershipPage() {
       toast.success('تم تغيير ملكية المركز');
       client.invalidateQueries({ queryKey: ['center-ownership', id] });
       client.invalidateQueries({ queryKey: ['organization-centers'] });
+      client.invalidateQueries({ queryKey: ['admin-centers'] });
+    },
+  });
+  const verifyMutation = useMutation({
+    mutationFn: (body) => api.changeCenterVerification(id, body),
+    onSuccess: () => {
+      toast.success('تم تحديث حالة التحقق للمركز');
+      client.invalidateQueries({ queryKey: ['center-ownership', id] });
+      client.invalidateQueries({ queryKey: ['admin-centers'] });
+      client.invalidateQueries({
+        queryKey: ['active-assignment-locations'],
+      });
+    },
+  });
+  const categoriesMutation = useMutation({
+    mutationFn: (body) => api.changeCenterCategories(id, body),
+    onSuccess: () => {
+      setSelectedCategories(null);
+      toast.success('تم تحديث فئات المساعدة المدعومة');
+      client.invalidateQueries({ queryKey: ['center-ownership', id] });
+      client.invalidateQueries({ queryKey: ['admin-centers'] });
+      client.invalidateQueries({
+        queryKey: ['active-assignment-locations'],
+      });
     },
   });
 
@@ -77,6 +112,12 @@ export function CenterOwnershipPage() {
 
   const item = center.data;
   const currentOwnerId = item.organization?.id ?? '';
+  const activeCategories = selectedCategories ?? item.supportedNeedTypes ?? [];
+  const allowedCategories = allowedCategoriesForCenterType(item.type);
+  const verifiedAndOperational =
+    item.verificationStatus === 'verified' &&
+    item.operationalStatus === 'active' &&
+    !item.isDemonstration;
   const organizationName = (organizationId) =>
     organizations.data?.find(
       (organization) => organization.id === organizationId,
@@ -104,11 +145,25 @@ export function CenterOwnershipPage() {
               <MapPin aria-hidden="true" />
               {item.governorate} — {item.city}
             </span>
+            {verifiedAndOperational && (
+              <Badge tone="success" dot>
+                مُتحقق منه ويعمل
+              </Badge>
+            )}
+            <CenterVerificationBadge status={item.verificationStatus} />
             <CenterStatusBadge status={item.operationalStatus} />
             <Badge tone={item.organization ? 'brand' : 'neutral'} dot>
               {item.organization
-                ? `المالك: ${item.organization.name}`
-                : 'غير مسند'}
+                ? `المنظمة: ${item.organization.name}`
+                : 'بانتظار إسناد منظمة'}
+            </Badge>
+            <Badge
+              tone={item.availableForRecommendations ? 'success' : 'neutral'}
+              dot
+            >
+              {item.availableForRecommendations
+                ? 'متاح للتوصيات العامة'
+                : 'غير متاح للتوصيات العامة'}
             </Badge>
           </>
         }
@@ -151,6 +206,14 @@ export function CenterOwnershipPage() {
                 ? `${item.phone}${item.phonePublic ? '' : ' — غير معروض للعامة'}`
                 : 'غير مسجل',
             },
+            {
+              term: 'فئات المساعدة المدعومة',
+              value: (item.supportedNeedTypes ?? []).length
+                ? item.supportedNeedTypes
+                    .map((need) => needTypeLabels[need] ?? need)
+                    .join('، ')
+                : 'غير محددة',
+            },
             { term: 'الجهة المشغّلة', value: item.managedBy ?? '—' },
             {
               term: 'المصدر',
@@ -169,6 +232,145 @@ export function CenterOwnershipPage() {
         onClose={() => setEditing(false)}
         center={item}
       />
+
+      {!item.isDemonstration && (
+        <div className="two-col gap-bottom">
+          <Card
+            title="التحقق من المركز"
+            description="التحقق من هوية المركز وموقعه وقدرته مستقل عن حالة التشغيل أو إسناد المنظمة."
+          >
+            <form
+              key={`verify-${item.verificationStatus}-${item.updatedAt}`}
+              className="form-stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                verifyMutation.reset();
+                verifyMutation.mutate({
+                  verificationStatus: data.get('verificationStatus'),
+                  expectedUpdatedAt: item.updatedAt,
+                  reason: String(data.get('reason') ?? '').trim(),
+                });
+              }}
+            >
+              <Field label="حالة التحقق" htmlFor="verification-status">
+                <select
+                  id="verification-status"
+                  name="verificationStatus"
+                  defaultValue={item.verificationStatus}
+                >
+                  {Object.entries(centerVerificationLabels).map(
+                    ([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </Field>
+              <Field
+                label="سبب تحديث التحقق"
+                htmlFor="verification-reason"
+                required
+              >
+                <textarea
+                  id="verification-reason"
+                  name="reason"
+                  required
+                  maxLength="1000"
+                  rows={2}
+                />
+              </Field>
+              {verifyMutation.isError && (
+                <Alert tone="danger" role="alert">
+                  {verifyMutation.error?.code ===
+                  'CENTER_VERIFICATION_UNCHANGED'
+                    ? 'المركز يحمل نفس حالة التحقق بالفعل.'
+                    : 'تعذر تحديث حالة التحقق. حاول مرة أخرى.'}
+                </Alert>
+              )}
+              <div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={verifyMutation.isPending}
+                >
+                  حفظ حالة التحقق
+                </Button>
+              </div>
+            </form>
+          </Card>
+
+          <Card
+            title="فئات المساعدة المدعومة"
+            description="تحدد أنواع الاحتياجات التي يظهر هذا المركز لها في التوصيات العامة واستقبال الطلبات."
+          >
+            <form
+              key={`categories-${(item.supportedNeedTypes ?? []).join(',')}`}
+              className="form-stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const data = new FormData(event.currentTarget);
+                categoriesMutation.reset();
+                categoriesMutation.mutate({
+                  supportedNeedTypes: activeCategories,
+                  expectedUpdatedAt: item.updatedAt,
+                  reason: String(data.get('reason') ?? '').trim(),
+                });
+              }}
+            >
+              <div className="badge-row">
+                {allowedCategories.map((need) => (
+                  <label key={need} className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={activeCategories.includes(need)}
+                      onChange={(event) =>
+                        setSelectedCategories(
+                          event.target.checked
+                            ? [...activeCategories, need]
+                            : activeCategories.filter((x) => x !== need),
+                        )
+                      }
+                    />
+                    <span>{needTypeLabels[need]}</span>
+                  </label>
+                ))}
+              </div>
+              <Field
+                label="سبب تعديل الفئات"
+                htmlFor="categories-reason"
+                required
+              >
+                <textarea
+                  id="categories-reason"
+                  name="reason"
+                  required
+                  maxLength="1000"
+                  rows={2}
+                />
+              </Field>
+              {categoriesMutation.isError && (
+                <Alert tone="danger" role="alert">
+                  {categoriesMutation.error?.code ===
+                  'CENTER_CATEGORIES_UNCHANGED'
+                    ? 'لم تتغير فئات المساعدة المدعومة.'
+                    : 'تعذر تحديث فئات المساعدة. حاول مرة أخرى.'}
+                </Alert>
+              )}
+              <div>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  loading={categoriesMutation.isPending}
+                >
+                  حفظ الفئات المدعومة
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       <div className="two-col">
         <CenterStatusCard center={item} canChange />

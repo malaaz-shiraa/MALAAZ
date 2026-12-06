@@ -9,5 +9,8 @@ export const assignmentLocationListQuerySchema = z
     type: z
       .enum(['aid_center', 'hospital', 'clinic', 'water_point'])
       .optional(),
+    needType: z
+      .enum(['food', 'water', 'medical', 'shelter', 'other'])
+      .optional(),
   })
   .strict();

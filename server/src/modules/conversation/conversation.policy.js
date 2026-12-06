@@ -61,9 +61,11 @@ const RESUME = Object.freeze({
   center: 'تقدر تكمل وتختار المركز.',
   review: 'تقدر تكمل وتراجع طلبك.',
 });
-// A model-worded question is shown only if it carries no numbers, links or
-// addresses (it must never introduce a phone number or a site).
-const UNSAFE_PROVIDER_TEXT = /[0-9٠-٩۰-۹]|https?:|www\.|@|\.com/i;
+// A model-worded question is shown only if it carries no numbers, links,
+// addresses or physical center/facility names (only MALAZ database lookups
+// may display physical facilities).
+const UNSAFE_PROVIDER_TEXT =
+  /[0-9٠-٩۰-۹]|https?:|www\.|@|\.com|مستشف[ىي]|عياد[ةه]|مركز\s+(?:شباب|مساعد|طبي)|سبيل|نقطة\s+مياه|hospital|clinic/i;
 
 const count = (list, item) => list.filter((entry) => entry === item).length;
 const joinArabic = (items) =>

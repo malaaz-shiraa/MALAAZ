@@ -69,6 +69,35 @@ describe('assignment location filters', () => {
     ).toEqual([locations[2]]);
   });
 
+  it('supports English district & category aliases and strict need matching', () => {
+    const withCaps = [
+      { ...locations[0], supportedNeedTypes: ['medical'] },
+      { ...locations[1], supportedNeedTypes: ['medical'] },
+      {
+        ...locations[2],
+        city: 'المعادي',
+        supportedNeedTypes: ['water'],
+      },
+      { ...locations[3], supportedNeedTypes: ['food', 'water'] },
+    ];
+    expect(
+      filterAssignmentLocations(withCaps, {
+        search: 'maadi',
+        needType: 'water',
+      }),
+    ).toEqual([withCaps[2]]);
+    expect(
+      filterAssignmentLocations(withCaps, { needType: 'water' }).map(
+        (c) => c.id,
+      ),
+    ).toEqual(['3', '4']);
+    expect(
+      filterAssignmentLocations(withCaps, { needType: 'food' }).map(
+        (c) => c.id,
+      ),
+    ).toEqual(['4']);
+  });
+
   it('returns distinct sorted governorates', () => {
     expect(assignmentGovernorates(locations)).toEqual([
       'الإسكندرية',

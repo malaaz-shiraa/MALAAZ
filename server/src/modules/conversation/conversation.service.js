@@ -95,16 +95,21 @@ export function createConversationService({
       if (
         step === 'center' &&
         Array.isArray(recommendedCenters) &&
-        recommendedCenters.length > 0 &&
         !['question', 'out_of_scope'].includes(output.intent)
       ) {
-        const preview = recommendedCenters
-          .slice(0, 3)
-          .map(
-            (center) => `${center.name} (${center.city || center.governorate})`,
-          )
-          .join('، ');
-        reply.message = `${reply.message} أقرب الاختيارات المناسبة من البيانات: ${preview}.`;
+        if (recommendedCenters.length > 0) {
+          const preview = recommendedCenters
+            .slice(0, 3)
+            .map(
+              (center) =>
+                `${center.name} (${center.city || center.governorate})`,
+            )
+            .join('، ');
+          reply.message = `${reply.message} أقرب الاختيارات المناسبة من البيانات: ${preview}.`;
+        } else if (draft.need_types.length > 0) {
+          reply.message =
+            'حاليًا لا يوجد مركز مساعدة مُتحقق منه متاح لنوع المساعدة المطلوب. تقدر ترسل طلبك الآن لفريق ملاذ للمراجعة والتنسيق اليدوي.';
+        }
       }
       return turnResponseSchema.parse({
         draft,

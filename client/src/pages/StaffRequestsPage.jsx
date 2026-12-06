@@ -46,6 +46,7 @@ const initialFilters = {
   status: '',
   needType: '',
   centerId: '',
+  pendingOrganization: '',
   prioritySort: 'desc',
 };
 const OPEN_STATUSES = ['new', 'in_review'];
@@ -53,9 +54,12 @@ const OPEN_STATUSES = ['new', 'in_review'];
 const TRIAGE = 'pending-triage';
 
 function listParameters(filters) {
-  return filters.centerId === TRIAGE
-    ? { ...filters, centerId: undefined, pendingTriage: 'true' }
-    : filters;
+  const base =
+    filters.centerId === TRIAGE
+      ? { ...filters, centerId: undefined, pendingTriage: 'true' }
+      : { ...filters };
+  if (!base.pendingOrganization) delete base.pendingOrganization;
+  return base;
 }
 
 export function StaffRequestsPage() {
@@ -68,6 +72,8 @@ export function StaffRequestsPage() {
   const [filters, setFilters] = useState(() => {
     const centerId = searchParams.get('centerId') ?? '';
     const status = searchParams.get('status') ?? '';
+    const pendingOrganization =
+      searchParams.get('pendingOrganization') === 'true' ? 'true' : '';
     return {
       ...initialFilters,
       centerId: UUID_PATTERN.test(centerId)
@@ -76,6 +82,7 @@ export function StaffRequestsPage() {
           ? TRIAGE
           : '',
       status: Object.hasOwn(requestStatusLabels, status) ? status : '',
+      pendingOrganization,
     };
   });
   const [searchDraft, setSearchDraft] = useState('');
@@ -96,7 +103,11 @@ export function StaffRequestsPage() {
   const update = (patch) =>
     setFilters((current) => ({ ...current, page: 1, ...patch }));
   const filtered = Boolean(
-    filters.status || filters.needType || filters.centerId || filters.search,
+    filters.status ||
+    filters.needType ||
+    filters.centerId ||
+    filters.pendingOrganization ||
+    filters.search,
   );
 
   // The API accepts a full request UUID only; partial input is not sent.
@@ -227,6 +238,21 @@ export function StaffRequestsPage() {
               ))}
             </select>
           </Field>
+          {isPlatformAdmin && (
+            <Field label="إسناد المنظمة" htmlFor="filter-org-assignment">
+              <select
+                id="filter-org-assignment"
+                value={filters.pendingOrganization}
+                onChange={(event) =>
+                  update({ pendingOrganization: event.target.value })
+                }
+              >
+                <option value="">كل الطلبات</option>
+                <option value="true">بانتظار إسناد منظمة</option>
+                <option value="false">مسند لمنظمة</option>
+              </select>
+            </Field>
+          )}
           <Field label="ترتيب الأولوية" htmlFor="filter-sort">
             <select
               id="filter-sort"
@@ -366,7 +392,12 @@ export function StaffRequestsPage() {
                                 — يحتاج قرارًا
                               </small>
                             ) : (
-                              <small>{item.center.city}</small>
+                              <small>
+                                {item.center.city}
+                                {item.responsibleOrganization
+                                  ? ` · ${item.responsibleOrganization.name}`
+                                  : ' · بانتظار إسناد منظمة'}
+                              </small>
                             )}
                           </div>
                         )}

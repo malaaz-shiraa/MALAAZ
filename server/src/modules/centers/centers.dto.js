@@ -14,8 +14,13 @@ export function toCenterDto(center) {
     managedBy: center.managedBy,
     // 'osm' rows are OpenStreetMap data (ODbL attribution in the client).
     source: center.source,
+    verificationStatus: center.verificationStatus ?? null,
+    supportedNeedTypes: center.supportedNeedTypes ?? [],
     operationalStatus: center.operationalStatus,
     statusNote: center.statusNote,
     statusUpdatedAt: center.statusUpdatedAt.toISOString(),
+    organization: center.organization
+      ? { id: center.organization.id, name: center.organization.name }
+      : null,
   };
 }

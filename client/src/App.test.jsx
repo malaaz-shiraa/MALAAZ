@@ -1155,4 +1155,234 @@ describe('Citizen portal', () => {
     expect(screen.getByText('قيد مراجعة خبير')).toBeInTheDocument();
     expect(screen.getByText('المصدر: مصدر موثوق')).toBeInTheDocument();
   });
+
+  it('shows verified Maadi water points without contradiction and preserves selected centerId on submission', async () => {
+    const maadiWater = {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'سبيل',
+      type: 'water_point',
+      location: {
+        latitude: 29.9612,
+        longitude: 31.2504,
+        governorate: 'القاهرة',
+        city: 'المعادي',
+      },
+      phone: null,
+      managedBy: null,
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['water'],
+      operationalStatus: 'active',
+      statusNote: null,
+      statusUpdatedAt: '2026-12-06T00:00:00.000Z',
+      organizationId: null,
+      organization: null,
+    };
+    const unrelatedHospital = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'مستشفى المعادي',
+      type: 'hospital',
+      location: {
+        latitude: 29.962,
+        longitude: 31.251,
+        governorate: 'القاهرة',
+        city: 'المعادي',
+      },
+      phone: null,
+      managedBy: null,
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['medical'],
+      operationalStatus: 'active',
+      statusNote: null,
+      statusUpdatedAt: '2026-12-06T00:00:00.000Z',
+      organizationId: null,
+      organization: null,
+    };
+    let submittedPayload = null;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, options) => {
+      const target = String(url);
+      if (target.includes('/assignment-locations')) {
+        return response({
+          success: true,
+          data: [maadiWater, unrelatedHospital],
+          meta: { total: 2, page: 1, totalPages: 1 },
+        });
+      }
+      if (target.includes('/conversation/turn')) {
+        return response({
+          success: true,
+          data: {
+            draft: {
+              has_description: true,
+              need_types: ['water'],
+              people_count: 3,
+              people_count_status: 'stated',
+            },
+            asked: [],
+            adds_detail: true,
+            next: {
+              step: 'center',
+              message:
+                'فاضل خطوة واحدة: اختار مركز المساعدة اللي يناسبك. أقرب الاختيارات المناسبة من البيانات: سبيل (المعادي).',
+              suggestions: [],
+            },
+            understanding: {
+              intent: 'describe_need',
+              need_types_added: ['water'],
+              need_types_removed: [],
+              people_count_changed: true,
+              is_urgent: false,
+              faq_topic: null,
+              location_hint: 'المعادي',
+              confidence: { need_types: 0.95, people_count: 0.9 },
+            },
+            recommended_centers: [
+              {
+                id: maadiWater.id,
+                name: maadiWater.name,
+                type: 'water_point',
+                governorate: 'القاهرة',
+                city: 'المعادي',
+                operationalStatus: 'active',
+              },
+            ],
+            provenance: {
+              provider: 'gemini',
+              provider_version: 'gemini-2.5-flash',
+              mode: 'remote',
+            },
+          },
+        });
+      }
+      if (target.includes('/requests') && options?.method === 'POST') {
+        submittedPayload = JSON.parse(options.body);
+        return response(
+          {
+            success: true,
+            data: {
+              tracking_code: 'MZ-WATER-TEST-1111',
+              status: 'new',
+              pending_triage: false,
+              created_at: '2026-12-06T00:00:00.000Z',
+              urgent: false,
+            },
+          },
+          201,
+        );
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+
+    const input = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(input, {
+      target: { value: 'محتاجين مياه شرب في المعادي واحنا 3' },
+    });
+    fireEvent.submit(input.closest('form'));
+
+    const recButton = await screen.findByRole('button', {
+      name: /سبيل.*نقطة مياه — المعادي/,
+    });
+    expect(
+      screen.queryByText(/لا يوجد مركز مساعدة مُتحقق منه متاح الآن/),
+    ).not.toBeInTheDocument();
+
+    // Selecting the recommended center moves to review and preserves center_id on submit.
+    fireEvent.click(recButton);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'تأكيد وإرسال الطلب' }),
+    );
+
+    expect(await screen.findByText('MZ-WATER-TEST-1111')).toBeInTheDocument();
+    expect(submittedPayload.center_id).toBe(maadiWater.id);
+  });
+
+  it('explains no matching center and allows manual coordination when no compatible center exists', async () => {
+    const hospitalOnly = {
+      id: '22222222-2222-4222-8222-222222222222',
+      name: 'مستشفى المعادي',
+      type: 'hospital',
+      location: {
+        latitude: 29.962,
+        longitude: 31.251,
+        governorate: 'القاهرة',
+        city: 'المعادي',
+      },
+      phone: null,
+      managedBy: null,
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['medical'],
+      operationalStatus: 'active',
+      statusNote: null,
+      statusUpdatedAt: '2026-12-06T00:00:00.000Z',
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+      const target = String(url);
+      if (target.includes('/assignment-locations')) {
+        return response({
+          success: true,
+          data: [hospitalOnly],
+          meta: { total: 1, page: 1, totalPages: 1 },
+        });
+      }
+      if (target.includes('/conversation/turn')) {
+        return response({
+          success: true,
+          data: {
+            draft: {
+              has_description: true,
+              need_types: ['food'],
+              people_count: 4,
+              people_count_status: 'stated',
+            },
+            asked: [],
+            adds_detail: true,
+            next: {
+              step: 'center',
+              message:
+                'حاليًا لا يوجد مركز مساعدة مُتحقق منه متاح لنوع المساعدة المطلوب. تقدر ترسل طلبك الآن لفريق ملاذ للمراجعة والتنسيق اليدوي.',
+              suggestions: [],
+            },
+            understanding: {
+              intent: 'describe_need',
+              need_types_added: ['food'],
+              need_types_removed: [],
+              people_count_changed: true,
+              is_urgent: false,
+              faq_topic: null,
+              location_hint: 'المعادي',
+              confidence: { need_types: 0.95, people_count: 0.9 },
+            },
+            recommended_centers: [],
+            provenance: {
+              provider: 'gemini',
+              provider_version: 'gemini-2.5-flash',
+              mode: 'remote',
+            },
+          },
+        });
+      }
+      throw new Error(`Unexpected request: ${target}`);
+    });
+
+    renderApp('/');
+    fireEvent.click(screen.getByRole('button', { name: 'افتح مساعد ملاذ' }));
+
+    const input = await screen.findByLabelText('وصف احتياجك');
+    fireEvent.change(input, {
+      target: { value: 'محتاجين أكل في المعادي واحنا 4' },
+    });
+    fireEvent.submit(input.closest('form'));
+
+    expect(
+      await screen.findByText('لا يوجد مركز مساعدة مُتحقق منه متاح الآن'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'أرسل طلبي لفريق ملاذ للفرز' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/مستشفى المعادي/)).not.toBeInTheDocument();
+  });
 });

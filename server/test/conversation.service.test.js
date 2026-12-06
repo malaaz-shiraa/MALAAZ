@@ -438,15 +438,44 @@ describe('database-backed center recommendations (remote & fallback)', () => {
       id: 'loc-demo',
       name: '[تجريبي] مركز شباب الدقي',
       type: 'aid_center',
-      location: { governorate: 'الجيزة', city: 'الدقي' },
+      location: {
+        governorate: 'الجيزة',
+        city: 'الدقي',
+        latitude: 30.04,
+        longitude: 31.21,
+      },
+      verificationStatus: 'awaiting_verification',
+      supportedNeedTypes: ['water', 'food', 'medical', 'shelter'],
       operationalStatus: 'active',
       isDemonstration: true,
+    },
+    {
+      id: 'loc-unverified-water',
+      name: 'نقطة مياه غير محققة بالمعادي',
+      type: 'water_point',
+      location: {
+        governorate: 'القاهرة',
+        city: 'المعادي',
+        latitude: 29.96,
+        longitude: 31.25,
+      },
+      verificationStatus: 'awaiting_verification',
+      supportedNeedTypes: ['water'],
+      operationalStatus: 'active',
+      isDemonstration: false,
     },
     {
       id: 'loc-closed',
       name: 'مستشفى مغلق في الدقي',
       type: 'hospital',
-      location: { governorate: 'الجيزة', city: 'الدقي' },
+      location: {
+        governorate: 'الجيزة',
+        city: 'الدقي',
+        latitude: 30.041,
+        longitude: 31.211,
+      },
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['medical'],
       operationalStatus: 'temporarily_closed',
       isDemonstration: false,
     },
@@ -454,7 +483,14 @@ describe('database-backed center recommendations (remote & fallback)', () => {
       id: 'loc-giza-hosp',
       name: 'مستشفى أم المصريين',
       type: 'hospital',
-      location: { governorate: 'الجيزة', city: 'الجيزة' },
+      location: {
+        governorate: 'الجيزة',
+        city: 'الجيزة',
+        latitude: 30.01,
+        longitude: 31.21,
+      },
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['medical'],
       operationalStatus: 'active',
       isDemonstration: false,
     },
@@ -462,7 +498,14 @@ describe('database-backed center recommendations (remote & fallback)', () => {
       id: 'loc-dokki-clinic',
       name: 'عيادة الدقي التخصصية',
       type: 'clinic',
-      location: { governorate: 'الجيزة', city: 'الدقي' },
+      location: {
+        governorate: 'الجيزة',
+        city: 'الدقي',
+        latitude: 30.038,
+        longitude: 31.212,
+      },
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['medical'],
       operationalStatus: 'active',
       isDemonstration: false,
     },
@@ -470,7 +513,30 @@ describe('database-backed center recommendations (remote & fallback)', () => {
       id: 'loc-cairo-water',
       name: 'نقطة مياه المعادي',
       type: 'water_point',
-      location: { governorate: 'القاهرة', city: 'المعادي' },
+      location: {
+        governorate: 'القاهرة',
+        city: 'المعادي',
+        latitude: 29.961,
+        longitude: 31.251,
+      },
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['water'],
+      operationalStatus: 'active',
+      isDemonstration: false,
+      organizationId: null,
+    },
+    {
+      id: 'loc-water-name-hosp',
+      name: 'مستشفى مياه الشرب التخصصي',
+      type: 'hospital',
+      location: {
+        governorate: 'القاهرة',
+        city: 'المعادي',
+        latitude: 29.962,
+        longitude: 31.252,
+      },
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['medical'],
       operationalStatus: 'active',
       isDemonstration: false,
     },
@@ -540,10 +606,13 @@ describe('database-backed center recommendations (remote & fallback)', () => {
     );
   });
 
-  it('never recommends hospitals, clinics, or water points for unrelated needs', async () => {
+  it('never recommends hospitals, clinics, water points, or unverified centers for unrelated needs', async () => {
     const waterReply = await createConversationService({
       assignmentLocationsService,
-    }).turn({ ...start, message: 'احنا 3 ومحتاجين مياه شرب في الدقي' });
+    }).turn({ ...start, message: 'احنا 3 ومحتاجين مياه شرب في المعادي' });
+    expect(waterReply.recommended_centers.map((c) => c.id)).toEqual([
+      'loc-cairo-water',
+    ]);
     expect(waterReply.recommended_centers.map((c) => c.type)).toEqual([
       'water_point',
     ]);
@@ -552,6 +621,9 @@ describe('database-backed center recommendations (remote & fallback)', () => {
       assignmentLocationsService,
     }).turn({ ...start, message: 'احنا 3 ومحتاجين أكل في الدقي' });
     expect(foodReply.recommended_centers).toEqual([]);
+    expect(foodReply.next.message).toContain('لا يوجد مركز مساعدة مُتحقق منه');
+    expect(foodReply.next.message).not.toContain('مستشفى');
+    expect(foodReply.next.message).not.toContain('نقطة مياه');
 
     const shelterReply = await createConversationService({
       assignmentLocationsService,

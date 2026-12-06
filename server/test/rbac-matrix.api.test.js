@@ -688,11 +688,23 @@ describe('request repository scoping contract', () => {
     expect(requestScopeWhere(platform)).toEqual({ deletedAt: null });
     expect(requestScopeWhere(ngo)).toEqual({
       deletedAt: null,
-      center: { organizationId: { in: [ORG_A] } },
+      OR: [
+        { assignedOrganizationId: { in: [ORG_A] } },
+        {
+          assignedOrganizationId: null,
+          center: { organizationId: { in: [ORG_A] } },
+        },
+      ],
     });
     expect(requestScopeWhere({ platformAdmin: false })).toEqual({
       deletedAt: null,
-      center: { organizationId: { in: [] } },
+      OR: [
+        { assignedOrganizationId: { in: [] } },
+        {
+          assignedOrganizationId: null,
+          center: { organizationId: { in: [] } },
+        },
+      ],
     });
     expect(() => requestScopeWhere(undefined)).toThrow(/scope/);
   });
@@ -721,13 +733,27 @@ describe('request repository scoping contract', () => {
     await repository.findMutationState(REQUEST.foreign, ngo);
     await repository.list({ page: 1, pageSize: 25, centerId: CENTER.b1 }, ngo);
     expect(calls.map(([name]) => name)).not.toContain('findUnique');
-    for (const [, args] of calls)
-      expect(args.where).toMatchObject({
-        center: { organizationId: { in: [ORG_A] } },
-      });
-    // A client-supplied centerId narrows the result but never widens scope.
-    expect(calls.find(([name]) => name === 'findMany')[1].where.centerId).toBe(
-      CENTER.b1,
-    );
+    const expectedOrgScope = {
+      OR: [
+        { assignedOrganizationId: { in: [ORG_A] } },
+        {
+          assignedOrganizationId: null,
+          center: { organizationId: { in: [ORG_A] } },
+        },
+      ],
+    };
+    for (const [, args] of calls) {
+      if (args.where.AND) {
+        expect(args.where.AND).toEqual(
+          expect.arrayContaining([
+            { deletedAt: null },
+            expectedOrgScope,
+            { centerId: CENTER.b1 },
+          ]),
+        );
+      } else {
+        expect(args.where).toMatchObject(expectedOrgScope);
+      }
+    }
   });
 });

@@ -36,6 +36,7 @@ export function requestCapabilities(actor, organizationId) {
       'cancel',
       'reopen',
       'reassign',
+      'assign_organization',
       'priority_override',
       'delete',
     ];

@@ -189,11 +189,23 @@ export function applyTurn(state, { message, shown, messageId }, reply) {
       : reply.next.step;
   const nextLocationHint =
     reply.understanding?.location_hint ?? state.locationHint ?? null;
-  const nextRecommended =
-    Array.isArray(reply.recommended_centers) &&
-    reply.recommended_centers.length > 0 &&
-    (reply.understanding?.location_hint || !state.recommendedCenters?.length)
+  const needsChanged =
+    Boolean(reply.understanding?.need_types_added?.length) ||
+    Boolean(reply.understanding?.need_types_removed?.length);
+  const nextRecommended = Array.isArray(reply.recommended_centers)
+    ? reply.recommended_centers.length > 0 &&
+      (reply.understanding?.location_hint ||
+        needsChanged ||
+        reply.next.step === 'center' ||
+        !state.recommendedCenters?.length)
       ? reply.recommended_centers
+      : needsChanged ||
+          (reply.next.step === 'center' &&
+            reply.recommended_centers.length === 0)
+        ? []
+        : (state.recommendedCenters ?? [])
+    : needsChanged
+      ? []
       : (state.recommendedCenters ?? []);
   return {
     ...state,

@@ -51,6 +51,28 @@ export function createCenterOwnershipController(service) {
       });
       response.json({ success: true, data: await service.get(centerId) });
     },
+    async changeVerification(request, response) {
+      const centerId = request.validated.params.id;
+      const data = await service.changeVerification({
+        centerId,
+        verificationStatus: request.validated.body.verificationStatus,
+        expectedUpdatedAt: request.validated.body.expectedUpdatedAt,
+        reason: request.validated.body.reason,
+        actor: request.auth,
+      });
+      response.json({ success: true, data });
+    },
+    async changeCategories(request, response) {
+      const centerId = request.validated.params.id;
+      const data = await service.changeCategories({
+        centerId,
+        supportedNeedTypes: request.validated.body.supportedNeedTypes,
+        expectedUpdatedAt: request.validated.body.expectedUpdatedAt,
+        reason: request.validated.body.reason,
+        actor: request.auth,
+      });
+      response.json({ success: true, data });
+    },
     // Staff route: responds only with the scoped status view.
     async statusDetail(request, response) {
       response.json({

@@ -58,8 +58,10 @@ describe('dashboard summary scoping', () => {
     });
     expect(calls.raw.every(({ sql }) => !sql.includes('ANY'))).toBe(true);
     expect(calls.count.at(-2).where).toEqual({
+      deletedAt: null,
       status: { in: ['new', 'in_review'] },
-      center: { organizationId: null },
+      assignedOrganizationId: null,
+      OR: [{ centerId: null }, { center: { organizationId: null } }],
     });
     // Requests received without a center (pending triage).
     expect(calls.count.at(-1).where).toEqual({

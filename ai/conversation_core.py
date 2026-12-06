@@ -29,6 +29,10 @@ Intent = Literal["describe_need", "answer", "correction", "decline", "greeting",
 FaqTopic = Literal["how_it_works", "tracking", "privacy", "centers", "emergency",
                    "offline", "after_submission", "regular_form"]
 UNSAFE_TEXT = re.compile(r"[0-9٠-٩۰-۹]|https?:|www\.|@|\.com", re.IGNORECASE)
+FACILITY_MENTION = re.compile(
+    r"(?:مستشف[ىي]|عياد[ةه]|مركز\s+(?:شباب|مساعد|طبي|إغاث)|سبيل|نقطة\s+مياه|hospital|clinic|aid\s*center)",
+    re.IGNORECASE,
+)
 UNSAFE_LOCATION_TEXT = re.compile(r"https?:|www\.|@", re.IGNORECASE)
 
 
@@ -179,11 +183,21 @@ def to_contract(answer: StrictGeminiTurn, model: str) -> dict:
     """Maps Gemini's flat answer to MALAZ's provider output contract."""
     question = None
     text = (answer.next_question_text or "").strip()
-    if answer.next_question_field and text and not UNSAFE_TEXT.search(text):
+    if (
+        answer.next_question_field
+        and text
+        and not UNSAFE_TEXT.search(text)
+        and not FACILITY_MENTION.search(text)
+    ):
         question = {"field": answer.next_question_field, "text": text}
     location_hint = (answer.location_hint or "").strip()
     if not location_hint or UNSAFE_LOCATION_TEXT.search(location_hint):
         location_hint = None
+    safe_replies = [
+        reply.strip()
+        for reply in answer.suggested_replies
+        if not UNSAFE_LOCATION_TEXT.search(reply) and not FACILITY_MENTION.search(reply)
+    ]
     return {
         "intent": answer.intent,
         "need_types": {"add": answer.need_types_add, "remove": answer.need_types_remove},
@@ -197,7 +211,7 @@ def to_contract(answer: StrictGeminiTurn, model: str) -> dict:
             "people_count": answer.confidence_people_count,
         },
         "next_question": question,
-        "suggested_replies": [reply.strip() for reply in answer.suggested_replies],
+        "suggested_replies": safe_replies,
         "provider": "gemini",
         "provider_version": model,
         "fallback_used": False,

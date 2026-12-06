@@ -156,3 +156,28 @@ def test_location_hint_extraction_and_sanitization():
     assert extracted["location_hint"] == "الجيزة"
     unsafe = turn(client, "محتاجين مياه #unsafe-location").json()
     assert unsafe["location_hint"] is None
+
+
+def test_facility_mentions_are_stripped_from_model_text():
+    from conversation_core import StrictGeminiTurn, to_contract
+
+    answer = StrictGeminiTurn(
+        intent="describe_need",
+        need_types_add=["water"],
+        need_types_remove=[],
+        people_count_value=None,
+        people_count_status="not_mentioned",
+        adds_detail=True,
+        is_urgent=False,
+        faq_topic=None,
+        confidence_need_types=0.9,
+        confidence_people_count=0.0,
+        next_question_field="people_count",
+        next_question_text="روحوا مستشفى السلام أو سبيل المعادي",
+        suggested_replies=["فروت ستار", "مستشفى النيل", "4"],
+        location_hint="المعادي",
+    )
+    mapped = to_contract(answer, "fake-gemini-test")
+    assert mapped["next_question"] is None
+    assert mapped["suggested_replies"] == ["فروت ستار", "4"]
+

@@ -14,11 +14,14 @@ import { api } from '../api/client.js';
 import { CenterTypeIcon } from '../components/CenterCard.jsx';
 import { OsmDataAttribution } from '../components/DataAttribution.jsx';
 import { Alert, ErrorState, Skeleton } from '../components/Feedback.jsx';
-import { CenterStatusBadge } from '../components/ui/Badge.jsx';
+import {
+  CenterStatusBadge,
+  CenterVerificationBadge,
+} from '../components/ui/Badge.jsx';
 import { buttonClass } from '../components/ui/Button.jsx';
 import { DescriptionList } from '../components/ui/DataDisplay.jsx';
 import { formatDateTime } from '../lib/format.js';
-import { centerTypeLabels } from '../lib/labels.js';
+import { centerTypeLabels, needTypeLabels } from '../lib/labels.js';
 
 function BackLink() {
   return (
@@ -81,7 +84,9 @@ export function CenterDetailPage() {
     );
   const data = center.data.data;
   const canRequest =
-    data.operationalStatus === 'active' && !data.isDemonstration;
+    data.operationalStatus === 'active' &&
+    !data.isDemonstration &&
+    (data.verificationStatus ?? 'verified') === 'verified';
   return (
     <section className="section">
       <div className="container narrow">
@@ -92,7 +97,12 @@ export function CenterDetailPage() {
             <div className="detail-hero-copy">
               <span className="eyebrow">{centerTypeLabels[data.type]}</span>
               <h1>{data.name}</h1>
-              <CenterStatusBadge status={data.operationalStatus} />
+              <div className="badge-row">
+                <CenterStatusBadge status={data.operationalStatus} />
+                {data.verificationStatus && (
+                  <CenterVerificationBadge status={data.verificationStatus} />
+                )}
+              </div>
             </div>
           </header>
           <div className="detail-card-body">
@@ -106,7 +116,17 @@ export function CenterDetailPage() {
                 {
                   term: 'الإدارة',
                   icon: Building2,
-                  value: data.managedBy ?? 'غير محدد',
+                  value:
+                    data.organization?.name ?? data.managedBy ?? 'غير محدد',
+                },
+                {
+                  term: 'فئات المساعدة المدعومة',
+                  icon: HandHeart,
+                  value: (data.supportedNeedTypes ?? []).length
+                    ? data.supportedNeedTypes
+                        .map((need) => needTypeLabels[need] ?? need)
+                        .join('، ')
+                    : 'غير محددة',
                 },
                 {
                   term: 'الهاتف',

@@ -11,6 +11,7 @@ import { getTrackingHmacKeyV1 } from '../../security/tracking-keys.js';
 import { createDefaultAiService } from '../ai/index.js';
 import { reasonIndicators } from '../ai/priority-formula.js';
 import { createRepositoryAssignmentLocationsAdapter } from '../assignment-locations/assignment-locations.service.js';
+import { isCenterCompatibleWithNeed } from '../centers/center-eligibility.js';
 import { createDefaultIdempotencyService } from '../idempotency/index.js';
 import { toRequestDetailDto, toRequestListDto } from './requests.dto.js';
 import {
@@ -75,10 +76,12 @@ export function createRequestsService(
         rejected: 'request.reject',
         cancelled: 'request.cancel',
       }[nextStatus];
+      const effectiveOrganizationId =
+        current.assignedOrganizationId ?? current.center?.organizationId;
       await authorize({
         operation,
         actor,
-        organizationId: current.center?.organizationId,
+        organizationId: effectiveOrganizationId,
       });
       if (!transitions[current.status].has(nextStatus)) {
         throw conflict(
@@ -227,13 +230,22 @@ export function createRequestsService(
               );
             }
             // No center: pending triage (disclosed to the citizen). A named
-            // center must be a verified, active aid center.
+            // center must be a verified, active, category-compatible center.
+            // Organization affiliation is optional at submission time.
+            let selectedCenter = null;
             if (centerId !== null) {
-              const center = await assignmentLocationsService.findById(
+              selectedCenter = await assignmentLocationsService.findById(
                 centerId,
                 transaction,
               );
-              if (!center) {
+              if (
+                !selectedCenter ||
+                selectedCenter.isDemonstration === true ||
+                (selectedCenter.verificationStatus !== undefined &&
+                  selectedCenter.verificationStatus !== 'verified') ||
+                (selectedCenter.operationalStatus !== undefined &&
+                  selectedCenter.operationalStatus !== 'active')
+              ) {
                 throw conflict(
                   'CENTER_NOT_ELIGIBLE',
                   'Location is not available for assignment',
@@ -241,8 +253,28 @@ export function createRequestsService(
               }
             }
             assessment ??= await aiService.assessRequest(text);
+            if (
+              selectedCenter &&
+              selectedCenter.centerType !== undefined &&
+              Array.isArray(selectedCenter.supportedNeedTypes) &&
+              assessment?.classification?.needType &&
+              !isCenterCompatibleWithNeed(
+                selectedCenter,
+                assessment.classification.needType,
+              )
+            ) {
+              throw conflict(
+                'CENTER_CATEGORY_INCOMPATIBLE',
+                'Selected center does not support this assistance category',
+              );
+            }
+            const assignedOrganizationId =
+              selectedCenter?.organizationId ?? null;
             const request = await transaction.createPublicRequest({
               centerId,
+              ...(assignedOrganizationId === null
+                ? {}
+                : { assignedOrganizationId }),
               trackingCodeDigest: digest,
               trackingCodeVersion: codeVersion,
               trackingHmacKeyVersion: keyVersion,
@@ -262,6 +294,20 @@ export function createRequestsService(
               actorType: 'system',
               reason: null,
             });
+            if (
+              assignedOrganizationId !== null &&
+              typeof transaction.createOrganizationAssignmentHistory ===
+                'function'
+            ) {
+              await transaction.createOrganizationAssignmentHistory({
+                requestId: request.id,
+                previousOrganizationId: null,
+                newOrganizationId: assignedOrganizationId,
+                changedByStaffId: null,
+                actorType: 'system',
+                reason: 'Assigned from center organization affiliation',
+              });
+            }
             await transaction.createAiAssessments([
               {
                 requestId: request.id,
@@ -364,26 +410,25 @@ export function createRequestsService(
     async get(id, actor) {
       const request = await repository.findById(id, actor);
       if (!request) throw notFound('Assistance request not found');
+      const effectiveOrgId =
+        request.assignedOrganizationId ?? request.center?.organization?.id;
       return {
         ...toRequestDetailDto(request),
-        capabilities: requestCapabilities(
-          actor,
-          request.center?.organization?.id,
-        ),
+        capabilities: requestCapabilities(actor, effectiveOrgId),
       };
     },
 
     async listEligibleCenters(id, actor) {
       const current = await repository.findMutationState(id, actor);
       requireRequest(current);
+      const effectiveOrgId =
+        current.assignedOrganizationId ?? current.center?.organizationId;
       await authorize({
         operation: 'request.reassign',
         actor,
-        organizationId: current.center?.organizationId,
+        organizationId: effectiveOrgId,
       });
-      const organizationId = actor.platformAdmin
-        ? undefined
-        : current.center?.organizationId;
+      const organizationId = actor.platformAdmin ? undefined : effectiveOrgId;
       const result = await assignmentLocationsService.list({
         organizationId,
         page: 1,
@@ -454,10 +499,12 @@ export function createRequestsService(
         await requireStaffRecord(transaction, actor.staffUserId);
         const current = await transaction.findMutationState(id, actor);
         requireRequest(current);
+        const effectiveOrgId =
+          current.assignedOrganizationId ?? current.center?.organizationId;
         await authorize({
           operation: 'request.reassign',
           actor,
-          organizationId: current.center?.organizationId,
+          organizationId: effectiveOrgId,
         });
         if (!['new', 'in_review'].includes(current.status)) {
           throw conflict(
@@ -481,20 +528,22 @@ export function createRequestsService(
             'Location is not available for assignment',
           );
         }
-        if (
-          !actor.platformAdmin &&
-          center.organizationId !== current.center?.organizationId
-        ) {
+        if (!actor.platformAdmin && center.organizationId !== effectiveOrgId) {
           throw new ApiError(
             403,
             'CROSS_ORGANIZATION_REASSIGNMENT',
             'Cross-organization reassignment is not permitted',
           );
         }
+        const nextAssignedOrgId =
+          current.assignedOrganizationId === null && center.organizationId
+            ? center.organizationId
+            : undefined;
         const updated = await transaction.updateCenterIfCurrent(
           id,
           current.centerId,
           centerId,
+          nextAssignedOrgId,
         );
         if (updated.count !== 1) {
           throw conflict(
@@ -509,7 +558,94 @@ export function createRequestsService(
           staffUserId: actor.staffUserId,
           reason,
         });
-        return { id, centerId };
+        if (
+          nextAssignedOrgId &&
+          typeof transaction.createOrganizationAssignmentHistory === 'function'
+        ) {
+          await transaction.createOrganizationAssignmentHistory({
+            requestId: id,
+            previousOrganizationId: null,
+            newOrganizationId: nextAssignedOrgId,
+            changedByStaffId: actor.staffUserId,
+            actorType: 'staff',
+            reason,
+          });
+        }
+        return {
+          id,
+          centerId,
+          ...(nextAssignedOrgId
+            ? { assignedOrganizationId: nextAssignedOrgId }
+            : {}),
+        };
+      });
+    },
+
+    async assignOrganization({ id, organizationId, reason, actor }) {
+      if (!actor?.platformAdmin) {
+        throw new ApiError(
+          403,
+          'REQUEST_OPERATION_FORBIDDEN',
+          'Request operation is not permitted',
+        );
+      }
+      return repository.transaction(async (transaction) => {
+        await requireStaffRecord(transaction, actor.staffUserId);
+        const current = await transaction.findMutationState(id, actor);
+        requireRequest(current);
+        if (!['new', 'in_review'].includes(current.status)) {
+          throw conflict(
+            'REQUEST_NOT_REASSIGNABLE',
+            'Only new or in-review requests can change organization assignment',
+          );
+        }
+        if (organizationId !== null) {
+          const organization =
+            await transaction.findOrganizationById(organizationId);
+          if (!organization) throw notFound('Organization not found');
+        }
+        const previousOrganizationId = current.assignedOrganizationId ?? null;
+        if (previousOrganizationId === organizationId) {
+          throw conflict(
+            'SAME_ORGANIZATION_ASSIGNMENT',
+            'Request already has this organization assignment',
+          );
+        }
+        const updated = await transaction.updateAssignedOrganizationIfCurrent(
+          id,
+          previousOrganizationId,
+          organizationId,
+        );
+        if (updated.count !== 1) {
+          throw conflict(
+            'CONCURRENT_REQUEST_CHANGE',
+            'Request changed concurrently; reload and retry',
+          );
+        }
+        const history = await transaction.createOrganizationAssignmentHistory({
+          requestId: id,
+          previousOrganizationId,
+          newOrganizationId: organizationId,
+          changedByStaffId: actor.staffUserId,
+          actorType: 'staff',
+          reason,
+        });
+        if (typeof transaction.createAdminAuditLog === 'function') {
+          await transaction.createAdminAuditLog({
+            actorStaffId: actor.staffUserId,
+            action: 'request_organization_assigned',
+            targetType: 'assistance_request',
+            targetId: id,
+            organizationId: organizationId ?? previousOrganizationId,
+            metadata: {
+              historyId: history.id,
+              previousOrganizationId,
+              newOrganizationId: organizationId,
+              reason,
+            },
+          });
+        }
+        return { id, centerId: current.centerId, organizationId };
       });
     },
 
@@ -521,7 +657,8 @@ export function createRequestsService(
         await authorize({
           operation: 'request.priority.override',
           actor,
-          organizationId: current.center?.organizationId,
+          organizationId:
+            current.assignedOrganizationId ?? current.center?.organizationId,
         });
         const previousScore =
           current.priorityOverrides[0]?.newScore ?? current.aiPriorityScore;

@@ -12,7 +12,11 @@ import {
   SkeletonRows,
 } from '../components/Feedback.jsx';
 import { StaffPageHeader } from '../components/PageHeader.jsx';
-import { Badge, CenterStatusBadge } from '../components/ui/Badge.jsx';
+import {
+  Badge,
+  CenterStatusBadge,
+  CenterVerificationBadge,
+} from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
 import { Pagination } from '../components/ui/DataDisplay.jsx';
 import { Field, SearchInput } from '../components/ui/Field.jsx';
@@ -20,10 +24,17 @@ import { countLabel, nouns } from '../lib/format.js';
 import {
   centerStatusLabels,
   centerTypeLabels,
+  centerVerificationLabels,
   labelFor,
+  needTypeLabels,
 } from '../lib/labels.js';
 
-const initialFilters = { type: '', status: '', ownership: '' };
+const initialFilters = {
+  type: '',
+  status: '',
+  verificationStatus: '',
+  ownership: '',
+};
 
 export function AdminCentersPage() {
   const navigate = useNavigate();
@@ -33,6 +44,12 @@ export function AdminCentersPage() {
   const [filters, setFilters] = useState(() => ({
     type: searchParams.get('type') ?? '',
     status: searchParams.get('status') ?? '',
+    verificationStatus: Object.hasOwn(
+      centerVerificationLabels,
+      searchParams.get('verificationStatus') ?? '',
+    )
+      ? searchParams.get('verificationStatus')
+      : '',
     ownership: ['true', 'false'].includes(searchParams.get('unassigned'))
       ? searchParams.get('unassigned')
       : '',
@@ -46,6 +63,7 @@ export function AdminCentersPage() {
     search: deferredSearch || undefined,
     type: filters.type || undefined,
     status: filters.status || undefined,
+    verificationStatus: filters.verificationStatus || undefined,
     unassigned: filters.ownership || undefined,
   };
   const query = useQuery({
@@ -58,7 +76,11 @@ export function AdminCentersPage() {
     setFilters((current) => ({ ...current, ...patch }));
   };
   const filtered = Boolean(
-    deferredSearch || filters.type || filters.status || filters.ownership,
+    deferredSearch ||
+    filters.type ||
+    filters.status ||
+    filters.verificationStatus ||
+    filters.ownership,
   );
   const reset = () => {
     setSearch('');
@@ -121,6 +143,24 @@ export function AdminCentersPage() {
               ))}
             </select>
           </Field>
+          <Field label="التحقق" htmlFor="center-verification-filter">
+            <select
+              id="center-verification-filter"
+              value={filters.verificationStatus}
+              onChange={(event) =>
+                update({ verificationStatus: event.target.value })
+              }
+            >
+              <option value="">كل حالات التحقق</option>
+              {Object.entries(centerVerificationLabels).map(
+                ([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ),
+              )}
+            </select>
+          </Field>
           <Field label="الحالة" htmlFor="center-status-filter">
             <select
               id="center-status-filter"
@@ -135,7 +175,7 @@ export function AdminCentersPage() {
               ))}
             </select>
           </Field>
-          <Field label="الملكية" htmlFor="center-ownership-filter">
+          <Field label="الانتماء للمنظمة" htmlFor="center-ownership-filter">
             <select
               id="center-ownership-filter"
               value={filters.ownership}
@@ -143,7 +183,7 @@ export function AdminCentersPage() {
             >
               <option value="">الكل</option>
               <option value="false">مسند لمنظمة</option>
-              <option value="true">غير مسند</option>
+              <option value="true">بانتظار إسناد منظمة</option>
             </select>
           </Field>
           {filtered && (
@@ -184,9 +224,9 @@ export function AdminCentersPage() {
                 <thead>
                   <tr>
                     <th scope="col">المركز</th>
-                    <th scope="col">النوع</th>
-                    <th scope="col">الحالة</th>
-                    <th scope="col">المنظمة المسؤولة</th>
+                    <th scope="col">النوع والفئات</th>
+                    <th scope="col">التحقق والتشغيل</th>
+                    <th scope="col">المنظمة المشغّلة</th>
                     <th scope="col">
                       <span className="visually-hidden">فتح</span>
                     </th>
@@ -223,13 +263,40 @@ export function AdminCentersPage() {
                           </div>
                         </div>
                       </td>
-                      <td data-label="النوع">
-                        {labelFor(centerTypeLabels, center.type)}
+                      <td data-label="النوع والفئات">
+                        <div className="cell-primary">
+                          <span>{labelFor(centerTypeLabels, center.type)}</span>
+                          <small>
+                            {(center.supportedNeedTypes ?? []).length
+                              ? center.supportedNeedTypes
+                                  .map((need) => needTypeLabels[need] ?? need)
+                                  .join('، ')
+                              : 'بدون فئات دعم'}
+                          </small>
+                        </div>
                       </td>
-                      <td data-label="الحالة">
-                        <CenterStatusBadge status={center.operationalStatus} />
+                      <td data-label="التحقق والتشغيل">
+                        <div className="badge-row">
+                          <CenterVerificationBadge
+                            status={center.verificationStatus}
+                          />
+                          <CenterStatusBadge
+                            status={center.operationalStatus}
+                          />
+                          <Badge
+                            tone={
+                              center.availableForRecommendations
+                                ? 'success'
+                                : 'neutral'
+                            }
+                          >
+                            {center.availableForRecommendations
+                              ? 'متاح للتوصيات العامة'
+                              : 'غير متاح للتوصيات'}
+                          </Badge>
+                        </div>
                       </td>
-                      <td data-label="المنظمة المسؤولة">
+                      <td data-label="المنظمة المشغّلة">
                         {center.organization ? (
                           <span>
                             {center.organization.name}
@@ -238,7 +305,7 @@ export function AdminCentersPage() {
                             )}
                           </span>
                         ) : (
-                          <span className="text-subtle">غير مسند</span>
+                          <Badge tone="neutral">بانتظار إسناد منظمة</Badge>
                         )}
                       </td>
                       <td className="cell-end">

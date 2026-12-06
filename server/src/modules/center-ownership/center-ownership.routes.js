@@ -8,8 +8,10 @@ import { validate } from '../../middleware/validate.js';
 import {
   centerOwnershipIdParamsSchema,
   centerOwnershipListSchema,
+  changeCenterCategoriesSchema,
   changeCenterOwnershipSchema,
   changeCenterStatusSchema,
+  changeCenterVerificationSchema,
   createCenterSchema,
   updateCenterSchema,
 } from './center-ownership.schemas.js';
@@ -58,6 +60,24 @@ export function createCenterOwnershipRouter(controller) {
       body: changeCenterStatusSchema,
     }),
     controller.changeStatus,
+  );
+  router.patch(
+    '/:id/verification',
+    requireCsrf,
+    validate({
+      params: centerOwnershipIdParamsSchema,
+      body: changeCenterVerificationSchema,
+    }),
+    controller.changeVerification,
+  );
+  router.patch(
+    '/:id/categories',
+    requireCsrf,
+    validate({
+      params: centerOwnershipIdParamsSchema,
+      body: changeCenterCategoriesSchema,
+    }),
+    controller.changeCategories,
   );
   return router;
 }

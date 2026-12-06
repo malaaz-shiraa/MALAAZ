@@ -1,6 +1,8 @@
 import {
   centerStatusLabels,
   centerStatusTones,
+  centerVerificationLabels,
+  centerVerificationTones,
   labelFor,
   priorityBand,
   requestStatusLabels,
@@ -33,6 +35,14 @@ export function CenterStatusBadge({ status }) {
   return (
     <Badge tone={centerStatusTones[status] ?? 'neutral'} dot>
       {labelFor(centerStatusLabels, status)}
+    </Badge>
+  );
+}
+
+export function CenterVerificationBadge({ status }) {
+  return (
+    <Badge tone={centerVerificationTones[status] ?? 'neutral'} dot>
+      {labelFor(centerVerificationLabels, status)}
     </Badge>
   );
 }

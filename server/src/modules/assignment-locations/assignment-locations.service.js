@@ -1,4 +1,6 @@
 function toDto(location) {
+  const verificationStatus = location.verificationStatus ?? null;
+  const supportedNeedTypes = location.supportedNeedTypes ?? [];
   return {
     id: location.id,
     name: location.name,
@@ -12,11 +14,16 @@ function toDto(location) {
     phone: location.phonePublic === false ? null : location.phoneRaw,
     managedBy: location.managedBy,
     source: location.source,
+    verificationStatus,
+    supportedNeedTypes,
     operationalStatus: location.operationalStatus,
     statusNote: location.statusNote,
     statusUpdatedAt: location.statusUpdatedAt?.toISOString?.() ?? null,
     isDemonstration: location.isDemonstration,
     organizationId: location.organizationId,
+    organization: location.organization
+      ? { id: location.organization.id, name: location.organization.name }
+      : null,
   };
 }
 
@@ -53,6 +60,8 @@ export function createRepositoryAssignmentLocationsAdapter(repository) {
         data: rows.map(({ centerType, ...location }) => ({
           ...location,
           type: centerType,
+          verificationStatus: location.verificationStatus ?? null,
+          supportedNeedTypes: location.supportedNeedTypes ?? [],
         })),
         meta: {
           page: 1,

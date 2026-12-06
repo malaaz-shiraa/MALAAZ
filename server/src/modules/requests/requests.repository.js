@@ -4,6 +4,7 @@ import { Prisma } from '../../generated/prisma/index.js';
 const requestSelect = {
   id: true,
   centerId: true,
+  assignedOrganizationId: true,
   requestText: true,
   sourceGovernorate: true,
   status: true,
@@ -14,12 +15,16 @@ const requestSelect = {
   amountSpent: true,
   createdAt: true,
   updatedAt: true,
+  assignedOrganization: { select: { id: true, name: true } },
   center: {
     select: {
       id: true,
       name: true,
+      centerType: true,
       city: true,
       governorate: true,
+      verificationStatus: true,
+      supportedNeedTypes: true,
       operationalStatus: true,
       isDemonstration: true,
       organization: { select: { id: true, name: true } },
@@ -58,6 +63,18 @@ const requestDetailSelect = {
     },
     orderBy: { createdAt: 'asc' },
   },
+  organizationAssignmentHistory: {
+    select: {
+      id: true,
+      actorType: true,
+      reason: true,
+      createdAt: true,
+      previousOrganization: { select: { id: true, name: true } },
+      newOrganization: { select: { id: true, name: true } },
+      changedByStaff: { select: { id: true, displayName: true } },
+    },
+    orderBy: { createdAt: 'asc' },
+  },
   priorityOverrides: {
     select: {
       id: true,
@@ -91,32 +108,62 @@ const requestDetailSelect = {
 export function requestScopeWhere(scope) {
   if (!scope) throw new Error('request lookups require an authorization scope');
   if (scope.platformAdmin) return { deletedAt: null };
+  const orgIds = scope.organizationIds ?? [];
   return {
     deletedAt: null,
-    center: { organizationId: { in: scope.organizationIds ?? [] } },
+    OR: [
+      { assignedOrganizationId: { in: orgIds } },
+      {
+        assignedOrganizationId: null,
+        center: { organizationId: { in: orgIds } },
+      },
+    ],
   };
 }
 
-// Organization staff only ever see requests at centers their organizations
-// own; a pending-triage request (no center) is visible to platform
-// administrators only.
+// Organization staff only ever see requests assigned to their organizations
+// directly or via their affiliated centers; pending-triage and unassigned
+// manual-queue requests are visible to platform administrators only.
 function buildWhere(filters, scope) {
-  const where = { deletedAt: null };
-  if (!scope.platformAdmin)
-    where.center = { organizationId: { in: scope.organizationIds } };
-  if (filters.status) where.status = filters.status;
-  if (filters.needType) where.aiNeedType = filters.needType;
-  if (filters.centerId) where.centerId = filters.centerId;
-  else if (filters.pendingTriage !== undefined)
-    where.centerId = filters.pendingTriage ? null : { not: null };
-  if (filters.search) where.id = filters.search;
-  if (filters.createdFrom || filters.createdTo) {
-    where.createdAt = {};
-    if (filters.createdFrom)
-      where.createdAt.gte = new Date(filters.createdFrom);
-    if (filters.createdTo) where.createdAt.lte = new Date(filters.createdTo);
+  const and = [{ deletedAt: null }];
+  if (!scope.platformAdmin) {
+    const orgIds = scope.organizationIds ?? [];
+    and.push({
+      OR: [
+        { assignedOrganizationId: { in: orgIds } },
+        {
+          assignedOrganizationId: null,
+          center: { organizationId: { in: orgIds } },
+        },
+      ],
+    });
   }
-  return where;
+  if (filters.status) and.push({ status: filters.status });
+  if (filters.needType) and.push({ aiNeedType: filters.needType });
+  if (filters.centerId) and.push({ centerId: filters.centerId });
+  else if (filters.pendingTriage !== undefined)
+    and.push({ centerId: filters.pendingTriage ? null : { not: null } });
+  if (filters.pendingOrganization === true) {
+    and.push({
+      assignedOrganizationId: null,
+      OR: [{ centerId: null }, { center: { organizationId: null } }],
+    });
+  } else if (filters.pendingOrganization === false) {
+    and.push({
+      OR: [
+        { assignedOrganizationId: { not: null } },
+        { center: { organizationId: { not: null } } },
+      ],
+    });
+  }
+  if (filters.search) and.push({ id: filters.search });
+  if (filters.createdFrom || filters.createdTo) {
+    const createdAt = {};
+    if (filters.createdFrom) createdAt.gte = new Date(filters.createdFrom);
+    if (filters.createdTo) createdAt.lte = new Date(filters.createdTo);
+    and.push({ createdAt });
+  }
+  return and.length === 1 ? and[0] : { AND: and };
 }
 
 function priorityConditions(filters, scope) {
@@ -125,8 +172,11 @@ function priorityConditions(filters, scope) {
     if (scope.organizationIds.length === 0) {
       conditions.push(Prisma.sql`FALSE`);
     } else {
+      const orgList = Prisma.join(
+        scope.organizationIds.map((id) => Prisma.sql`${id}::uuid`),
+      );
       conditions.push(
-        Prisma.sql`c.organization_id IN (${Prisma.join(scope.organizationIds.map((id) => Prisma.sql`${id}::uuid`))})`,
+        Prisma.sql`(ar.assigned_organization_id IN (${orgList}) OR (ar.assigned_organization_id IS NULL AND c.organization_id IN (${orgList})))`,
       );
     }
   }
@@ -146,6 +196,15 @@ function priorityConditions(filters, scope) {
         ? Prisma.sql`ar.center_id IS NULL`
         : Prisma.sql`ar.center_id IS NOT NULL`,
     );
+  if (filters.pendingOrganization === true) {
+    conditions.push(
+      Prisma.sql`ar.assigned_organization_id IS NULL AND (ar.center_id IS NULL OR c.organization_id IS NULL)`,
+    );
+  } else if (filters.pendingOrganization === false) {
+    conditions.push(
+      Prisma.sql`(ar.assigned_organization_id IS NOT NULL OR c.organization_id IS NOT NULL)`,
+    );
+  }
   if (filters.createdFrom)
     conditions.push(
       Prisma.sql`ar.created_at >= ${new Date(filters.createdFrom)}`,
@@ -225,6 +284,7 @@ function methods(client) {
           id: true,
           status: true,
           centerId: true,
+          assignedOrganizationId: true,
           center: { select: { organizationId: true } },
           aiPriorityScore: true,
           priorityOverrides: {
@@ -250,7 +310,10 @@ function methods(client) {
       return client.center.findMany({
         where: {
           isDemonstration: false,
+          verificationStatus: 'verified',
           operationalStatus: 'active',
+          governorate: { not: '' },
+          city: { not: '' },
           ...(organizationId === undefined ? {} : { organizationId }),
         },
         select: {
@@ -259,6 +322,8 @@ function methods(client) {
           centerType: true,
           city: true,
           governorate: true,
+          verificationStatus: true,
+          supportedNeedTypes: true,
           operationalStatus: true,
           statusNote: true,
           isDemonstration: true,
@@ -278,9 +343,24 @@ function methods(client) {
         where: {
           id,
           isDemonstration: false,
+          verificationStatus: 'verified',
           operationalStatus: 'active',
+          governorate: { not: '' },
+          city: { not: '' },
         },
-        select: { id: true, organizationId: true },
+        select: {
+          id: true,
+          centerType: true,
+          verificationStatus: true,
+          supportedNeedTypes: true,
+          operationalStatus: true,
+          isDemonstration: true,
+          governorate: true,
+          city: true,
+          latitude: true,
+          longitude: true,
+          organizationId: true,
+        },
       });
     },
 
@@ -289,10 +369,25 @@ function methods(client) {
       return client.center.findFirst({
         where: {
           id,
-          operationalStatus: 'active',
           isDemonstration: false,
+          verificationStatus: 'verified',
+          operationalStatus: 'active',
+          governorate: { not: '' },
+          city: { not: '' },
         },
-        select: { id: true, organizationId: true },
+        select: {
+          id: true,
+          centerType: true,
+          verificationStatus: true,
+          supportedNeedTypes: true,
+          operationalStatus: true,
+          isDemonstration: true,
+          governorate: true,
+          city: true,
+          latitude: true,
+          longitude: true,
+          organizationId: true,
+        },
       });
     },
 
@@ -342,15 +437,51 @@ function methods(client) {
       return client.requestStatusHistory.create({ data });
     },
 
-    updateCenterIfCurrent(id, previousCenterId, newCenterId) {
+    updateCenterIfCurrent(
+      id,
+      previousCenterId,
+      newCenterId,
+      assignedOrganizationId,
+    ) {
       return client.assistanceRequest.updateMany({
         where: { id, centerId: previousCenterId },
-        data: { centerId: newCenterId },
+        data: {
+          centerId: newCenterId,
+          ...(assignedOrganizationId === undefined
+            ? {}
+            : { assignedOrganizationId }),
+        },
       });
     },
 
     createAssignmentHistory(data) {
       return client.requestAssignmentHistory.create({ data });
+    },
+
+    findOrganizationById(organizationId) {
+      return client.organization.findUnique({
+        where: { id: organizationId },
+        select: { id: true, name: true, isActive: true },
+      });
+    },
+
+    updateAssignedOrganizationIfCurrent(
+      id,
+      previousOrganizationId,
+      newOrganizationId,
+    ) {
+      return client.assistanceRequest.updateMany({
+        where: { id, assignedOrganizationId: previousOrganizationId },
+        data: { assignedOrganizationId: newOrganizationId },
+      });
+    },
+
+    createOrganizationAssignmentHistory(data) {
+      return client.requestOrganizationAssignmentHistory.create({ data });
+    },
+
+    createAdminAuditLog(data) {
+      return client.administrativeAuditLog.create({ data });
     },
 
     createPriorityOverride(data) {

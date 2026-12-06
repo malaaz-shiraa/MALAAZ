@@ -9,8 +9,13 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { centerStatusLabels, centerTypeLabels } from '../lib/labels.js';
-import { CenterStatusBadge } from './ui/Badge.jsx';
+import {
+  centerStatusLabels,
+  centerTypeLabels,
+  needTypeLabels,
+} from '../lib/labels.js';
+import { formatDistance } from '../utils/geo.js';
+import { Badge, CenterStatusBadge } from './ui/Badge.jsx';
 
 export const centerTypeIcons = {
   aid_center: HandHeart,
@@ -31,7 +36,8 @@ export function CenterTypeIcon({ type, size }) {
   );
 }
 
-export function CenterCard({ center, compact = false }) {
+export function CenterCard({ center, compact = false, distance = null }) {
+  const supported = center.supportedNeedTypes ?? [];
   return (
     <article className={`center-card ${compact ? 'compact' : ''}`}>
       <div className="center-card-head">
@@ -45,6 +51,9 @@ export function CenterCard({ center, compact = false }) {
         <span>
           <MapPin aria-hidden="true" />
           {center.location.city}، {center.location.governorate}
+          {distance !== null && Number.isFinite(distance)
+            ? ` · ${formatDistance(distance)}`
+            : ''}
         </span>
         {center.phone && (
           <span>
@@ -55,6 +64,15 @@ export function CenterCard({ center, compact = false }) {
           </span>
         )}
       </div>
+      {supported.length > 0 && !compact && (
+        <div className="badge-row">
+          {supported.map((need) => (
+            <Badge key={need} tone="neutral">
+              {needTypeLabels[need] ?? need}
+            </Badge>
+          ))}
+        </div>
+      )}
       <div className="center-card-foot">
         <CenterStatusBadge status={center.operationalStatus} />
         <Link className="text-link" to={`/centers/${center.id}`}>

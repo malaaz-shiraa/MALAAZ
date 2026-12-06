@@ -22,6 +22,16 @@ export const centerStatusTones = {
   permanently_unavailable: 'neutral',
 };
 
+export const centerVerificationLabels = {
+  verified: 'مُتحقق منه',
+  awaiting_verification: 'بانتظار التحقق',
+};
+
+export const centerVerificationTones = {
+  verified: 'success',
+  awaiting_verification: 'warning',
+};
+
 export const requestStatusLabels = {
   new: 'جديد',
   in_review: 'قيد المراجعة',
@@ -108,6 +118,13 @@ export const auditActionLabels = {
   membership_deactivated: 'تعطيل عضوية',
   sessions_revoked: 'إلغاء الجلسات',
   center_ownership_changed: 'تغيير ملكية مركز',
+  center_created: 'إضافة مركز',
+  center_updated: 'تعديل بيانات مركز',
+  center_status_changed: 'تغيير حالة تشغيل مركز',
+  center_verification_changed: 'تغيير حالة التحقق للمركز',
+  center_categories_changed: 'تعديل فئات المساعدة للمركز',
+  request_organization_assigned: 'إسناد طلب لمنظمة',
+  request_deleted: 'حذف طلب',
   staff_password_reset: 'إعادة تعيين كلمة المرور',
 };
 

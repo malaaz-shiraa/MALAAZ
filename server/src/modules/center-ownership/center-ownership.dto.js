@@ -1,3 +1,5 @@
+import { isCenterAvailableForRecommendations } from '../centers/center-eligibility.js';
+
 const organizationSummary = (organization) =>
   organization
     ? {
@@ -13,7 +15,10 @@ export const centerOwnershipListDto = (center) => ({
   governorate: center.governorate,
   city: center.city,
   operationalStatus: center.operationalStatus,
+  verificationStatus: center.verificationStatus ?? 'awaiting_verification',
+  supportedNeedTypes: center.supportedNeedTypes ?? [],
   isDemonstration: center.isDemonstration ?? false,
+  availableForRecommendations: isCenterAvailableForRecommendations(center),
   organization: organizationSummary(center.organization),
 });
 // Full record for the platform administrator (center management).
@@ -24,6 +29,10 @@ export const centerDetailsDto = (center) => ({
   phonePublic: center.phonePublic,
   managedBy: center.managedBy,
   source: center.source,
+  verificationNote: center.verificationNote ?? null,
+  verificationUpdatedAt: center.verificationUpdatedAt
+    ? center.verificationUpdatedAt.toISOString()
+    : null,
   createdAt: center.createdAt.toISOString(),
   updatedAt: center.updatedAt.toISOString(),
 });

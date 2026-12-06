@@ -8,8 +8,9 @@ import {
 import { createFixedWindowRateLimiter } from '../../middleware/rate-limit.js';
 import { validate } from '../../middleware/validate.js';
 import {
-  priorityOverrideBodySchema,
   idempotencyHeadersSchema,
+  organizationAssignmentBodySchema,
+  priorityOverrideBodySchema,
   publicRequestBodySchema,
   reassignmentBodySchema,
   reopenBodySchema,
@@ -80,6 +81,16 @@ export function createRequestsRouter(
     requireCsrf,
     validate({ params: requestIdParamsSchema, body: reassignmentBodySchema }),
     controller.reassign,
+  );
+  router.post(
+    '/:id/assign-organization',
+    requireCsrf,
+    requirePermission('platform:admin'),
+    validate({
+      params: requestIdParamsSchema,
+      body: organizationAssignmentBodySchema,
+    }),
+    controller.assignOrganization,
   );
   router.post(
     '/:id/priority-overrides',

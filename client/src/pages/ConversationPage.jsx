@@ -36,7 +36,12 @@ import { TrackingCodeBox } from '../components/TrackingCode.jsx';
 import { TRIAGE_LABEL, TriageNotice } from '../components/TriageNotice.jsx';
 import { useOffline } from '../offline/OfflineProvider.jsx';
 import { centerTypeLabels, labelFor } from '../lib/labels.js';
-import { findNearestActiveAidCenter } from '../utils/geo.js';
+import { centerMatchesNeedTypes } from './assignment-locations.js';
+import {
+  distanceInKilometers,
+  findNearestActiveAidCenter,
+  formatDistance,
+} from '../utils/geo.js';
 import { generateIdempotencyKey } from '../utils/idempotency-key.js';
 import {
   addPendingMessage,
@@ -138,6 +143,8 @@ export function ConversationPage({
   const [submitError, setSubmitError] = useState('');
   const [locationMessage, setLocationMessage] = useState('');
   const [locating, setLocating] = useState(false);
+  // In-memory only for local distance calculation; never transmitted.
+  const [userPosition, setUserPosition] = useState(null);
   const [thinking, setThinking] = useState(false);
   // After the endpoint fails once, the guided questions continue locally
   // for the rest of this visit (no repeated waiting).
@@ -165,11 +172,18 @@ export function ConversationPage({
     queryFn: api.listActiveAssignmentLocations,
   });
   const centerList = useMemo(() => centers.data?.data ?? [], [centers.data]);
+  const compatibleCenters = useMemo(() => {
+    const needs = structured.need_types ?? [];
+    if (!needs.length) return centerList;
+    return centerList.filter((center) => centerMatchesNeedTypes(center, needs));
+  }, [centerList, structured.need_types]);
   const verifiedRecommendations = useMemo(() => {
-    if (!recommendedCenters?.length || !centerList.length) return [];
-    const byId = new Map(centerList.map((center) => [center.id, center]));
+    if (!recommendedCenters?.length || !compatibleCenters.length) return [];
+    const byId = new Map(
+      compatibleCenters.map((center) => [center.id, center]),
+    );
     return recommendedCenters.map((item) => byId.get(item.id)).filter(Boolean);
-  }, [centerList, recommendedCenters]);
+  }, [compatibleCenters, recommendedCenters]);
   const selectedCenter = centerList.find((center) => center.id === centerId);
   const triageChosen = centerId === TRIAGE;
   // A saved location that no longer exists is dropped. Eligibility is always
@@ -249,8 +263,16 @@ export function ConversationPage({
       deleteChatDraft().catch(() => {});
     },
     onError(error) {
-      setSubmitError(error?.message ?? 'تعذر إرسال الطلب. حاول مرة أخرى.');
-      if (error?.code === 'CENTER_NOT_ELIGIBLE') {
+      setSubmitError(
+        error?.code === 'CENTER_CATEGORY_INCOMPATIBLE'
+          ? 'المركز الذي اخترته لا يدعم نوع المساعدة المطلوب. اختر مركزًا مطابقًا لاحتياجك.'
+          : (error?.message ?? 'تعذر إرسال الطلب. حاول مرة أخرى.'),
+      );
+      if (
+        ['CENTER_NOT_ELIGIBLE', 'CENTER_CATEGORY_INCOMPATIBLE'].includes(
+          error?.code,
+        )
+      ) {
         setState((current) => ({ ...current, centerId: '', step: 'center' }));
         centers.refetch();
       }
@@ -464,20 +486,23 @@ export function ConversationPage({
       );
       return;
     }
-    if (!centerList.length) {
-      setLocationMessage('مفيش مراكز نشطة متاحة دلوقتي.');
+    if (!compatibleCenters.length) {
+      setLocationMessage('لا توجد مراكز متاحة تطابق نوع المساعدة حاليًا.');
       return;
     }
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         setLocating(false);
-        const nearest = findNearestActiveAidCenter(centerList, {
+        const point = {
           latitude: coords.latitude,
           longitude: coords.longitude,
-        });
+        };
+        setUserPosition(point);
+        const nearest = findNearestActiveAidCenter(compatibleCenters, point);
         if (nearest) chooseCenter(nearest.center);
-        else setLocationMessage('مفيش مراكز نشطة متاحة دلوقتي.');
+        else
+          setLocationMessage('لا توجد مراكز متاحة تطابق نوع المساعدة حاليًا.');
       },
       (error) => {
         setLocating(false);
@@ -834,7 +859,7 @@ export function ConversationPage({
                       onRetry={() => centers.refetch()}
                     />
                   )}
-                  {centers.isSuccess && centerList.length === 0 && (
+                  {centers.isSuccess && compatibleCenters.length === 0 && (
                     <>
                       <TriageNotice />
                       <button
@@ -846,29 +871,48 @@ export function ConversationPage({
                       </button>
                     </>
                   )}
-                  {centers.isSuccess && centerList.length > 0 && (
+                  {centers.isSuccess && compatibleCenters.length > 0 && (
                     <>
                       {verifiedRecommendations.length > 0 && (
                         <div className="chat-recommended">
                           <small className="chat-step-note">
-                            مقترحات مناسبة لطلبك من المراكز النشطة:
+                            مقترحات مناسبة لطلبك من المراكز المتحققة والمفعلة:
                           </small>
                           <div className="chat-recommended-list">
-                            {verifiedRecommendations.map((center) => (
-                              <button
-                                key={center.id}
-                                type="button"
-                                className="chat-chip chat-recommended-item"
-                                onClick={() => chooseCenter(center)}
-                              >
-                                <span>{center.name}</span>
-                                <small>
-                                  {labelFor(centerTypeLabels, center.type)} —{' '}
-                                  {center.location?.city ||
-                                    center.location?.governorate}
-                                </small>
-                              </button>
-                            ))}
+                            {verifiedRecommendations.map((center) => {
+                              const lat = Number(center.location?.latitude);
+                              const lng = Number(center.location?.longitude);
+                              const km =
+                                userPosition &&
+                                Number.isFinite(lat) &&
+                                Number.isFinite(lng)
+                                  ? distanceInKilometers(userPosition, {
+                                      latitude: lat,
+                                      longitude: lng,
+                                    })
+                                  : null;
+                              return (
+                                <button
+                                  key={center.id}
+                                  type="button"
+                                  className="chat-chip chat-recommended-item"
+                                  onClick={() => chooseCenter(center)}
+                                >
+                                  <span>{center.name}</span>
+                                  <small>
+                                    {labelFor(centerTypeLabels, center.type)} —{' '}
+                                    {center.location?.city ||
+                                      center.location?.governorate}
+                                    {center.organization?.name
+                                      ? ` · ${center.organization.name}`
+                                      : ''}
+                                    {km !== null
+                                      ? ` · يبعد ${formatDistance(km)}`
+                                      : ''}
+                                  </small>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
                       )}
@@ -877,9 +921,10 @@ export function ConversationPage({
                         label="مركز المساعدة"
                         placeholder="ابحث بالاسم أو المحافظة أو المدينة أو النوع…"
                         value={centerId}
-                        locations={centerList}
+                        locations={compatibleCenters}
+                        userPosition={userPosition}
                         onChange={(value) => {
-                          const center = centerList.find(
+                          const center = compatibleCenters.find(
                             (item) => item.id === value,
                           );
                           if (center) chooseCenter(center);
@@ -897,6 +942,13 @@ export function ConversationPage({
                           <LocateFixed aria-hidden="true" />
                         )}
                         أقرب مركز لموقعي
+                      </button>
+                      <button
+                        type="button"
+                        className="chat-chip"
+                        onClick={chooseTriage}
+                      >
+                        إرسال للفرز اليدوي لدى فريق ملاذ
                       </button>
                       <small className="chat-step-note">
                         موقعك بيتستخدم على جهازك بس لاختيار الأقرب.

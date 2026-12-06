@@ -92,6 +92,11 @@ export const api = {
     staffMutation(`/requests/${id}/reopen`, 'POST', { reason }),
   reassignRequest: (id, centerId, reason) =>
     staffMutation(`/requests/${id}/reassign`, 'POST', { centerId, reason }),
+  assignRequestOrganization: (id, organizationId, reason) =>
+    staffMutation(`/requests/${id}/assign-organization`, 'POST', {
+      organizationId,
+      reason,
+    }),
   overrideRequestPriority: (id, score, reason) =>
     staffMutation(`/requests/${id}/priority-overrides`, 'POST', {
       score,
@@ -134,6 +139,10 @@ export const api = {
   createCenter: (body) => staffMutation('/admin/centers', 'POST', body),
   updateCenter: (id, body) =>
     staffMutation(`/admin/centers/${id}`, 'PATCH', body),
+  changeCenterVerification: (id, body) =>
+    staffMutation(`/admin/centers/${id}/verification`, 'PATCH', body),
+  changeCenterCategories: (id, body) =>
+    staffMutation(`/admin/centers/${id}/categories`, 'PATCH', body),
   // Revokes every session of the account, this one included (204).
   changePassword: (body) =>
     staffMutation('/auth/change-password', 'POST', body),
@@ -154,8 +163,33 @@ export const api = {
     apiRequest(
       `/assignment-locations${queryString({ page: 1, pageSize: 500, ...parameters })}`,
     ),
-  listActiveAssignmentLocations: () =>
-    apiRequest('/assignment-locations?page=1&pageSize=500'),
+  async listActiveAssignmentLocations() {
+    const pageSize = 500;
+    const firstPage = await apiRequest(
+      `/assignment-locations?page=1&pageSize=${pageSize}`,
+    );
+    const totalPages = firstPage.meta?.totalPages ?? 1;
+    if (totalPages <= 1) return firstPage;
+    const remainingPages = await Promise.all(
+      Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) =>
+        apiRequest(
+          `/assignment-locations?page=${index + 2}&pageSize=${pageSize}`,
+        ),
+      ),
+    );
+    const unique = new Map();
+    [firstPage, ...remainingPages].forEach((page) => {
+      (page.data ?? []).forEach((loc) => unique.set(loc.id, loc));
+    });
+    return {
+      data: [...unique.values()],
+      meta: {
+        ...firstPage.meta,
+        total: firstPage.meta?.total ?? unique.size,
+        stale: [firstPage, ...remainingPages].some((page) => page.meta?.stale),
+      },
+    };
+  },
   // Same URLs the service worker warms for offline use (pwa/config.js).
   listActiveAidCenters: () =>
     apiRequest(

@@ -3,6 +3,9 @@ import { z } from 'zod';
 export const centerOwnershipIdParamsSchema = z
   .object({ id: z.uuid() })
   .strict();
+export const centerVerificationStatuses = ['verified', 'awaiting_verification'];
+export const needTypesList = ['food', 'water', 'medical', 'shelter', 'other'];
+
 export const centerOwnershipListSchema = z
   .object({
     page: z.coerce.number().int().min(1).default(1),
@@ -23,6 +26,12 @@ export const centerOwnershipListSchema = z
         'damaged',
         'permanently_unavailable',
       ])
+      .optional(),
+    verificationStatus: z.enum(centerVerificationStatuses).optional(),
+    needType: z.enum(needTypesList).optional(),
+    availableForRecommendations: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
       .optional(),
   })
   .strict()
@@ -55,6 +64,23 @@ export const changeCenterStatusSchema = z
   .object({
     status: z.enum(centerOperationalStatuses),
     expectedStatus: z.enum(centerOperationalStatuses),
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+export const changeCenterVerificationSchema = z
+  .object({
+    verificationStatus: z.enum(centerVerificationStatuses),
+    expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+export const changeCenterCategoriesSchema = z
+  .object({
+    supportedNeedTypes: z
+      .array(z.enum(needTypesList))
+      .max(5)
+      .transform((items) => [...new Set(items)]),
+    expectedUpdatedAt: z.iso.datetime({ offset: true }).optional(),
     reason: z.string().trim().min(1).max(1000),
   })
   .strict();
@@ -138,6 +164,12 @@ export const createCenterSchema = z
     managedBy: centerFields.managedBy
       .optional()
       .transform((value) => value ?? null),
+    verificationStatus: z.enum(centerVerificationStatuses).optional(),
+    supportedNeedTypes: z
+      .array(z.enum(needTypesList))
+      .max(5)
+      .transform((items) => [...new Set(items)])
+      .optional(),
   })
   .strict();
 // Partial update; expectedUpdatedAt is the version the administrator saw.

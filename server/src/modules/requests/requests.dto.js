@@ -10,6 +10,9 @@ function centerSummary(center) {
     name: center.name,
     city: center.city,
     governorate: center.governorate,
+    type: center.centerType ?? null,
+    verificationStatus: center.verificationStatus ?? null,
+    supportedNeedTypes: center.supportedNeedTypes ?? [],
     operationalStatus: center.operationalStatus,
     isDemonstration: center.isDemonstration ?? false,
     organization: center.organization ?? null,
@@ -24,6 +27,8 @@ function effectivePriority(request) {
 }
 
 export function toRequestListDto(request) {
+  const effectiveOrg =
+    request.assignedOrganization ?? request.center?.organization ?? null;
   return {
     id: request.id,
     status: request.status,
@@ -33,7 +38,10 @@ export function toRequestListDto(request) {
     priorityReason: request.aiPriorityReason ?? null,
     amountSpent: money(request.amountSpent),
     center: centerSummary(request.center),
+    assignedOrganization: request.assignedOrganization ?? null,
+    responsibleOrganization: effectiveOrg,
     pendingTriage: !request.center,
+    pendingOrganizationAssignment: !effectiveOrg,
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
   };
@@ -59,6 +67,17 @@ export function toRequestDetailDto(request) {
       previousCenter: entry.previousCenter,
       newCenter: entry.newCenter,
       staff: entry.staffUser,
+      reason: entry.reason,
+      createdAt: entry.createdAt.toISOString(),
+    })),
+    organizationAssignmentHistory: (
+      request.organizationAssignmentHistory ?? []
+    ).map((entry) => ({
+      id: entry.id,
+      previousOrganization: entry.previousOrganization,
+      newOrganization: entry.newOrganization,
+      actorType: entry.actorType,
+      staff: entry.changedByStaff,
       reason: entry.reason,
       createdAt: entry.createdAt.toISOString(),
     })),

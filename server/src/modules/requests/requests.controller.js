@@ -76,6 +76,15 @@ export function createRequestsController(service) {
       });
       response.json({ success: true, data });
     },
+    async assignOrganization(request, response) {
+      const data = await service.assignOrganization({
+        id: request.validated.params.id,
+        organizationId: request.validated.body.organizationId,
+        reason: request.validated.body.reason,
+        actor: actor(request),
+      });
+      response.json({ success: true, data });
+    },
     async overridePriority(request, response) {
       const data = await service.overridePriority({
         id: request.validated.params.id,

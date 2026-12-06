@@ -1,8 +1,6 @@
 export const PRECACHE_PREFIX = 'malaz-precache-';
-// v3: assignment eligibility now includes every verified active operational
-// location. Drop v2 so an offline copy cannot keep showing the old empty
-// aid-center-only result after this production fix.
-export const PUBLIC_API_CACHE_NAME = 'malaz-public-api-v3';
+// v4: includes verificationStatus, supportedNeedTypes, and organization info.
+export const PUBLIC_API_CACHE_NAME = 'malaz-public-api-v4';
 export const CACHE_PREFIX = 'malaz-';
 
 export function buildPrecacheName(urls) {

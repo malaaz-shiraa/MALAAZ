@@ -144,6 +144,8 @@ describe.skipIf(!enabled)('PostgreSQL public launch safety', () => {
     created.organizations.push(organization.id);
     realCenter = await center('real', {
       organizationId: organization.id,
+      verificationStatus: 'verified',
+      supportedNeedTypes: ['food', 'water', 'medical', 'shelter', 'other'],
       phoneRaw: '01001234567',
       phonePublic: false,
     });
@@ -263,15 +265,16 @@ describe.skipIf(!enabled)('PostgreSQL public launch safety', () => {
         data: { status: 'in_review' },
       }),
     ).rejects.toThrow(/assistance_requests_center_required_check/);
-    // Staff assignment uses the complete owner-approved location dataset;
-    // the demonstration flag is preserved and displayed, not treated as an
-    // assignment eligibility flag.
-    await requests.reassign({
-      id: row.id,
-      centerId: demoCenter.id,
-      reason: 'owner-approved operational assignment',
-      actor: platform,
-    });
+    // Staff assignment only uses verified, active, non-demonstration centers;
+    // demonstration centers cannot receive assignments.
+    await expect(
+      requests.reassign({
+        id: row.id,
+        centerId: demoCenter.id,
+        reason: 'must reject demo center',
+        actor: platform,
+      }),
+    ).rejects.toMatchObject({ code: 'CENTER_NOT_ELIGIBLE' });
 
     await requests.reassign({
       id: row.id,
@@ -284,8 +287,7 @@ describe.skipIf(!enabled)('PostgreSQL public launch safety', () => {
       select: { previousCenterId: true, newCenterId: true },
     });
     expect(history).toEqual([
-      { previousCenterId: null, newCenterId: demoCenter.id },
-      { previousCenterId: demoCenter.id, newCenterId: realCenter.id },
+      { previousCenterId: null, newCenterId: realCenter.id },
     ]);
     // Now the owning organization sees it, and the code still works.
     expect((await requests.get(row.id, admin)).center.id).toBe(realCenter.id);

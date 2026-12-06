@@ -209,7 +209,17 @@ export const turnResponseSchema = z
             type: z.enum(['aid_center', 'hospital', 'clinic', 'water_point']),
             governorate: z.string(),
             city: z.string(),
+            latitude: z.number().optional(),
+            longitude: z.number().optional(),
+            verificationStatus: z
+              .enum(['verified', 'awaiting_verification'])
+              .optional(),
+            supportedNeedTypes: z.array(z.enum(NEED_TYPES)).optional(),
             operationalStatus: z.string(),
+            organization: z
+              .object({ id: z.string(), name: z.string() })
+              .nullable()
+              .optional(),
           })
           .strict(),
       )

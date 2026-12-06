@@ -1,4 +1,8 @@
 import { ApiError, conflict, notFound } from '../../lib/api-error.js';
+import {
+  ALLOWED_FACILITY_TYPES_BY_NEED,
+  defaultSupportedNeedTypesForType,
+} from '../centers/center-eligibility.js';
 import { canChangeCenterStatus } from './center-status.policy.js';
 import {
   centerDetailsDto,
@@ -55,6 +59,8 @@ const centerSelect = {
   governorate: true,
   city: true,
   operationalStatus: true,
+  verificationStatus: true,
+  supportedNeedTypes: true,
   isDemonstration: true,
   organizationId: true,
   organization: { select: { id: true, name: true, isActive: true } },
@@ -80,19 +86,56 @@ const demonstrationReadOnly = () =>
     'DEMONSTRATION_CENTER_READ_ONLY',
     'Demonstration records cannot be edited; create a verified center instead',
   );
+function assertCategoriesAllowedForType(centerType, categories) {
+  const disallowed = (categories ?? []).filter((need) => {
+    const allowed = ALLOWED_FACILITY_TYPES_BY_NEED[need] ?? [];
+    return !allowed.includes(centerType);
+  });
+  if (disallowed.length > 0) {
+    throw conflict(
+      'CENTER_CATEGORIES_NOT_ALLOWED',
+      `Categories [${disallowed.join(', ')}] are not valid for facility type ${centerType}`,
+    );
+  }
+}
 function listWhere(filters) {
-  const where = {};
+  const and = [];
   if (filters.search)
-    where.OR = [
-      { name: { contains: filters.search, mode: 'insensitive' } },
-      { city: { contains: filters.search, mode: 'insensitive' } },
-    ];
-  if (filters.organizationId) where.organizationId = filters.organizationId;
+    and.push({
+      OR: [
+        { name: { contains: filters.search, mode: 'insensitive' } },
+        { city: { contains: filters.search, mode: 'insensitive' } },
+        { governorate: { contains: filters.search, mode: 'insensitive' } },
+      ],
+    });
+  if (filters.organizationId)
+    and.push({ organizationId: filters.organizationId });
   if (filters.unassigned !== undefined)
-    where.organizationId = filters.unassigned ? null : { not: null };
-  if (filters.type) where.centerType = filters.type;
-  if (filters.status) where.operationalStatus = filters.status;
-  return where;
+    and.push({ organizationId: filters.unassigned ? null : { not: null } });
+  if (filters.type) and.push({ centerType: filters.type });
+  if (filters.status) and.push({ operationalStatus: filters.status });
+  if (filters.verificationStatus)
+    and.push({ verificationStatus: filters.verificationStatus });
+  if (filters.needType)
+    and.push({ supportedNeedTypes: { has: filters.needType } });
+  if (filters.availableForRecommendations === true) {
+    and.push({
+      isDemonstration: false,
+      verificationStatus: 'verified',
+      operationalStatus: 'active',
+      supportedNeedTypes: { isEmpty: false },
+    });
+  } else if (filters.availableForRecommendations === false) {
+    and.push({
+      OR: [
+        { isDemonstration: true },
+        { verificationStatus: { not: 'verified' } },
+        { operationalStatus: { not: 'active' } },
+        { supportedNeedTypes: { isEmpty: true } },
+      ],
+    });
+  }
+  return and.length ? { AND: and } : {};
 }
 export function createCenterOwnershipService(prisma) {
   async function get(id) {
@@ -102,6 +145,8 @@ export function createCenterOwnershipService(prisma) {
         ...centerSelect,
         statusNote: true,
         statusUpdatedAt: true,
+        verificationNote: true,
+        verificationUpdatedAt: true,
         latitude: true,
         longitude: true,
         phoneRaw: true,
@@ -239,6 +284,12 @@ export function createCenterOwnershipService(prisma) {
     // A new, verified center (never a demonstration record). Its creation,
     // first status and audit event commit together.
     async create(fields, actor) {
+      const supportedNeedTypes =
+        fields.supportedNeedTypes ??
+        defaultSupportedNeedTypesForType(fields.type);
+      assertCategoriesAllowedForType(fields.type, supportedNeedTypes);
+      const verificationStatus =
+        fields.verificationStatus ?? 'awaiting_verification';
       const id = await prisma.$transaction(
         async (tx) => {
           const center = await tx.center.create({
@@ -254,6 +305,8 @@ export function createCenterOwnershipService(prisma) {
               managedBy: fields.managedBy,
               source: 'staff',
               isDemonstration: false,
+              verificationStatus,
+              supportedNeedTypes,
               operationalStatus: 'active',
             },
             select: { id: true },
@@ -280,6 +333,8 @@ export function createCenterOwnershipService(prisma) {
                 type: fields.type,
                 governorate: fields.governorate,
                 city: fields.city,
+                verificationStatus,
+                supportedNeedTypes,
                 // Phone numbers are not copied into the immutable audit log.
                 hasPhone: fields.phone !== null,
                 phonePublic: fields.phonePublic,
@@ -501,6 +556,145 @@ export function createCenterOwnershipService(prisma) {
           if (attempt >= 3) throw concurrentChange();
         }
       }
+    },
+    async changeVerification({
+      centerId,
+      verificationStatus,
+      expectedUpdatedAt,
+      reason,
+      actor,
+    }) {
+      await prisma.$transaction(
+        async (tx) => {
+          const current = await tx.center.findUnique({
+            where: { id: centerId },
+            select: {
+              id: true,
+              isDemonstration: true,
+              verificationStatus: true,
+              organizationId: true,
+              updatedAt: true,
+            },
+          });
+          if (!current) throw notFound('Center not found');
+          if (current.isDemonstration) throw demonstrationReadOnly();
+          if (
+            expectedUpdatedAt &&
+            current.updatedAt.getTime() !==
+              new Date(expectedUpdatedAt).getTime()
+          )
+            throw conflict(
+              'CONCURRENT_CENTER_CHANGE',
+              'Center changed since it was loaded; reload and retry',
+            );
+          if (current.verificationStatus === verificationStatus)
+            throw conflict(
+              'CENTER_VERIFICATION_UNCHANGED',
+              'Center already has the requested verification status',
+            );
+          const updated = await tx.center.updateMany({
+            where: {
+              id: centerId,
+              verificationStatus: current.verificationStatus,
+            },
+            data: {
+              verificationStatus,
+              verificationNote: reason,
+              verificationUpdatedAt: new Date(),
+            },
+          });
+          if (updated.count !== 1)
+            throw conflict(
+              'CONCURRENT_CENTER_CHANGE',
+              'Center verification changed concurrently; reload and retry',
+            );
+          await tx.administrativeAuditLog.create({
+            data: {
+              actorStaffId: actor.staffUserId,
+              action: 'center_verification_changed',
+              targetType: 'center',
+              targetId: centerId,
+              organizationId: current.organizationId,
+              metadata: {
+                fromStatus: current.verificationStatus,
+                toStatus: verificationStatus,
+                reason,
+              },
+            },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      );
+      return get(centerId);
+    },
+    async changeCategories({
+      centerId,
+      supportedNeedTypes,
+      expectedUpdatedAt,
+      reason,
+      actor,
+    }) {
+      await prisma.$transaction(
+        async (tx) => {
+          const current = await tx.center.findUnique({
+            where: { id: centerId },
+            select: {
+              id: true,
+              centerType: true,
+              isDemonstration: true,
+              supportedNeedTypes: true,
+              organizationId: true,
+              updatedAt: true,
+            },
+          });
+          if (!current) throw notFound('Center not found');
+          if (current.isDemonstration) throw demonstrationReadOnly();
+          if (
+            expectedUpdatedAt &&
+            current.updatedAt.getTime() !==
+              new Date(expectedUpdatedAt).getTime()
+          )
+            throw conflict(
+              'CONCURRENT_CENTER_CHANGE',
+              'Center changed since it was loaded; reload and retry',
+            );
+          assertCategoriesAllowedForType(
+            current.centerType,
+            supportedNeedTypes,
+          );
+          const before = [...(current.supportedNeedTypes ?? [])].sort();
+          const after = [...supportedNeedTypes].sort();
+          if (
+            before.length === after.length &&
+            before.every((value, idx) => value === after[idx])
+          ) {
+            throw conflict(
+              'CENTER_CATEGORIES_UNCHANGED',
+              'Center already has the requested supported categories',
+            );
+          }
+          await tx.center.update({
+            where: { id: centerId },
+            data: { supportedNeedTypes },
+          });
+          await tx.administrativeAuditLog.create({
+            data: {
+              actorStaffId: actor.staffUserId,
+              action: 'center_categories_changed',
+              targetType: 'center',
+              targetId: centerId,
+              organizationId: current.organizationId,
+              metadata: {
+                before: current.supportedNeedTypes ?? [],
+                after: supportedNeedTypes,
+                reason,
+              },
+            },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      );
+      return get(centerId);
     },
   };
 }

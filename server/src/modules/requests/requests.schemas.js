@@ -44,6 +44,10 @@ export const requestListQuerySchema = z
       .enum(['true', 'false'])
       .transform((value) => value === 'true')
       .optional(),
+    pendingOrganization: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .optional(),
     search: z.uuid().optional(),
     createdFrom: z.iso.datetime({ offset: true }).optional(),
     createdTo: z.iso.datetime({ offset: true }).optional(),
@@ -98,6 +102,10 @@ export const reopenBodySchema = z.object({ reason: reasonSchema }).strict();
 
 export const reassignmentBodySchema = z
   .object({ centerId: z.uuid(), reason: reasonSchema })
+  .strict();
+
+export const organizationAssignmentBodySchema = z
+  .object({ organizationId: z.uuid().nullable(), reason: reasonSchema })
   .strict();
 
 export const priorityOverrideBodySchema = z

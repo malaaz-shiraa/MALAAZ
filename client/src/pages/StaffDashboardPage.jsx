@@ -436,10 +436,15 @@ export function StaffDashboardPage() {
         <Alert
           tone="info"
           className="gap-bottom"
-          title={`طلبات مفتوحة في مراكز بلا منظمة مسؤولة: ${formatNumber(data.openAtUnassignedCenters)}`}
+          title={`طلبات مفتوحة بانتظار الإسناد لمنظمة: ${formatNumber(data.openAtUnassignedCenters)}`}
         >
-          لا يرى هذه الطلبات أي فريق منظمة؛ يراها مديرو المنصة فقط. أسند مراكزها
-          إلى منظمة لتصل إلى فريق ميداني.{' '}
+          لا يرى هذه الطلبات أي فريق منظمة؛ يراها مديرو المنصة فقط. يمكنك إسناد
+          الطلب لمنظمة مباشرة مع الاحتفاظ بالمركز المختار، أو إسناد المركز
+          لمنظمة.{' '}
+          <Link to="/staff/requests?pendingOrganization=true">
+            عرض الطلبات بانتظار منظمة
+          </Link>{' '}
+          ·{' '}
           <Link to="/staff/centers?unassigned=true">
             عرض المراكز غير المسندة
           </Link>
