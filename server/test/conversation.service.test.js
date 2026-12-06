@@ -532,8 +532,30 @@ describe('database-backed center recommendations (remote & fallback)', () => {
     expect(reply.recommended_centers.map((c) => c.id)).not.toContain(
       'loc-closed',
     );
+    expect(reply.recommended_centers.map((c) => c.id)).not.toContain(
+      'loc-cairo-water',
+    );
     expect(reply.recommended_centers.map((c) => c.id)).toContain(
       'loc-giza-hosp',
     );
+  });
+
+  it('never recommends hospitals, clinics, or water points for unrelated needs', async () => {
+    const waterReply = await createConversationService({
+      assignmentLocationsService,
+    }).turn({ ...start, message: 'احنا 3 ومحتاجين مياه شرب في الدقي' });
+    expect(waterReply.recommended_centers.map((c) => c.type)).toEqual([
+      'water_point',
+    ]);
+
+    const foodReply = await createConversationService({
+      assignmentLocationsService,
+    }).turn({ ...start, message: 'احنا 3 ومحتاجين أكل في الدقي' });
+    expect(foodReply.recommended_centers).toEqual([]);
+
+    const shelterReply = await createConversationService({
+      assignmentLocationsService,
+    }).turn({ ...start, message: 'احنا 3 ومحتاجين مأوى في المعادي' });
+    expect(shelterReply.recommended_centers).toEqual([]);
   });
 });

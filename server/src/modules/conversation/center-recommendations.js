@@ -24,12 +24,15 @@ const ENGLISH_LOCATION_ALIASES = Object.freeze([
   ['haram', 'الأهرام'],
 ]);
 
+// Strict assistance-category compatibility: hospitals/clinics are only
+// recommended for medical needs, water points only for water needs, and aid
+// centers for any need. Unrelated facility types are never recommended.
 const NEED_TYPE_PRIORITIES = Object.freeze({
   medical: ['hospital', 'clinic', 'aid_center'],
   water: ['water_point', 'aid_center'],
-  food: ['aid_center', 'hospital', 'clinic', 'water_point'],
-  shelter: ['aid_center', 'hospital', 'clinic', 'water_point'],
-  other: ['aid_center', 'hospital', 'clinic', 'water_point'],
+  food: ['aid_center'],
+  shelter: ['aid_center'],
+  other: ['aid_center'],
 });
 
 function normalizeLocation(value) {
@@ -45,48 +48,64 @@ function normalizeLocation(value) {
   return normalized.trim();
 }
 
-function needPriorityScore(type, needTypes) {
-  if (!needTypes?.length) {
-    return type === 'aid_center' ? 10 : 5;
-  }
-  let best = 0;
+function compatibleTypeWeights(needTypes) {
+  const weights = new Map();
+  if (!needTypes?.length) return weights;
   for (const need of needTypes) {
     const order = NEED_TYPE_PRIORITIES[need] ?? NEED_TYPE_PRIORITIES.other;
-    const index = order.indexOf(type);
-    if (index >= 0) best = Math.max(best, (order.length - index) * 10);
+    order.forEach((type, index) => {
+      const score = (order.length - index) * 10;
+      weights.set(type, Math.max(weights.get(type) ?? 0, score));
+    });
   }
-  return best;
+  return weights;
 }
 
-function locationScore(location, normalizedHint, hintTokens) {
+function inferGovernorate(eligible, normalizedHint) {
+  if (!normalizedHint) return '';
+  for (const loc of eligible) {
+    const gov = normalizeArabic(loc.location?.governorate ?? '');
+    const city = normalizeArabic(loc.location?.city ?? '');
+    if (gov && (gov === normalizedHint || normalizedHint.includes(gov)))
+      return gov;
+    if (city && (city === normalizedHint || city.includes(normalizedHint)))
+      return gov;
+  }
+  return '';
+}
+
+function locationTier(location, normalizedHint, hintTokens, inferredGov) {
   if (!normalizedHint) return 0;
   const gov = normalizeArabic(location.location?.governorate ?? '');
   const city = normalizeArabic(location.location?.city ?? '');
   const name = normalizeArabic(location.name ?? '');
-  let score = 0;
   if (city && (city === normalizedHint || city.includes(normalizedHint)))
-    score += 100;
-  if (gov && (gov === normalizedHint || normalizedHint.includes(gov)))
-    score += 80;
-  if (name && name.includes(normalizedHint)) score += 60;
-  if (score === 0 && hintTokens.length) {
+    return 4;
+  if (gov && (gov === normalizedHint || normalizedHint.includes(gov))) return 3;
+  if (name && name.includes(normalizedHint)) return 3;
+  if (inferredGov && gov === inferredGov) return 2;
+  if (hintTokens.length) {
     const combined = `${gov} ${city} ${name}`;
-    for (const token of hintTokens) {
-      if (token.length >= 2 && combined.includes(token)) score += 25;
-    }
+    if (
+      hintTokens.some((token) => token.length >= 2 && combined.includes(token))
+    )
+      return 1;
   }
-  return score;
+  return 0;
 }
 
 /**
  * Retrieves real, verified, active non-demonstration centers from the database
- * service and ranks them by location hint and citizen need types.
+ * service and ranks only category-compatible facilities by location and need.
  */
 export async function recommendEligibleCenters(
   assignmentLocationsService,
   { needTypes = [], locationHint = null, limit = 5 } = {},
 ) {
   if (!assignmentLocationsService?.list) return [];
+  const typeWeights = compatibleTypeWeights(needTypes);
+  if (typeWeights.size === 0) return [];
+
   const result = await assignmentLocationsService.list({
     page: 1,
     pageSize: 500,
@@ -94,7 +113,8 @@ export async function recommendEligibleCenters(
   const eligible = (result?.data ?? []).filter(
     (loc) => loc && loc.operationalStatus === 'active' && !loc.isDemonstration,
   );
-  if (eligible.length === 0) return [];
+  const compatible = eligible.filter((loc) => typeWeights.has(loc.type));
+  if (compatible.length === 0) return [];
 
   const normalizedHint = locationHint ? normalizeLocation(locationHint) : '';
   const hintTokens = normalizedHint
@@ -102,21 +122,25 @@ export async function recommendEligibleCenters(
         .split(' ')
         .filter((token) => token.length >= 2 && token !== 'في')
     : [];
+  const inferredGov = inferGovernorate(eligible, normalizedHint);
 
-  const scored = eligible.map((loc) => ({
+  const scored = compatible.map((loc) => ({
     loc,
-    locScore: locationScore(loc, normalizedHint, hintTokens),
-    needScore: needPriorityScore(loc.type, needTypes),
+    tier: locationTier(loc, normalizedHint, hintTokens, inferredGov),
+    needScore: typeWeights.get(loc.type) ?? 0,
   }));
 
-  const hasLocationMatches = scored.some((item) => item.locScore > 0);
-  const candidates = hasLocationMatches
-    ? scored.filter((item) => item.locScore > 0)
-    : scored;
+  const hasDirectMatches = scored.some((item) => item.tier >= 3);
+  const hasLocationMatches = scored.some((item) => item.tier > 0);
+  const candidates = hasDirectMatches
+    ? scored.filter((item) => item.tier >= 3)
+    : hasLocationMatches
+      ? scored.filter((item) => item.tier > 0)
+      : scored;
 
   candidates.sort(
     (a, b) =>
-      b.locScore - a.locScore ||
+      b.tier - a.tier ||
       b.needScore - a.needScore ||
       a.loc.name.localeCompare(b.loc.name, 'ar'),
   );
